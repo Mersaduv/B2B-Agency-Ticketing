@@ -16,7 +16,21 @@ return Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
         ]);
 
-        //
+        $middleware->alias([
+            'role' => \App\Http\Middleware\CheckUserRole::class,
+            'log.activity' => \App\Http\Middleware\LogUserActivity::class,
+            'agency.verification' => \App\Http\Middleware\CheckAgencyVerification::class,
+            'transport.verification' => \App\Http\Middleware\CheckTransportVerification::class,
+        ]);
+
+        // Completely remove CSRF middleware from all groups
+        $middleware->web(remove: [
+            \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
+        ]);
+
+        $middleware->api(remove: [
+            \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

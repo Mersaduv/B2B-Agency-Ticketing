@@ -33,7 +33,34 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        // Check user role and redirect accordingly
+        $user = Auth::user();
+
+        // Update last login time
+        $user->updateLastLogin();
+
+        // Check if user is active
+        if (!$user->isActive()) {
+            Auth::logout();
+            return redirect()->route('login')->withErrors([
+                'email' => 'حساب کاربری شما غیرفعال است.'
+            ]);
+        }
+
+        // Redirect based on role
+        if ($user->isAdmin()) {
+            return redirect()->intended(route('admin.dashboard', absolute: false));
+        } elseif ($user->isAgencyUser()) {
+            return redirect()->intended(route('dashboard', absolute: false));
+        } elseif ($user->isTransportUser()) {
+            return redirect()->intended(route('transport.dashboard', absolute: false));
+        } else {
+            // Logout user if they don't have proper role
+            Auth::logout();
+            return redirect()->route('login')->withErrors([
+                'email' => 'شما دسترسی لازم برای ورود به سیستم را ندارید.'
+            ]);
+        }
     }
 
     /**
