@@ -11,6 +11,8 @@ use App\Http\Controllers\Agency\UserController;
 use App\Http\Controllers\Agency\StaffController;
 use App\Http\Controllers\Agency\UserManagementController;
 use App\Http\Controllers\Agency\PermissionController as AgencyPermissionController;
+use App\Http\Controllers\Agency\WalletController;
+use App\Http\Controllers\Admin\WalletManagementController;
 use App\Http\Controllers\Api\ImageUploadController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -53,10 +55,11 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
 
     Route::get('/dashboard', function () {
         return Inertia::render('Admin/Dashboard');
-    })->name('admin.dashboard');
+    })->name('admin.dashboard.show');
 
     // Agency Management
     Route::get('/agencies', [AgencyManagementController::class, 'index'])->name('admin.agencies.index');
+    Route::get('/agencies/users', [AgencyManagementController::class, 'users'])->name('admin.agencies.users');
     Route::get('/agencies/{agency}', [AgencyManagementController::class, 'show'])->name('admin.agencies.show');
     Route::put('/agencies/{agency}', [AgencyManagementController::class, 'update'])->name('admin.agencies.update');
     Route::delete('/agencies/{agency}', [AgencyManagementController::class, 'destroy'])->name('admin.agencies.destroy');
@@ -106,6 +109,7 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
 
     // Transport Companies Management
     Route::get('/transport-companies', [App\Http\Controllers\Admin\TransportCompanyController::class, 'index'])->name('admin.transport-companies.index');
+    Route::get('/transport-companies/users', [App\Http\Controllers\Admin\TransportCompanyController::class, 'users'])->name('admin.transport-companies.users');
     Route::get('/transport-companies/{company}', [App\Http\Controllers\Admin\TransportCompanyController::class, 'show'])->name('admin.transport-companies.show');
     Route::put('/transport-companies/{company}', [App\Http\Controllers\Admin\TransportCompanyController::class, 'update'])->name('admin.transport-companies.update');
     Route::post('/transport-companies/{company}/approve', [App\Http\Controllers\Admin\TransportCompanyController::class, 'approve'])->name('admin.transport-companies.approve');
@@ -118,6 +122,17 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
     Route::post('/transport-companies/{company}/approve-verification', [App\Http\Controllers\Admin\TransportCompanyController::class, 'approveVerification'])->name('admin.transport-companies.approve-verification');
     Route::post('/transport-companies/{company}/reject-verification', [App\Http\Controllers\Admin\TransportCompanyController::class, 'rejectVerification'])->name('admin.transport-companies.reject-verification');
     Route::post('/transport-companies/{company}/under-review', [App\Http\Controllers\Admin\TransportCompanyController::class, 'setUnderReview'])->name('admin.transport-companies.under-review');
+
+    // Wallet Management Routes
+    Route::prefix('wallet')->middleware(['wallet.security', 'permission:wallet.manage'])->group(function () {
+        Route::get('/stats', [WalletManagementController::class, 'walletStats'])->name('admin.wallet.stats');
+        Route::get('/topup-requests', [WalletManagementController::class, 'topupRequests'])->name('admin.wallet.topup-requests.index');
+        Route::get('/topup-requests/{id}', [WalletManagementController::class, 'getTopupRequest'])->name('admin.wallet.topup-requests.show');
+        Route::post('/topup-requests/{id}/approve', [WalletManagementController::class, 'approveTopupRequest'])->name('admin.wallet.topup-requests.approve');
+        Route::post('/topup-requests/{id}/reject', [WalletManagementController::class, 'rejectTopupRequest'])->name('admin.wallet.topup-requests.reject');
+        Route::get('/transactions', [WalletManagementController::class, 'transactions'])->name('admin.wallet.transactions.index');
+        Route::post('/transactions/{id}/reverse', [WalletManagementController::class, 'reverseTransaction'])->name('admin.wallet.transactions.reverse');
+    });
 
 });
 
@@ -278,6 +293,17 @@ Route::prefix('agency')->middleware(['auth', 'role:agency_manager,agency_agent,a
     Route::get('/staff/permissions/{role}/edit', [AgencyPermissionController::class, 'edit'])->name('agency.staff.permissions.edit');
     Route::put('/staff/permissions/{role}', [AgencyPermissionController::class, 'update'])->name('agency.staff.permissions.update');
     Route::post('/staff/permissions/assign/{user}', [AgencyPermissionController::class, 'assignToUser'])->name('agency.staff.permissions.assign-user');
+
+    // Wallet Management Routes
+    Route::prefix('wallet')->middleware(['wallet.security'])->group(function () {
+        Route::get('/', [WalletController::class, 'index'])->name('agency.wallet.index');
+        Route::get('/transactions', [WalletController::class, 'transactions'])->name('agency.wallet.transactions');
+        Route::get('/topup-requests/create', [WalletController::class, 'createTopupRequestForm'])->name('agency.wallet.topup-requests.create-form');
+        Route::post('/topup-requests', [WalletController::class, 'createTopupRequest'])->name('agency.wallet.topup-requests.create');
+        Route::get('/topup-requests', [WalletController::class, 'topupRequests'])->name('agency.wallet.topup-requests.index');
+        Route::get('/topup-requests/{id}', [WalletController::class, 'getTopupRequest'])->name('agency.wallet.topup-requests.show');
+        Route::delete('/topup-requests/{id}', [WalletController::class, 'cancelTopupRequest'])->name('agency.wallet.topup-requests.cancel');
+    });
 
     // Redirects for backward compatibility
     Route::redirect('/user-management', '/staff');

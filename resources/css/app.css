@@ -9,7 +9,14 @@ select {
     padding-right: 0.75rem !important;
 }
 
-/* Remove default select arrow */
+/* Remove default select arrow - Comprehensive approach */
+select {
+    background-image: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+}
+
 select[style*="backgroundImage: none"] {
     background-image: none !important;
     -webkit-appearance: none !important;
@@ -23,6 +30,17 @@ select[style*="backgroundImage: none"] {
     -webkit-appearance: none !important;
     -moz-appearance: none !important;
     appearance: none !important;
+}
+
+/* Force remove arrows from all select elements */
+select::-ms-expand {
+    display: none !important;
+}
+
+select::-webkit-outer-spin-button,
+select::-webkit-inner-spin-button {
+    -webkit-appearance: none !important;
+    margin: 0 !important;
 }
 
 /* Alert Progress Bar Animation */

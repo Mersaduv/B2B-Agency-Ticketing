@@ -117,7 +117,7 @@ export default function CreateRole({
             assign: "تخصیص",
             status: "وضعیت",
             cancel: "لغو",
-            topup: "شارژ",
+            topup: "کریدیت",
             transactions: "تراکنش‌ها",
             export: "خروجی",
             transport: "ترانسپورت",

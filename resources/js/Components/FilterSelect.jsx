@@ -23,11 +23,18 @@ export default function FilterSelect({
         <div className={`space-y-2 transition-all duration-500 ${delay ? `delay-${delay}` : ''} opacity-100 transform translate-y-0`}>
             <div className="relative">
                 <select
-                    value={value}
+                    value={value || ''}
                     onChange={onChange}
-                    className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer"
+                    className="w-full pr-4 pl-12 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer"
+                    style={{
+                        appearance: 'none',
+                        WebkitAppearance: 'none',
+                        MozAppearance: 'none',
+                        backgroundImage: 'none',
+                        background: 'white'
+                    }}
                 >
-                    <option value="all">{placeholder}</option>
+                    <option value="">{placeholder}</option>
                     {options.map((option) => (
                         <option key={option.value} value={option.value}>
                             {option.label}

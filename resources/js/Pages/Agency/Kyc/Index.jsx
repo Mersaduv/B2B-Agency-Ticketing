@@ -29,6 +29,9 @@ export default function KycIndex({ agency }) {
         gender: agency.gender || '',
         birth_date: formatDateForInput(agency.birth_date),
 
+        // Agency Information
+        establishment_date: formatDateForInput(agency.establishment_date),
+
         // Document Image URLs
         agency_logo_url: agency.agency_logo_path || '',
         office_exterior_url: agency.office_exterior_path || '',
@@ -681,6 +684,38 @@ export default function KycIndex({ agency }) {
                                                 required
                                             />
                                             {errors.birth_date && <p className="text-red-500 text-sm mt-1">{errors.birth_date}</p>}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Agency Information Section */}
+                                <div className="bg-gray-50 p-6 rounded-lg">
+                                    <h3 className="text-lg font-semibold text-gray-900 mb-4">اطلاعات آژانس</h3>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                نام آژانس
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={agency.name || ''}
+                                                className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100"
+                                                disabled
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                تاریخ تاسیس آژانس *
+                                            </label>
+                                            <input
+                                                type="date"
+                                                value={data.establishment_date}
+                                                onChange={(e) => setData('establishment_date', e.target.value)}
+                                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                max={new Date().toISOString().split('T')[0]}
+                                                required
+                                            />
+                                            {errors.establishment_date && <p className="text-red-500 text-sm mt-1">{errors.establishment_date}</p>}
                                         </div>
                                     </div>
                                 </div>

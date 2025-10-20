@@ -97,7 +97,7 @@ export default function EditRole({ role, permissions, permissionGroups, isSuperA
             'assign': 'تخصیص',
             'status': 'وضعیت',
             'cancel': 'لغو',
-            'topup': 'شارژ',
+            'topup': 'کریدیت',
             'transactions': 'تراکنش‌ها',
             'export': 'خروجی',
             'transport': 'ترانسپورت',

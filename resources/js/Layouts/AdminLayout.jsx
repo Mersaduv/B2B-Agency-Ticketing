@@ -91,12 +91,12 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
             ],
         },
         {
-            name: "شرکت‌های حمل‌ونقل",
+            name: "شرکت‌های ترانسپورتی",
             href: "/admin/transport-companies",
             icon: "M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4",
             children: [
                 { name: "لیست شرکت‌ها", href: "/admin/transport-companies" },
-                { name: "بررسی احراز هویت", href: "/admin/transport-companies/verification/review" },
+                { name: "کاربران شرکت‌ها", href: "/admin/transport-companies/users" },
             ],
         },
         {
@@ -127,11 +127,11 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
             icon: FaMoneyBillTransfer,
             children: [
                 {
-                    name: "درخواست‌های شارژ",
+                    name: "درخواست‌های کریدیت",
                     href: "/admin/finance/topup-requests",
                 },
                 {
-                    name: "تراکنش‌های کیف پول",
+                    name: "تراکنش‌های کریدیت",
                     href: "/admin/finance/wallet-transactions",
                 },
                 {
@@ -198,29 +198,7 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
                 >
                     <div className="flex items-center justify-between h-16 px-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-indigo-50">
                         <div className="flex items-center">
-                            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
-                                <svg
-                                    className="w-6 h-6 text-white"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                                    />
-                                </svg>
-                            </div>
-                            <div className="mr-4">
-                                <h1 className="text-xl font-bold text-gray-900">
-                                    پنل مدیریت
-                                </h1>
-                                <p className="text-xs text-gray-500">
-                                    کنترل سیستم
-                                </p>
-                            </div>
+                            لوگو
                         </div>
                         <button
                             onClick={() => setSidebarOpen(false)}
@@ -251,7 +229,7 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
                                             onClick={() =>
                                                 toggleMenu(item.name)
                                             }
-                                            className={`group w-full flex items-center px-2 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 border ${
+                                            className={`group w-full flex items-center px-1.5 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 border ${
                                                 hasActiveChild(item.children)
                                                     ? 'bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 shadow-sm border-blue-200'
                                                     : 'text-gray-700 hover:bg-gradient-to-r hover:from-blue-50 hover:to-indigo-50 hover:text-blue-700 hover:shadow-sm border-transparent hover:border-blue-200'
@@ -276,7 +254,7 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
                                                     </svg>
                                                 )}
                                             </div>
-                                            <span className="flex-1 text-right">
+                                            <span className="flex-1 text-right whitespace-nowrap">
                                                 {item.name}
                                             </span>
                                             <svg

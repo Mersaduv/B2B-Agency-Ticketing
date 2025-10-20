@@ -65,9 +65,23 @@ export default function ImpersonationIndex({ agencies }) {
                                 <div className="p-6">
                                     <div className="flex items-center justify-between mb-4">
                                         <div className="flex items-center space-x-4 space-x-reverse">
-                                            <div className="p-3 bg-blue-100 rounded-lg">
-                                                <FaBuilding className="h-6 w-6 text-blue-600" />
-                                            </div>
+                                            {agency.kyc_status === 'approved' && agency.agency_logo_path ? (
+                                                <div className="w-12 h-12 rounded-lg overflow-hidden border-2 border-green-200 shadow-sm">
+                                                    <img
+                                                        src={agency.agency_logo_path.startsWith('/storage/') ? agency.agency_logo_path : `/storage/${agency.agency_logo_path}`}
+                                                        alt="لوگوی آژانس"
+                                                        className="w-full h-full object-cover"
+                                                        onError={(e) => {
+                                                            e.target.style.display = 'none';
+                                                            e.target.parentNode.innerHTML = '<div class="w-full h-full bg-blue-100 rounded-lg flex items-center justify-center"><svg class="h-6 w-6 text-blue-600" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 4a2 2 0 012-2h8a2 2 0 012 2v12a1 1 0 110 2h-3a1 1 0 01-1-1v-6a1 1 0 00-1-1H9a1 1 0 00-1 1v6a1 1 0 01-1 1H4a1 1 0 110-2V4zm3 1h2v2H7V5zm2 4H7v2h2V9zm2-4h2v2h-2V5zm2 4h-2v2h2V9z" clip-rule="evenodd"></path></svg></div>';
+                                                        }}
+                                                    />
+                                                </div>
+                                            ) : (
+                                                <div className="p-3 bg-blue-100 rounded-lg">
+                                                    <FaBuilding className="h-6 w-6 text-blue-600" />
+                                                </div>
+                                            )}
                                             <div>
                                                 <h3 className="text-lg font-semibold text-gray-900">
                                                     {agency.name}

@@ -43,7 +43,7 @@ export default function ShowRole({ role, agency }) {
             'assign': 'تخصیص',
             'status': 'وضعیت',
             'cancel': 'لغو',
-            'topup': 'شارژ',
+            'topup': 'کریدیت', 
             'transactions': 'تراکنش‌ها',
             'export': 'خروجی'
         };

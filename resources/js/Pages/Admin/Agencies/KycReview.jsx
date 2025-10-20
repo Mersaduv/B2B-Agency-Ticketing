@@ -161,9 +161,23 @@ export default function KycReview({ agencies }) {
                                     <tr key={agency.id} className="hover:bg-gray-50">
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <div className="flex items-center">
-                                                <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center text-white font-semibold">
-                                                    {agency.name.charAt(0).toUpperCase()}
-                                                </div>
+                                                {agency.kyc_status === 'approved' && agency.agency_logo_path ? (
+                                                    <div className="w-10 h-10 rounded-lg overflow-hidden border-2 border-green-200 shadow-sm">
+                                                        <img
+                                                            src={agency.agency_logo_path.startsWith('/storage/') ? agency.agency_logo_path : `/storage/${agency.agency_logo_path}`}
+                                                            alt="لوگوی آژانس"
+                                                            className="w-full h-full object-cover"
+                                                            onError={(e) => {
+                                                                e.target.style.display = 'none';
+                                                                e.target.parentNode.innerHTML = '<div class="w-full h-full bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center text-white font-semibold">' + agency.name.charAt(0).toUpperCase() + '</div>';
+                                                            }}
+                                                        />
+                                                    </div>
+                                                ) : (
+                                                    <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center text-white font-semibold">
+                                                        {agency.name.charAt(0).toUpperCase()}
+                                                    </div>
+                                                )}
                                                 <div className="mr-4">
                                                     <div className="text-sm font-medium text-gray-900">
                                                         {agency.name}

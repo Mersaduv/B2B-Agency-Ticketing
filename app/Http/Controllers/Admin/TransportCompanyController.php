@@ -302,4 +302,75 @@ class TransportCompanyController extends Controller
             'companies' => $companies,
         ]);
     }
+
+    /**
+     * Display transport company users.
+     */
+    public function users(Request $request)
+    {
+        $query = User::with(['company', 'roles'])
+            ->whereNotNull('company_id')
+            ->whereHas('company', function ($q) {
+                $q->where('type', 'transport');
+            });
+
+        // Filter by company
+        if ($request->has('company') && $request->company !== '') {
+            $query->where('company_id', $request->company);
+        }
+
+        // Filter by status
+        if ($request->has('status') && $request->status !== '') {
+            $query->where('status', $request->status);
+        }
+
+        // Filter by role
+        if ($request->has('role') && $request->role !== '') {
+            $query->whereHas('roles', function ($q) use ($request) {
+                $q->where('roles.id', $request->role);
+            });
+        }
+
+        // Search by name, email, or phone
+        if ($request->has('search') && $request->search !== '') {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('fullname', 'like', "%{$search}%")
+                  ->orWhere('email', 'like', "%{$search}%")
+                  ->orWhere('phone_number', 'like', "%{$search}%");
+            });
+        }
+
+        // Sort
+        $sortBy = $request->get('sort_by', 'created_at');
+        $sortOrder = $request->get('sort_order', 'desc');
+        $query->orderBy($sortBy, $sortOrder);
+
+        $users = $query->paginate(20);
+
+        // Get companies for filter dropdown
+        $companies = Company::where('type', 'transport')
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->get();
+
+        // Get roles for filter dropdown
+        $roles = \App\Models\Role::where('scope', 'transport')
+            ->select('id', 'display_name')
+            ->orderBy('display_name')
+            ->get();
+
+        return Inertia::render('Admin/TransportCompanies/Users', [
+            'users' => $users,
+            'companies' => $companies,
+            'roles' => $roles,
+            'filters' => $request->only(['company', 'status', 'role', 'search', 'sort_by', 'sort_order']),
+            'statusOptions' => [
+                ['value' => 'active', 'label' => 'فعال'],
+                ['value' => 'inactive', 'label' => 'غیرفعال'],
+                ['value' => 'suspended', 'label' => 'معلق'],
+            ],
+        ]);
+    }
 }

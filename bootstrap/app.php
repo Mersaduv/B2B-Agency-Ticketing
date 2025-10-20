@@ -21,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'log.activity' => \App\Http\Middleware\LogUserActivity::class,
             'agency.verification' => \App\Http\Middleware\CheckAgencyVerification::class,
             'transport.verification' => \App\Http\Middleware\CheckTransportVerification::class,
+            'wallet.security' => \App\Http\Middleware\WalletSecurityMiddleware::class,
         ]);
 
         // Completely remove CSRF middleware from all groups

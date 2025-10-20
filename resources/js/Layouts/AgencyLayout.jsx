@@ -157,9 +157,8 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
             href: "/agency/wallet",
             icon: FaMoneyBillTransfer,
             children: [
-                { name: "خلاصه کیف پول", href: "/agency/wallet" },
-                { name: "درخواست شارژ", href: "/agency/wallet/topup" },
-                { name: "تاریخچه شارژ", href: "/agency/wallet/history" },
+                { name: "کیف پول", href: "/agency/wallet" },
+                { name: "درخواست کریدیت", href: "/agency/wallet/topup-requests" },
                 { name: "تراکنش‌ها", href: "/agency/wallet/transactions" },
             ],
         },
@@ -227,29 +226,7 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
                 >
                     <div className="flex items-center justify-between h-16 px-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-indigo-50">
                         <div className="flex items-center">
-                            <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
-                                <svg
-                                    className="w-6 h-6 text-white"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-                                    />
-                                </svg>
-                            </div>
-                            <div className="mr-4">
-                                <h1 className="text-xl font-bold text-gray-900">
-                                    پنل آژانس
-                                </h1>
-                                <p className="text-xs text-gray-500">
-                                    سیستم بلیت‌رسانی
-                                </p>
-                            </div>
+                           لوگو آژانس
                         </div>
                         <button
                             onClick={() => setSidebarOpen(false)}

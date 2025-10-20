@@ -40,7 +40,7 @@ export default function EditRolePermissions({ role, permissions, agency }) {
             'assign': 'تخصیص',
             'status': 'وضعیت',
             'cancel': 'لغو',
-            'topup': 'شارژ',
+            'topup': 'کریدیت',
             'transactions': 'تراکنش‌ها',
             'export': 'خروجی'
         };

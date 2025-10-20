@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import ReusableModal from './ReusableModal';
 
 const ApprovalModal = ({
@@ -19,6 +19,14 @@ const ApprovalModal = ({
 }) => {
     const [reason, setReason] = useState('');
     const [errors, setErrors] = useState({});
+
+    // Reset form when modal opens
+    useEffect(() => {
+        if (isOpen) {
+            setReason('');
+            setErrors({});
+        }
+    }, [isOpen]);
 
     const handleSubmit = (e) => {
         e.preventDefault();

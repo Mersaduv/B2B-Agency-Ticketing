@@ -401,7 +401,14 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                             <select
                                                 value={statusFilter}
                                                 onChange={(e) => setStatusFilter(e.target.value)}
-                                            className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200"
+                                            className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 appearance-none"
+                                            style={{
+                                                appearance: 'none',
+                                                WebkitAppearance: 'none',
+                                                MozAppearance: 'none',
+                                                backgroundImage: 'none',
+                                                background: 'white'
+                                            }}
                                             >
                                             <option value="all">همه</option>
                                                 <option value="active">فعال</option>
@@ -419,7 +426,14 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                             <select
                                                 value={verificationFilter}
                                                 onChange={(e) => setVerificationFilter(e.target.value)}
-                                            className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200"
+                                            className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 appearance-none"
+                                            style={{
+                                                appearance: 'none',
+                                                WebkitAppearance: 'none',
+                                                MozAppearance: 'none',
+                                                backgroundImage: 'none',
+                                                background: 'white'
+                                            }}
                                             >
                                             <option value="all">همه</option>
                                             <option value="verified">تایید شده</option>
@@ -500,9 +514,23 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                                     <td className="px-6 py-5 border-l border-gray-100">
                                                         <div className="flex items-center space-x-4 space-x-reverse">
                                                             <div className="flex-shrink-0">
-                                                                <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center">
-                                                                    <FaTruck className="w-6 h-6 text-white" />
-                                                                </div>
+                                                                {company.verification_status === 'approved' && company.company_logo_path ? (
+                                                                    <div className="w-12 h-12 rounded-xl overflow-hidden border-2 border-green-200 shadow-sm">
+                                                                        <img
+                                                                            src={company.company_logo_path.startsWith('/storage/') ? company.company_logo_path : `/storage/${company.company_logo_path}`}
+                                                                            alt="لوگوی شرکت"
+                                                                            className="w-full h-full object-cover"
+                                                                            onError={(e) => {
+                                                                                e.target.style.display = 'none';
+                                                                                e.target.parentNode.innerHTML = '<div class="w-full h-full bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center"><svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 4a2 2 0 012-2h8a2 2 0 012 2v12a1 1 0 110 2h-3a1 1 0 01-1-1v-6a1 1 0 00-1-1H9a1 1 0 00-1 1v6a1 1 0 01-1 1H4a1 1 0 110-2V4zm3 1h2v2H7V5zm2 4H7v2h2V9zm2-4h2v2h-2V5zm2 4h-2v2h2V9z" clip-rule="evenodd"></path></svg></div>';
+                                                                            }}
+                                                                        />
+                                                                    </div>
+                                                                ) : (
+                                                                    <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center">
+                                                                        <FaTruck className="w-6 h-6 text-white" />
+                                                                    </div>
+                                                                )}
                                                             </div>
                                                             <div className="flex-1 min-w-0">
                                                                 <div className="text-base font-semibold text-gray-900 truncate">
@@ -612,9 +640,23 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                                     <td className="px-4 py-4">
                                                         <div className="flex items-center space-x-3 space-x-reverse">
                                                             <div className="flex-shrink-0">
-                                                                <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center">
-                                                                    <FaTruck className="w-5 h-5 text-white" />
-                                                                </div>
+                                                                {company.verification_status === 'approved' && company.company_logo_path ? (
+                                                                    <div className="w-10 h-10 rounded-lg overflow-hidden border-2 border-green-200 shadow-sm">
+                                                                        <img
+                                                                            src={company.company_logo_path.startsWith('/storage/') ? company.company_logo_path : `/storage/${company.company_logo_path}`}
+                                                                            alt="لوگوی شرکت"
+                                                                            className="w-full h-full object-cover"
+                                                                            onError={(e) => {
+                                                                                e.target.style.display = 'none';
+                                                                                e.target.parentNode.innerHTML = '<div class="w-full h-full bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center"><svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 4a2 2 0 012-2h8a2 2 0 012 2v12a1 1 0 110 2h-3a1 1 0 01-1-1v-6a1 1 0 00-1-1H9a1 1 0 00-1 1v6a1 1 0 01-1 1H4a1 1 0 110-2V4zm3 1h2v2H7V5zm2 4H7v2h2V9zm2-4h2v2h-2V5zm2 4h-2v2h2V9z" clip-rule="evenodd"></path></svg></div>';
+                                                                            }}
+                                                                        />
+                                                                    </div>
+                                                                ) : (
+                                                                    <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center">
+                                                                        <FaTruck className="w-5 h-5 text-white" />
+                                                                    </div>
+                                                                )}
                                                             </div>
                                                             <div className="flex-1 min-w-0">
                                                                 <div className="text-sm font-semibold text-gray-900 truncate">

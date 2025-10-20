@@ -229,8 +229,8 @@ class RolePermissionSeeder extends Seeder
             ],
             [
                 'name' => 'wallet.topup',
-                'display_name' => 'درخواست شارژ',
-                'description' => 'ارسال درخواست شارژ کیف پول',
+                'display_name' => 'درخواست کریدیت',
+                'description' => 'ارسال درخواست کریدیت کیف پول',
                 'group' => 'wallet',
                 'sort_order' => 51,
             ],

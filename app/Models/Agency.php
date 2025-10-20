@@ -23,6 +23,7 @@ class Agency extends Model
         'wallet_balance',
         'status',
         'rejection_reason',
+        'suspension_reason',
         'approved_at',
         'approved_by',
         'business_license_path',

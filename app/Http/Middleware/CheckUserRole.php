@@ -40,7 +40,20 @@ class CheckUserRole
 
         // Check new roles system
         foreach ($roles as $role) {
-            if ($user->hasRole($role)) {
+            // Map English role names to Persian display names
+            $roleMapping = [
+                'admin' => 'مدیر سیستم',
+                'super_admin' => 'مدیر کل سیستم',
+                'agency_manager' => 'مدیر آژانس',
+                'agency_agent' => 'کارمند آژانس',
+                'agency_counter' => 'صندوق‌دار',
+                'transport_admin' => 'مدیر شرکت حمل‌ونقل',
+                'transport_manager' => 'مدیر عملیات حمل‌ونقل',
+            ];
+
+            $roleDisplayName = $roleMapping[$role] ?? $role;
+
+            if ($user->hasRole($roleDisplayName)) {
                 $hasRole = true;
                 break;
             }

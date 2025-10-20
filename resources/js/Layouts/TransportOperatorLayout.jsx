@@ -250,17 +250,7 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
                 >
                     <div className="flex items-center justify-between h-16 px-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-indigo-50">
                         <div className="flex items-center">
-                            <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
-                                <FaTruck className="w-6 h-6 text-white" />
-                            </div>
-                            <div className="mr-4">
-                                <h1 className="text-xl font-bold text-gray-900">
-                                    پنل ترانسپورت
-                                </h1>
-                                <p className="text-xs text-gray-500">
-                                    مدیریت شرکت حمل‌ونقل
-                                </p>
-                            </div>
+                            لوگو شرکت
                         </div>
                         <button
                             onClick={() => setSidebarOpen(false)}

@@ -138,7 +138,7 @@ class AgencyManagementController extends Controller
 
         $agency->update([
             'status' => 'suspended',
-            'rejection_reason' => $request->suspension_reason,
+            'suspension_reason' => $request->suspension_reason,
         ]);
 
         return redirect()->back()->with('success', 'آژانس معلق شد.');
@@ -154,7 +154,7 @@ class AgencyManagementController extends Controller
 
         $agency->update([
             'status' => 'approved',
-            'rejection_reason' => null,
+            'suspension_reason' => null,
         ]);
 
         return redirect()->back()->with('success', 'تعلیق آژانس لغو شد.');
@@ -225,6 +225,68 @@ class AgencyManagementController extends Controller
         $agency->update($updateData);
 
         return redirect()->back()->with('success', 'وضعیت مدارک احراز هویت به‌روزرسانی شد.');
+    }
+
+    public function users(Request $request)
+    {
+        $query = User::with(['agency', 'roles'])
+            ->whereNotNull('agency_id');
+
+        // Filter by agency
+        if ($request->has('agency') && $request->agency !== '') {
+            $query->where('agency_id', $request->agency);
+        }
+
+        // Filter by status
+        if ($request->has('status') && $request->status !== '') {
+            $query->where('status', $request->status);
+        }
+
+        // Filter by role
+        if ($request->has('role') && $request->role !== '') {
+            $query->whereHas('roles', function ($q) use ($request) {
+                $q->where('roles.id', $request->role);
+            });
+        }
+
+        // Search by name, email, or phone
+        if ($request->has('search') && $request->search !== '') {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('fullname', 'like', "%{$search}%")
+                  ->orWhere('email', 'like', "%{$search}%")
+                  ->orWhere('phone_number', 'like', "%{$search}%");
+            });
+        }
+
+        // Sort
+        $sortBy = $request->get('sort_by', 'created_at');
+        $sortOrder = $request->get('sort_order', 'desc');
+        $query->orderBy($sortBy, $sortOrder);
+
+        $users = $query->paginate(20);
+
+        // Get agencies for filter dropdown
+        $agencies = Agency::select('id', 'name')->orderBy('name')->get();
+
+        // Get roles for filter dropdown
+        $roles = \App\Models\Role::where('scope', 'agency')
+            ->select('id', 'display_name')
+            ->orderBy('display_name')
+            ->get();
+
+        return Inertia::render('Admin/Agencies/Users', [
+            'users' => $users,
+            'agencies' => $agencies,
+            'roles' => $roles,
+            'filters' => $request->only(['agency', 'status', 'role', 'search', 'sort_by', 'sort_order']),
+            'statusOptions' => [
+                ['value' => 'active', 'label' => 'فعال'],
+                ['value' => 'inactive', 'label' => 'غیرفعال'],
+                ['value' => 'suspended', 'label' => 'معلق'],
+            ],
+        ]);
     }
 
     public function destroy(Agency $agency)

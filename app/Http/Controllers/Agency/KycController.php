@@ -49,6 +49,9 @@ class KycController extends Controller
             'gender' => 'required|string|in:male,female',
             'birth_date' => 'required|date|before:today',
 
+            // Agency Information
+            'establishment_date' => 'required|date|before:today',
+
             // Document Image URLs
             'agency_logo_url' => 'required|string',
             'office_exterior_url' => 'required|string',
@@ -67,6 +70,9 @@ class KycController extends Controller
             'birth_date.required' => 'تاریخ تولد الزامی است',
             'birth_date.date' => 'فرمت تاریخ تولد صحیح نیست',
             'birth_date.before' => 'تاریخ تولد باید قبل از امروز باشد',
+            'establishment_date.required' => 'تاریخ تاسیس آژانس الزامی است',
+            'establishment_date.date' => 'فرمت تاریخ تاسیس صحیح نیست',
+            'establishment_date.before' => 'تاریخ تاسیس باید قبل از امروز باشد',
             'agency_logo_url.required' => 'تصویر لوگوی آژانس الزامی است',
             'office_exterior_url.required' => 'تصویر نمای بیرون دفتر الزامی است',
             'owner_photo_url.required' => 'تصویر صاحب آژانس الزامی است',
@@ -79,6 +85,7 @@ class KycController extends Controller
             'tazkira_number' => $request->tazkira_number,
             'gender' => $request->gender,
             'birth_date' => $request->birth_date,
+            'establishment_date' => $request->establishment_date,
             'agency_logo_path' => $request->agency_logo_url,
             'office_exterior_path' => $request->office_exterior_url,
             'owner_photo_path' => $request->owner_photo_url,
@@ -109,6 +116,9 @@ class KycController extends Controller
             'gender' => 'required|string|in:male,female',
             'birth_date' => 'required|date|before:today',
 
+            // Agency Information
+            'establishment_date' => 'required|date|before:today',
+
             // Document Image URLs (optional for update)
             'agency_logo_url' => 'nullable|string',
             'office_exterior_url' => 'nullable|string',
@@ -127,6 +137,9 @@ class KycController extends Controller
             'birth_date.required' => 'تاریخ تولد الزامی است',
             'birth_date.date' => 'فرمت تاریخ تولد صحیح نیست',
             'birth_date.before' => 'تاریخ تولد باید قبل از امروز باشد',
+            'establishment_date.required' => 'تاریخ تاسیس آژانس الزامی است',
+            'establishment_date.date' => 'فرمت تاریخ تاسیس صحیح نیست',
+            'establishment_date.before' => 'تاریخ تاسیس باید قبل از امروز باشد',
         ]);
 
 
@@ -134,6 +147,7 @@ class KycController extends Controller
             'tazkira_number' => $request->tazkira_number,
             'gender' => $request->gender,
             'birth_date' => $request->birth_date,
+            'establishment_date' => $request->establishment_date,
             'additional_addresses' => json_encode($request->additional_addresses ?? []),
         ];
 
