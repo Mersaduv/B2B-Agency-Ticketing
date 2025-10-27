@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Province extends Model
 {
@@ -30,5 +31,17 @@ class Province extends Model
     public function scopeOrdered($query)
     {
         return $query->orderBy('sort_order')->orderBy('name_dari');
+    }
+
+    // روابط
+    public function cities(): HasMany
+    {
+        return $this->hasMany(City::class);
+    }
+
+    // متدهای کمکی
+    public function getDisplayNameAttribute()
+    {
+        return $this->name_dari . ' (' . $this->name_english . ')';
     }
 }

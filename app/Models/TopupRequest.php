@@ -27,6 +27,7 @@ class TopupRequest extends Model
         'approval_token',
         'expires_at',
         'priority',
+        'payment_method',
         'min_amount',
         'max_amount',
         'rejection_reason',
@@ -35,8 +36,6 @@ class TopupRequest extends Model
         'second_approver',
         'second_approved_at',
         'second_approval_token',
-        'is_fraud_suspected',
-        'fraud_indicators',
         'transaction_hash',
     ];
 
@@ -49,9 +48,7 @@ class TopupRequest extends Model
         'second_approved_at' => 'datetime',
         'security_metadata' => 'array',
         'approval_chain' => 'array',
-        'fraud_indicators' => 'array',
         'requires_dual_approval' => 'boolean',
-        'is_fraud_suspected' => 'boolean',
     ];
 
     protected $hidden = [
@@ -60,7 +57,6 @@ class TopupRequest extends Model
         'second_approval_token',
         'transaction_hash',
         'security_metadata',
-        'fraud_indicators',
     ];
 
     protected static function boot()
@@ -73,6 +69,12 @@ class TopupRequest extends Model
             }
             if (empty($model->expires_at)) {
                 $model->expires_at = now()->addHours(24);
+            }
+            if (empty($model->ip_address)) {
+                $model->ip_address = request()->ip() ?? '127.0.0.1';
+            }
+            if (empty($model->user_agent)) {
+                $model->user_agent = request()->userAgent() ?? 'Unknown';
             }
         });
     }
@@ -134,7 +136,7 @@ class TopupRequest extends Model
 
     public function canBeProcessed(): bool
     {
-        return $this->isFullyApproved() && !$this->isExpired() && !$this->is_fraud_suspected;
+        return $this->isFullyApproved() && !$this->isExpired();
     }
 
     public function generateApprovalToken(): string
@@ -165,15 +167,6 @@ class TopupRequest extends Model
         return $this->transaction_hash;
     }
 
-    public function markAsFraudSuspected(array $indicators): void
-    {
-        $this->update([
-            'is_fraud_suspected' => true,
-            'fraud_indicators' => $indicators,
-            'status' => 'rejected',
-            'rejection_reason' => 'Fraud suspected - automatic rejection',
-        ]);
-    }
 
     public function approve(User $approver, string $token = null): bool
     {
@@ -226,22 +219,4 @@ class TopupRequest extends Model
         ]);
     }
 
-    public function getRiskScore(): int
-    {
-        $score = 0;
-
-        // Amount-based risk
-        if ($this->amount > 100000) $score += 30;
-        elseif ($this->amount > 50000) $score += 20;
-        elseif ($this->amount > 10000) $score += 10;
-
-        // Time-based risk
-        if ($this->created_at->isWeekend()) $score += 15;
-        if ($this->created_at->hour < 6 || $this->created_at->hour > 22) $score += 10;
-
-        // Frequency-based risk (would need additional queries)
-        // Location-based risk (would need IP geolocation)
-
-        return min($score, 100);
-    }
 }

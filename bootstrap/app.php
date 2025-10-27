@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckUserRole::class,
+            'permission' => \App\Http\Middleware\CheckPermission::class,
             'log.activity' => \App\Http\Middleware\LogUserActivity::class,
             'agency.verification' => \App\Http\Middleware\CheckAgencyVerification::class,
             'transport.verification' => \App\Http\Middleware\CheckTransportVerification::class,

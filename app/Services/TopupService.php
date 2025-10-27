@@ -35,21 +35,11 @@ class TopupService
     /**
      * Create a new topup request with security validation
      */
-    public function createTopupRequest(Agency $agency, float $amount, string $notes = null, Request $request = null): TopupRequest
+    public function createTopupRequest(Agency $agency, float $amount, string $notes = null, Request $request = null, string $priority = 'normal'): TopupRequest
     {
-        // Validate amount
-        if ($amount <= 0) {
-            throw new Exception('Topup amount must be positive');
-        }
-
-        // Check minimum amount
-        if ($amount < 100) {
-            throw new Exception('Minimum topup amount is 100 AFN');
-        }
-
-        // Check maximum amount
-        if ($amount > 1000000) {
-            throw new Exception('Maximum topup amount is 1,000,000 AFN');
+        // Validate amount (min 1 AFN, no upper limit per requirements)
+        if ($amount < 1) {
+            throw new Exception('Minimum topup amount is 1 AFN');
         }
 
         // Security validation
@@ -65,16 +55,17 @@ class TopupService
             throw new Exception('No approval workflow found for this amount');
         }
 
-        return DB::transaction(function () use ($agency, $amount, $notes, $securityData, $fraudCheck, $workflow) {
+        return DB::transaction(function () use ($agency, $amount, $notes, $securityData, $fraudCheck, $workflow, $priority) {
             // Create topup request
             $topupRequest = TopupRequest::create([
                 'agency_id' => $agency->id,
                 'amount' => $amount,
+                'status' => 'pending',
                 'notes' => $notes,
                 'ip_address' => $securityData['ip_address'],
                 'user_agent' => $securityData['user_agent'],
                 'security_metadata' => $securityData,
-                'priority' => $this->determinePriority($amount, $fraudCheck['risk_score']),
+                'priority' => $priority, // Use user-selected priority instead of auto-calculation
                 'requires_dual_approval' => $workflow->requires_dual_approval,
                 'approval_chain' => $workflow->approval_chain,
                 'expires_at' => $workflow->getApprovalTimeout(),
@@ -140,6 +131,7 @@ class TopupService
                 $this->logSecurityEvent($topupRequest->agency, 'topup_request_approved', 'topup_request', $topupRequest->id, [], [
                     'approver_id' => $approver->id,
                     'approval_level' => 'first',
+                    'security_flags' => [],
                 ]);
 
                 // Send notification
@@ -163,6 +155,7 @@ class TopupService
                 $this->logSecurityEvent($topupRequest->agency, 'topup_request_approved', 'topup_request', $topupRequest->id, [], [
                     'approver_id' => $approver->id,
                     'approval_level' => 'second',
+                    'security_flags' => [],
                 ]);
 
                 // Send notification
@@ -196,6 +189,7 @@ class TopupService
             $this->logSecurityEvent($topupRequest->agency, 'topup_request_rejected', 'topup_request', $topupRequest->id, [], [
                 'rejector_id' => $rejector->id,
                 'rejection_reason' => $reason,
+                'security_flags' => [],
             ]);
 
             // Send notification
@@ -209,6 +203,16 @@ class TopupService
     private function processApprovedTopup(TopupRequest $topupRequest): void
     {
         if (!$topupRequest->canBeProcessed()) {
+            // Log the issue for debugging
+            \Log::error('Topup request cannot be processed', [
+                'topup_request_id' => $topupRequest->id,
+                'status' => $topupRequest->status,
+                'requires_dual_approval' => $topupRequest->requires_dual_approval,
+                'second_approved_at' => $topupRequest->second_approved_at,
+                'is_approved' => $topupRequest->isApproved(),
+                'is_fully_approved' => $topupRequest->isFullyApproved(),
+                'is_expired' => $topupRequest->isExpired(),
+            ]);
             throw new Exception('Topup request cannot be processed');
         }
 
@@ -231,6 +235,7 @@ class TopupService
             $this->logSecurityEvent($topupRequest->agency, 'topup_processed', 'topup_request', $topupRequest->id, [], [
                 'amount' => $topupRequest->amount,
                 'wallet_transaction_id' => $transaction->id,
+                'security_flags' => [],
             ]);
 
             // Send notification
@@ -328,10 +333,10 @@ class TopupService
             'entity_id' => $entityId,
             'ip_address' => $securityData['ip_address'] ?? request()->ip(),
             'user_agent' => $securityData['user_agent'] ?? request()->userAgent(),
-            'request_data' => $securityData,
-            'response_data' => $additionalData,
+            'request_data' => is_array($securityData) ? $securityData : [],
+            'response_data' => is_array($additionalData) ? $additionalData : [],
             'risk_score' => $additionalData['risk_score'] ?? 0,
-            'security_flags' => $additionalData['security_flags'] ?? [],
+            'security_flags' => isset($additionalData['security_flags']) && is_array($additionalData['security_flags']) ? $additionalData['security_flags'] : [],
         ]);
     }
 }

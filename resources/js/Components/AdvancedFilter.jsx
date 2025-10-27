@@ -22,28 +22,28 @@ export default function AdvancedFilter({
         <>
             {/* Filter Toggle Button */}
             {!showFilters && (
-                <div className="mb-6 w-full">
-                    <button
-                        onClick={() => setShowFilters(true)}
-                        className="inline-flex w-full items-center px-6 py-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl hover:from-blue-100 hover:to-indigo-100 hover:border-blue-300 transition-all duration-300 shadow-sm hover:shadow-md"
-                    >
-                        <div className="p-2 bg-blue-100 rounded-lg ml-3">
-                            <FaFilter className="h-5 w-5 text-blue-600" />
+                        <div className="mb-6 w-full">
+                            <button
+                                onClick={() => setShowFilters(true)}
+                                className="inline-flex w-full items-center px-6 py-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl hover:from-blue-100 hover:to-indigo-100 hover:border-blue-300 transition-all duration-300 shadow-sm hover:shadow-md"
+                            >
+                                <div className="p-2 bg-blue-100 rounded-lg ml-3">
+                                    <FaFilter className="h-5 w-5 text-blue-600" />
+                                </div>
+                                <div className="text-right">
+                                    <div className="text-sm font-semibold text-gray-900">فیلترها</div>
+                                </div>
+                            </button>
                         </div>
-                        <div className="text-right">
-                            <div className="text-sm font-semibold text-gray-900">فیلترها</div>
-                        </div>
-                    </button>
-                </div>
-            )}
+                    )}
 
             {/* Advanced Filters */}
             <div className={`transition-all duration-700 ease-in-out overflow-hidden ${
-                showFilters
-                    ? 'max-h-screen opacity-100 mb-6 transform scale-100'
-                    : 'max-h-0 opacity-0 mb-0 transform scale-95'
-            }`}>
-                <div className="bg-gradient-to-br from-gray-50 to-blue-50 rounded-2xl border border-gray-200 shadow-lg overflow-hidden transform transition-all duration-500">
+                        showFilters
+                            ? 'max-h-screen opacity-100 mb-6 transform scale-100'
+                            : 'max-h-0 opacity-0 mb-0 transform scale-95'
+                    }`}>
+                <div className="bg-gradient-to-br from-gray-50 to-blue-50 rounded-2xl border border-gray-200 shadow-lg transform transition-all duration-500">
                     {/* Filter Header */}
                     <div className="bg-white px-6 py-4 border-b border-gray-100">
                         <div className="flex items-center justify-between">

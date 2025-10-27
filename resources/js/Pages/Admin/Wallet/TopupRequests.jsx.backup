@@ -1,0 +1,1055 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Head, Link, router } from '@inertiajs/react';
+import AdminLayout from '@/Layouts/AdminLayout';
+import { createPortal } from 'react-dom';
+import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
+import { Button } from '@/Components/ui/button';
+import { Badge } from '@/Components/ui/badge';
+import { Input } from '@/Components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/Components/ui/tabs';
+import AdvancedFilter from '@/Components/AdvancedFilter';
+import ModernPagination from '@/Components/ModernPagination';
+import ReusableModal from '@/Components/ReusableModal';
+import ApprovalModal from '@/Components/ApprovalModal';
+import SkeletonCard from '@/Components/SkeletonCard';
+import Alert from '@/Components/Alert';
+import {
+    FaSearch,
+    FaFilter,
+    FaCheckCircle,
+    FaTimesCircle,
+    FaClock,
+    FaExclamationTriangle,
+    FaEye,
+    FaSync,
+    FaArrowUp,
+    FaShieldAlt,
+    FaMoneyBillWave,
+    FaBuilding,
+    FaCalendarAlt,
+    FaInfoCircle,
+    FaDownload,
+    FaSortAmountDown,
+    FaChartLine,
+    FaUserShield,
+    FaEllipsisV,
+    FaEdit,
+    FaTrash
+} from 'react-icons/fa';
+import { formatCurrency } from '@/Utils/formatters';
+
+export default function TopupRequests({ auth, topupRequests, stats, filters, links, meta }) {
+    const [requests, setRequests] = useState(topupRequests?.data || topupRequests || []);
+    const [currentStats, setCurrentStats] = useState(stats || {});
+    const [loading, setLoading] = useState(false);
+    const [searchTerm, setSearchTerm] = useState(filters?.search || '');
+    const [statusFilter, setStatusFilter] = useState(filters?.status || '');
+    const [priorityFilter, setPriorityFilter] = useState(filters?.priority || '');
+    const [agencyFilter, setAgencyFilter] = useState(filters?.agency || '');
+    const [sortBy, setSortBy] = useState(filters?.sort || 'created_at');
+    const [sortOrder, setSortOrder] = useState(filters?.order || 'desc');
+    
+    // Modal states
+    const [selectedRequest, setSelectedRequest] = useState(null);
+    const [showDetailModal, setShowDetailModal] = useState(false);
+    const [showApprovalModal, setShowApprovalModal] = useState(false);
+    const [showRejectModal, setShowRejectModal] = useState(false);
+    const [processingRequest, setProcessingRequest] = useState(null);
+    const [alert, setAlert] = useState(null);
+    
+    // View states
+    const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'table'
+    const [activeTab, setActiveTab] = useState('all');
+    
+
+    const formatDate = (date) => {
+        return new Intl.DateTimeFormat('fa-AF', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+        }).format(new Date(date));
+    };
+
+    const getStatusConfig = (status) => {
+        const configs = {
+            pending: { 
+                color: 'bg-amber-50 text-amber-700 border border-amber-200', 
+                icon: FaClock,
+                label: 'در انتظار',
+                bgColor: 'bg-amber-50',
+                textColor: 'text-amber-700'
+            },
+            approved: { 
+                color: 'bg-green-50 text-green-700 border border-green-200', 
+                icon: FaCheckCircle,
+                label: 'تأیید شده',
+                bgColor: 'bg-green-50',
+                textColor: 'text-green-700'
+            },
+            rejected: { 
+                color: 'bg-red-50 text-red-700 border border-red-200', 
+                icon: FaTimesCircle,
+                label: 'رد شده',
+                bgColor: 'bg-red-50',
+                textColor: 'text-red-700'
+            },
+            processing: { 
+                color: 'bg-blue-50 text-blue-700 border border-blue-200', 
+                icon: FaSync,
+                label: 'در حال پردازش',
+                bgColor: 'bg-blue-50',
+                textColor: 'text-blue-700'
+            }
+        };
+        return configs[status] || configs.pending;
+    };
+
+    const getStatusBadge = (status) => {
+        const config = getStatusConfig(status);
+        const Icon = config.icon;
+
+        return (
+            <Badge className={`${config.color} font-medium px-3 py-1`}>
+                <Icon className="w-3 h-3 ml-1" />
+                {config.label}
+            </Badge>
+        );
+    };
+
+    const getPriorityBadge = (priority) => {
+        const priorityConfig = {
+            low: { color: 'bg-blue-50 text-blue-700 border border-blue-200', label: 'پایین' },
+            normal: { color: 'bg-gray-50 text-gray-700 border border-gray-200', label: 'عادی' },
+            high: { color: 'bg-orange-50 text-orange-700 border border-orange-200', label: 'بالا' },
+            urgent: { color: 'bg-red-50 text-red-700 border border-red-200', label: 'فوری' },
+        };
+
+        const config = priorityConfig[priority] || priorityConfig.normal;
+
+        return (
+            <Badge className={`${config.color} font-medium px-2 py-1 text-xs`}>
+                {config.label}
+            </Badge>
+        );
+    };
+
+    const getRiskBadge = (riskScore) => {
+        if (riskScore >= 70) {
+            return <Badge className="bg-red-50 text-red-700 border border-red-200 font-medium px-2 py-1 text-xs">خطر بالا</Badge>;
+        } else if (riskScore >= 40) {
+            return <Badge className="bg-orange-50 text-orange-700 border border-orange-200 font-medium px-2 py-1 text-xs">خطر متوسط</Badge>;
+        } else {
+            return <Badge className="bg-green-50 text-green-700 border border-green-200 font-medium px-2 py-1 text-xs">خطر پایین</Badge>;
+        }
+    };
+
+    // Filter and search functions
+    const applyFilters = () => {
+        const params = {
+            search: searchTerm,
+            status: statusFilter,
+            priority: priorityFilter,
+            agency: agencyFilter,
+            sort: sortBy,
+            order: sortOrder,
+            page: 1
+        };
+        
+        // Remove empty params
+        Object.keys(params).forEach(key => {
+            if (!params[key]) delete params[key];
+        });
+        
+        router.get(route('admin.wallet.topup-requests.index'), params, {
+            preserveState: true,
+            replace: true
+        });
+    };
+
+    const resetFilters = () => {
+        setSearchTerm('');
+        setStatusFilter('');
+        setPriorityFilter('');
+        setAgencyFilter('');
+        setSortBy('created_at');
+        setSortOrder('desc');
+        
+        router.get(route('admin.wallet.topup-requests.index'), {}, {
+            preserveState: true,
+            replace: true
+        });
+    };
+
+    // Modal handlers
+    const showDetails = (request) => {
+        setSelectedRequest(request);
+        setShowDetailModal(true);
+    };
+
+    const showApprovalDialog = (request) => {
+        setSelectedRequest(request);
+        setShowApprovalModal(true);
+    };
+
+    const showRejectDialog = (request) => {
+        setSelectedRequest(request);
+        setShowRejectModal(true);
+    };
+
+
+    // Alert Helper
+    const showAlert = (type, message, title = null) => {
+        const alertConfig = {
+            success: {
+                title: title || 'عملیات موفقیت‌آمیز',
+                duration: 4000
+            },
+            error: {
+                title: title || 'خطا در عملیات',
+                duration: 6000
+            },
+            warning: {
+                title: title || 'هشدار',
+                duration: 5000
+            },
+            info: {
+                title: title || 'اطلاع',
+                duration: 4000
+            }
+        };
+
+        const config = alertConfig[type] || alertConfig.info;
+        setAlert({
+            type,
+            title: config.title,
+            message,
+            duration: config.duration
+        });
+    };
+
+    // Fraud Detection Handler
+    const handleFraudToggle = async (request) => {
+        setProcessingRequest(request.id);
+        
+        try {
+            const response = await router.post(`/admin/wallet/topup-requests/${request.id}/toggle-fraud`, {
+                is_fraud_suspected: !request.is_fraud_suspected
+            }, {
+                preserveState: true,
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    const newStatus = !request.is_fraud_suspected;
+                    showAlert(
+                        'success',
+                        newStatus 
+                            ? `درخواست #${request.id} به عنوان مشکوک به تقلب علامت‌گذاری شد`
+                            : `علامت تقلب از درخواست #${request.id} برداشته شد`
+                    );
+                    // Update local state
+                    setRequests(prevRequests => 
+                        prevRequests.map(r => 
+                            r.id === request.id 
+                                ? { ...r, is_fraud_suspected: newStatus }
+                                : r
+                        )
+                    );
+                },
+                onError: (errors) => {
+                    showAlert('error', 'خطا در به‌روزرسانی وضعیت تقلب');
+                }
+            });
+        } catch (error) {
+            showAlert('error', 'خطا در ارتباط با سرور');
+        } finally {
+            setProcessingRequest(null);
+        }
+    };
+
+    // API handlers
+    const handleApprove = async (reason = '') => {
+        if (!selectedRequest) return;
+        
+        setProcessingRequest(selectedRequest.id);
+        
+        try {
+            await router.post(`/admin/wallet/topup-requests/${selectedRequest.id}/approve`, {
+                reason: reason?.trim() || null
+            }, {
+                preserveState: true,
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    showAlert(
+                        'success', 
+                        `درخواست کریدیت #${selectedRequest.id} به مبلغ ${formatCurrency(selectedRequest.amount)} با موفقیت تأیید شد`
+                    );
+                    // Update local state
+                    setRequests(prevRequests => 
+                        prevRequests.map(r => 
+                            r.id === selectedRequest.id 
+                                ? { ...r, status: 'approved', approved_at: new Date().toISOString() }
+                                : r
+                        )
+                    );
+                },
+                onError: (errors) => {
+                    const errorMessage = errors.message || errors.error || 'خطا در تأیید درخواست';
+                    showAlert('error', errorMessage);
+                }
+            });
+        } catch (error) {
+            showAlert('error', 'خطا در ارتباط با سرور');
+        } finally {
+            setProcessingRequest(null);
+            setShowApprovalModal(false);
+            setSelectedRequest(null);
+        }
+    };
+
+    const handleReject = async (reason) => {
+        if (!selectedRequest || !reason?.trim()) {
+            showAlert('warning', 'لطفاً دلیل رد را وارد کنید');
+            return;
+        }
+        
+        setProcessingRequest(selectedRequest.id);
+        
+        try {
+            await router.post(`/admin/wallet/topup-requests/${selectedRequest.id}/reject`, {
+                reason: reason.trim()
+            }, {
+                preserveState: true,
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    showAlert(
+                        'success',
+                        `درخواست کریدیت #${selectedRequest.id} به دلیل "${reason.trim()}" رد شد`
+                    );
+                    // Update local state
+                    setRequests(prevRequests => 
+                        prevRequests.map(r => 
+                            r.id === selectedRequest.id 
+                                ? { ...r, status: 'rejected', rejected_at: new Date().toISOString(), rejection_reason: reason.trim() }
+                                : r
+                        )
+                    );
+                },
+                onError: (errors) => {
+                    const errorMessage = errors.message || errors.error || 'خطا در رد درخواست';
+                    showAlert('error', errorMessage);
+                }
+            });
+        } catch (error) {
+            showAlert('error', 'خطا در ارتباط با سرور');
+        } finally {
+            setProcessingRequest(null);
+            setShowRejectModal(false);
+            setSelectedRequest(null);
+        }
+    };
+
+    // Auto-hide alert with custom duration
+    useEffect(() => {
+        if (alert) {
+            const duration = alert.duration || 5000;
+            const timer = setTimeout(() => setAlert(null), duration);
+            return () => clearTimeout(timer);
+        }
+    }, [alert]);
+
+
+    // Update stats when requests change
+    useEffect(() => {
+        if (requests?.length > 0) {
+            const pendingRequests = requests.filter(r => r.status === 'pending');
+            const approvedRequests = requests.filter(r => r.status === 'approved');
+            const rejectedRequests = requests.filter(r => r.status === 'rejected');
+            const fraudSuspected = requests.filter(r => r.is_fraud_suspected);
+            const pendingAmount = pendingRequests.reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0);
+            
+            setCurrentStats(prevStats => ({
+                ...prevStats,
+                total_requests: requests.length,
+                pending_requests: pendingRequests.length,
+                approved_requests: approvedRequests.length,
+                rejected_requests: rejectedRequests.length,
+                fraud_suspected: fraudSuspected.length,
+                pending_amount: pendingAmount
+            }));
+        }
+    }, [requests]);
+
+    return (
+        <AdminLayout user={auth.user}>
+            <Head title="مدیریت درخواست‌های کریدیت" />
+
+            {/* Alert */}
+            {alert && (
+                <Alert
+                    type={alert.type}
+                    title={alert.title}
+                    message={alert.message}
+                    onClose={() => setAlert(null)}
+                    className="mx-4 mt-4"
+                />
+            )}
+
+            <div className="min-h-screen bg-gray-50 py-8">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    {/* Header */}
+                    <div className="bg-white rounded-2xl shadow-lg border border-gray-100 mb-8">
+                        <div className="px-8 py-6">
+                            <div className="flex justify-between items-start">
+                                <div className="flex items-center space-x-4 space-x-reverse">
+                                    <div className="p-3 bg-gradient-to-br from-blue-100 to-indigo-100 rounded-xl">
+                                        <FaMoneyBillWave className="w-8 h-8 text-blue-600" />
+                                    </div>
+                                    <div>
+                                        <h1 className="text-3xl font-bold text-gray-900 mb-2">مدیریت درخواست‌های کریدیت</h1>
+                                        <div className="flex items-center space-x-4 space-x-reverse text-sm text-gray-600">
+                                            <span className="flex items-center">
+                                                <FaBuilding className="w-4 h-4 ml-1" />
+                                                بررسی و تأیید درخواست‌های کریدیت کیف پول
+                                            </span>
+                                            <span className="text-gray-400">•</span>
+                                            <span className="flex items-center">
+                                                <FaCalendarAlt className="w-4 h-4 ml-1" />
+                                                {new Date().toLocaleDateString('fa-IR')}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="flex items-center space-x-3 space-x-reverse">
+                                    <Button
+                                        onClick={() => router.reload({ only: ['topupRequests', 'stats'] })}
+                                        disabled={loading}
+                                        variant="outline"
+                                        className="flex items-center hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all duration-200"
+                                    >
+                                        <FaSync className={`w-4 h-4 ml-2 ${loading ? 'animate-spin' : ''}`} />
+                                        بروزرسانی
+                                    </Button>
+                                    <Button
+                                        onClick={() => window.open('/admin/wallet/topup-requests/export', '_blank')}
+                                        variant="outline"
+                                        className="flex items-center hover:bg-green-50 hover:border-green-300 hover:text-green-700 transition-all duration-200"
+                                    >
+                                        <FaDownload className="w-4 h-4 ml-2" />
+                                        خروجی Excel
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Enhanced Stats Cards */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                        <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-blue-50 to-blue-100 hover:from-blue-100 hover:to-blue-200">
+                            <CardContent className="p-6">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <p className="text-sm font-medium text-blue-700 mb-1">کل درخواست‌ها</p>
+                                        <p className="text-3xl font-bold text-blue-900">
+                                            {currentStats?.total_requests || currentStats?.total || requests?.length || 0}
+                                        </p>
+                                        <p className="text-xs text-blue-600 mt-1">کل درخواست‌های ارسالی</p>
+                                    </div>
+                                    <div className="p-3 bg-blue-200 rounded-full group-hover:bg-blue-300 transition-colors">
+                                        <FaChartLine className="w-6 h-6 text-blue-700" />
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-amber-50 to-amber-100 hover:from-amber-100 hover:to-amber-200">
+                            <CardContent className="p-6">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <p className="text-sm font-medium text-amber-700 mb-1">در انتظار تأیید</p>
+                                        <p className="text-3xl font-bold text-amber-900">
+                                            {currentStats?.pending_requests || currentStats?.pending || requests?.filter(r => r.status === 'pending')?.length || 0}
+                                        </p>
+                                        <p className="text-xs text-amber-600 mt-1">نیاز به بررسی</p>
+                                    </div>
+                                    <div className="p-3 bg-amber-200 rounded-full group-hover:bg-amber-300 transition-colors">
+                                        <FaClock className="w-6 h-6 text-amber-700" />
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-emerald-50 to-emerald-100 hover:from-emerald-100 hover:to-emerald-200">
+                            <CardContent className="p-6">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <p className="text-sm font-medium text-emerald-700 mb-1">مبلغ در انتظار</p>
+                                        <p className="text-2xl font-bold text-emerald-900">
+                                            {formatCurrency(
+                                                currentStats?.pending_amount || 
+                                                currentStats?.total_pending_amount || 
+                                                requests?.filter(r => r.status === 'pending')?.reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0) || 
+                                                0
+                                            )}
+                                        </p>
+                                        <p className="text-xs text-emerald-600 mt-1">افغانی</p>
+                                    </div>
+                                    <div className="p-3 bg-emerald-200 rounded-full group-hover:bg-emerald-300 transition-colors">
+                                        <FaMoneyBillWave className="w-6 h-6 text-emerald-700" />
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-red-50 to-red-100 hover:from-red-100 hover:to-red-200">
+                            <CardContent className="p-6">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <p className="text-sm font-medium text-red-700 mb-1">مشکوک به تقلب</p>
+                                        <p className="text-3xl font-bold text-red-900">
+                                            {currentStats?.fraud_suspected || 
+                                             currentStats?.suspicious || 
+                                             requests?.filter(r => r.is_fraud_suspected)?.length || 
+                                             0}
+                                        </p>
+                                        <p className="text-xs text-red-600 mt-1">نیاز به بررسی بیشتر</p>
+                                    </div>
+                                    <div className="p-3 bg-red-200 rounded-full group-hover:bg-red-300 transition-colors">
+                                        <FaUserShield className="w-6 h-6 text-red-700" />
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+
+                    {/* Advanced Filters */}
+                    <AdvancedFilter
+                        onReset={resetFilters}
+                        resultCount={requests?.length || 0}
+                        defaultOpen={false}
+                    >
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                            <div>
+                                <label className="text-sm font-medium text-gray-700 mb-2 block">جستجو</label>
+                                <div className="relative">
+                                    <FaSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                                    <Input
+                                        placeholder="جستجو در آژانس‌ها..."
+                                        value={searchTerm}
+                                        onChange={(e) => setSearchTerm(e.target.value)}
+                                        className="pl-10 border-gray-300 focus:border-blue-500 focus:ring-blue-500"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="text-sm font-medium text-gray-700 mb-2 block">وضعیت</label>
+                                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                                    <SelectTrigger className="border-gray-300 focus:border-blue-500 focus:ring-blue-500">
+                                        <SelectValue placeholder="همه وضعیت‌ها" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="">همه وضعیت‌ها</SelectItem>
+                                                    <SelectItem value="pending">در انتظار</SelectItem>
+                                                    <SelectItem value="approved">تأیید شده</SelectItem>
+                                                    <SelectItem value="rejected">رد شده</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <div>
+                                <label className="text-sm font-medium text-gray-700 mb-2 block">اولویت</label>
+                                <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+                                    <SelectTrigger className="border-gray-300 focus:border-blue-500 focus:ring-blue-500">
+                                        <SelectValue placeholder="همه اولویت‌ها" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="">همه اولویت‌ها</SelectItem>
+                                        <SelectItem value="low">پایین</SelectItem>
+                                        <SelectItem value="normal">عادی</SelectItem>
+                                        <SelectItem value="high">بالا</SelectItem>
+                                        <SelectItem value="urgent">فوری</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <div className="flex flex-col justify-end">
+                                <Button 
+                                    onClick={applyFilters} 
+                                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5"
+                                >
+                                    <FaFilter className="w-4 h-4 ml-2" />
+                                    اعمال فیلتر
+                                </Button>
+                            </div>
+                        </div>
+                    </AdvancedFilter>
+
+                    {/* Enhanced Requests List */}
+                    <Card className="bg-white rounded-2xl shadow-lg border border-gray-100">
+                        <div className="border-b border-gray-100 bg-gradient-to-r from-gray-50 to-blue-50 px-6 py-4">
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center">
+                                    <div className="p-2 bg-blue-100 rounded-lg ml-3">
+                                        <FaMoneyBillWave className="w-5 h-5 text-blue-600" />
+                                    </div>
+                                    <div>
+                                        <h2 className="text-xl font-semibold text-gray-800">درخواست‌های کریدیت</h2>
+                                        <p className="text-sm text-gray-600">مدیریت و بررسی درخواست‌ها</p>
+                                    </div>
+                                </div>
+                                <div className="flex items-center space-x-3 space-x-reverse">
+                                    <div className="text-sm text-gray-500">
+                                        کل: <span className="font-medium text-gray-900">{requests?.length || 0}</span> درخواست
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <CardContent className="p-0">
+                            {loading ? (
+                                <div className="p-6">
+                                    <div className="space-y-4">
+                                        {[1, 2, 3].map(i => (
+                                            <SkeletonCard key={i} showImage={true} showActions={true} />
+                                        ))}
+                                    </div>
+                                </div>
+                            ) : requests.length > 0 ? (
+                                <>
+                                    {/* Desktop Table View */}
+                                    <div className="hidden lg:block">
+                                        <div className="overflow-x-auto">
+                                            <table className="min-w-full divide-y divide-gray-200">
+                                                <thead className="bg-gradient-to-r from-gray-50 to-gray-100">
+                                                    <tr>
+                                                        <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                <FaMoneyBillWave className="w-4 h-4 text-gray-500" />
+                                                                <span>درخواست</span>
+                                                            </div>
+                                                        </th>
+                                                        <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                <FaBuilding className="w-4 h-4 text-gray-500" />
+                                                                <span>آژانس</span>
+                                                            </div>
+                                                        </th>
+                                                        <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                <FaCoins className="w-4 h-4 text-gray-500" />
+                                                                <span>مبلغ</span>
+                                                            </div>
+                                                        </th>
+                                                        <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                <FaCheckCircle className="w-4 h-4 text-gray-500" />
+                                                                <span>وضعیت</span>
+                                                            </div>
+                                                        </th>
+                                                        <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                <FaArrowUp className="w-4 h-4 text-gray-500" />
+                                                                <span>اولویت</span>
+                                                            </div>
+                                                        </th>
+                                                        <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                <FaShieldAlt className="w-4 h-4 text-gray-500" />
+                                                                <span>ریسک</span>
+                                                            </div>
+                                                        </th>
+                                                        <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                <FaCalendarAlt className="w-4 h-4 text-gray-500" />
+                                                                <span>تاریخ</span>
+                                                            </div>
+                                                        </th>
+                                                        <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                <FaCog className="w-4 h-4 text-gray-500" />
+                                                                <span>عملیات</span>
+                                                            </div>
+                                                        </th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="bg-white divide-y divide-gray-100">
+                                                    {requests.map((request) => (
+                                                        <tr key={request.id} className="hover:bg-gray-50 transition-colors">
+                                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                                <div className="flex items-center space-x-4 space-x-reverse">
+                                                                    <div className="flex-shrink-0">
+                                                                        <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center">
+                                                                            <span className="text-white font-semibold text-lg">
+                                                                                #{request.id}
+                                                                            </span>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div className="flex-1 min-w-0">
+                                                                        <div className="text-base font-semibold text-gray-900 truncate">
+                                                                            درخواست #{request.id}
+                                                                        </div>
+                                                                        <div className="text-sm text-gray-600 mt-1">
+                                                                            {formatCurrency(request.amount)}
+                                                                        </div>
+                                                                        {request.is_fraud_suspected && (
+                                                                            <div className="flex items-center mt-1">
+                                                                                <FaExclamationTriangle className="w-3 h-3 text-red-500 ml-1" />
+                                                                                <span className="text-xs text-red-600">مشکوک به تقلب</span>
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                                <div className="space-y-1">
+                                                                    <div className="text-sm font-medium text-gray-900">
+                                                                        {request.agency?.name}
+                                                                    </div>
+                                                                    <div className="text-sm text-gray-600">
+                                                                        {request.agency?.license_number}
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                                <div className="text-lg font-bold text-blue-600">
+                                                                    {formatCurrency(request.amount)}
+                                                                </div>
+                                                            </td>
+                                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                                {getStatusBadge(request.status)}
+                                                            </td>
+                                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                                {getPriorityBadge(request.priority)}
+                                                            </td>
+                                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                                {request.risk_score !== undefined ? getRiskBadge(request.risk_score) : (
+                                                                    <span className="text-gray-400 text-sm">-</span>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                                <div className="text-sm text-gray-600">
+                                                                    {formatDate(request.created_at)}
+                                                                </div>
+                                                            </td>
+                                                            <td className="px-6 py-5">
+                                                                <div className="flex items-center space-x-3 space-x-reverse">
+                                                                    <button
+                                                                        onClick={() => showDetails(request)}
+                                                                        className="inline-flex items-center px-3 py-2 text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-all duration-200 hover:scale-105"
+                                                                        title="مشاهده"
+                                                                    >
+                                                                        <FaEye className="w-4 h-4 ml-2" />
+                                                                        مشاهده
+                                                                    </button>
+
+                                                                    {request.status === 'pending' && (
+                                                                        <>
+                                                                            <button
+                                                                                onClick={() => showApprovalDialog(request)}
+                                                                                disabled={processingRequest === request.id}
+                                                                                className="inline-flex items-center px-3 py-2 text-sm font-medium text-green-600 bg-green-50 hover:bg-green-100 rounded-lg transition-all duration-200 hover:scale-105 disabled:opacity-50"
+                                                                                title="تأیید درخواست"
+                                                                            >
+                                                                                <FaCheckCircle className="w-4 h-4 ml-2" />
+                                                                                تأیید
+                                                                            </button>
+                                                                            
+                                                                            <button
+                                                                                onClick={() => showRejectDialog(request)}
+                                                                                disabled={processingRequest === request.id}
+                                                                                className="inline-flex items-center px-3 py-2 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-all duration-200 hover:scale-105 disabled:opacity-50"
+                                                                                title="رد درخواست"
+                                                                            >
+                                                                                <FaTimesCircle className="w-4 h-4 ml-2" />
+                                                                                رد
+                                                                            </button>
+                                                                        </>
+                                                                    )}
+
+                                                                    <button
+                                                                        onClick={() => handleFraudToggle(request)}
+                                                                        disabled={processingRequest === request.id}
+                                                                        className={`inline-flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 hover:scale-105 disabled:opacity-50 ${
+                                                                            request.is_fraud_suspected 
+                                                                                ? 'text-orange-600 bg-orange-50 hover:bg-orange-100' 
+                                                                                : 'text-gray-600 bg-gray-50 hover:bg-gray-100'
+                                                                        }`}
+                                                                        title={request.is_fraud_suspected ? 'حذف علامت تقلب' : 'علامت‌گذاری مشکوک'}
+                                                                    >
+                                                                        <FaUserShield className="w-4 h-4 ml-2" />
+                                                                        {request.is_fraud_suspected ? 'حذف تقلب' : 'مشکوک'}
+                                                                    </button>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                        </table>
+                                    </div>
+
+                                    {/* Mobile Card View */}
+                                    <div className="lg:hidden divide-y divide-gray-200">
+                                        {requests.map((request) => (
+                                            <div key={request.id} className="p-4 hover:bg-gray-50 transition-colors">
+                                                {/* Mobile Card Header */}
+                                                <div className="flex items-start justify-between mb-4">
+                                                    <div className="flex items-center space-x-3 space-x-reverse">
+                                                        <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center">
+                                                            <span className="text-white font-semibold text-lg">
+                                                                #{request.id}
+                                                            </span>
+                                                        </div>
+                                                        <div>
+                                                            <div className="flex items-center space-x-2 space-x-reverse mb-1">
+                                                                <h3 className="font-semibold text-gray-900">درخواست #{request.id}</h3>
+                                                                {request.is_fraud_suspected && (
+                                                                    <Badge className="bg-red-50 text-red-700 border border-red-200 text-xs px-1 py-0.5">
+                                                                        <FaExclamationTriangle className="w-2 h-2 ml-1" />
+                                                                        مشکوک
+                                                                    </Badge>
+                                                                )}
+                                                            </div>
+                                                            <p className="text-sm text-gray-600 flex items-center">
+                                                                <FaBuilding className="w-3 h-3 ml-1" />
+                                                                {request.agency?.name}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-left">
+                                                        <p className="text-lg font-bold text-blue-600">
+                                                            {formatCurrency(request.amount)}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Mobile Card Body */}
+                                                <div className="space-y-3">
+                                                    {/* Status and Priority Row */}
+                                                    <div className="flex items-center justify-between">
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                                            {getStatusBadge(request.status)}
+                                                            {getPriorityBadge(request.priority)}
+                                                        </div>
+                                                        {request.risk_score !== undefined && (
+                                                            <div>
+                                                                {getRiskBadge(request.risk_score)}
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Date and License */}
+                                                    <div className="flex items-center justify-between text-sm text-gray-500">
+                                                        <span className="flex items-center">
+                                                            <FaCalendarAlt className="w-3 h-3 ml-1" />
+                                                            {formatDate(request.created_at)}
+                                                        </span>
+                                                        {request.agency?.license_number && (
+                                                            <span className="bg-gray-100 px-2 py-1 rounded text-xs">
+                                                                مجوز: {request.agency.license_number}
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Notes */}
+                                                    {request.notes && (
+                                                        <div className="p-2 bg-gray-50 rounded text-sm text-gray-700">
+                                                            <FaInfoCircle className="w-3 h-3 inline ml-1 text-blue-500" />
+                                                            {request.notes}
+                                                        </div>
+                                                    )}
+
+                                                    {/* Rejection Reason */}
+                                                    {request.rejection_reason && (
+                                                        <div className="p-2 bg-red-50 border border-red-200 rounded">
+                                                            <p className="text-sm text-red-700">
+                                                                <FaTimesCircle className="w-3 h-3 inline ml-1" />
+                                                                دلیل رد: {request.rejection_reason}
+                                                            </p>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Action Buttons */}
+                                                    <div className="pt-4 border-t border-gray-100">
+                                                        <div className="flex items-center justify-between mb-3">
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                {/* View Details */}
+                                                                <button
+                                                                    onClick={() => showDetails(request)}
+                                                                    className="inline-flex items-center px-3 py-2 text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-all duration-200"
+                                                                >
+                                                                    <FaEye className="w-4 h-4 ml-2" />
+                                                                    مشاهده
+                                                                </button>
+                                                                
+                                                                {/* Fraud Toggle */}
+                                                                <button
+                                                                    onClick={() => handleFraudToggle(request)}
+                                                                    disabled={processingRequest === request.id}
+                                                                    className={`inline-flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 disabled:opacity-50 ${
+                                                                        request.is_fraud_suspected 
+                                                                            ? 'text-orange-600 bg-orange-50 hover:bg-orange-100' 
+                                                                            : 'text-gray-600 bg-gray-50 hover:bg-gray-100'
+                                                                    }`}
+                                                                >
+                                                                    {processingRequest === request.id ? (
+                                                                        <FaSync className="w-4 h-4 ml-2 animate-spin" />
+                                                                    ) : (
+                                                                        <FaUserShield className="w-4 h-4 ml-2" />
+                                                                    )}
+                                                                    {request.is_fraud_suspected ? 'حذف تقلب' : 'مشکوک'}
+                                                                </button>
+                                                            </div>
+                                                            
+                                                            {/* Status Badge for Quick Reference */}
+                                                            <div className="text-xs text-gray-500">
+                                                                #{request.id}
+                                                            </div>
+                                                        </div>
+                                                        
+                                                        {/* Primary Actions */}
+                                                        {request.status === 'pending' && (
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                <button
+                                                                    onClick={() => showApprovalDialog(request)}
+                                                                    disabled={processingRequest === request.id}
+                                                                    className="flex-1 inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-green-600 bg-green-50 hover:bg-green-100 rounded-lg transition-all duration-200 disabled:opacity-50"
+                                                                >
+                                                                    {processingRequest === request.id ? (
+                                                                        <FaSync className="w-4 h-4 ml-2 animate-spin" />
+                                                                    ) : (
+                                                                        <FaCheckCircle className="w-4 h-4 ml-2" />
+                                                                    )}
+                                                                    تأیید درخواست
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => showRejectDialog(request)}
+                                                                    disabled={processingRequest === request.id}
+                                                                    className="flex-1 inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-all duration-200 disabled:opacity-50"
+                                                                >
+                                                                    <FaTimesCircle className="w-4 h-4 ml-2" />
+                                                                    رد درخواست
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                        
+                                                        {/* Completed Status Info */}
+                                                        {request.status !== 'pending' && (
+                                                            <div className="text-center py-2">
+                                                                <p className="text-sm text-gray-500">
+                                                                    {request.status === 'approved' 
+                                                                        ? 'درخواست تأیید شده'
+                                                                        : 'درخواست رد شده'
+                                                                    }
+                                                                    {(request.approved_at || request.rejected_at) && (
+                                                                        <span className="block text-xs text-gray-400 mt-1">
+                                                                            {formatDate(request.approved_at || request.rejected_at)}
+                                                                        </span>
+                                                                    )}
+                                                                </p>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </>
+                            ) : (
+                                <div className="text-center py-16 px-6 text-gray-500">
+                                    <FaMoneyBillWave className="w-16 h-16 mx-auto mb-4 text-gray-300" />
+                                    <h3 className="text-lg font-medium text-gray-900 mb-2">هیچ درخواستی یافت نشد</h3>
+                                    <p className="text-gray-500">درخواست‌های کریدیت بر اساس فیلترهای اعمال شده یافت نشد</p>
+                                    <Button 
+                                        onClick={resetFilters}
+                                        variant="outline" 
+                                        className="mt-4"
+                                    >
+                                        پاک کردن فیلترها
+                                    </Button>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+
+                    {/* Pagination */}
+                    {meta && links && (
+                        <ModernPagination 
+                            links={links} 
+                            meta={meta} 
+                            className="mt-6" 
+                        />
+                    )}
+                </div>
+            </div>
+
+            {/* Modals */}
+            <ApprovalModal
+                isOpen={showApprovalModal}
+                onClose={() => setShowApprovalModal(false)}
+                onConfirm={handleApprove}
+                type="approve"
+                title="تأیید درخواست کریدیت"
+                description={selectedRequest ? `آیا از تأیید درخواست کریدیت به مبلغ ${formatCurrency(selectedRequest.amount)} برای آژانس ${selectedRequest.agency?.name} اطمینان دارید؟` : ''}
+                isLoading={processingRequest !== null}
+                requireReason={false}
+            />
+            
+            <ApprovalModal
+                isOpen={showRejectModal}
+                onClose={() => setShowRejectModal(false)}
+                onConfirm={handleReject}
+                type="reject"
+                title="رد درخواست کریدیت"
+                description={selectedRequest ? `درخواست کریدیت به مبلغ ${formatCurrency(selectedRequest.amount)} برای آژانس ${selectedRequest.agency?.name} رد خواهد شد.` : ''}
+                isLoading={processingRequest !== null}
+                requireReason={true}
+                reasonLabel="دلیل رد درخواست"
+                reasonPlaceholder="لطفاً دلیل رد درخواست را به طور کامل شرح دهید..."
+            />
+
+            <ReusableModal
+                isOpen={showDetailModal}
+                onClose={() => setShowDetailModal(false)}
+                title={selectedRequest ? `جزئیات درخواست #${selectedRequest.id}` : ''}
+                size="lg"
+            >
+                {selectedRequest && (
+                    <div className="space-y-6">
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">آژانس</label>
+                                <p className="text-gray-900">{selectedRequest.agency?.name}</p>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">مبلغ</label>
+                                <p className="text-blue-600 font-semibold text-lg">{formatCurrency(selectedRequest.amount)}</p>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">وضعیت</label>
+                                {getStatusBadge(selectedRequest.status)}
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">اولویت</label>
+                                {getPriorityBadge(selectedRequest.priority)}
+                            </div>
+                            {selectedRequest.risk_score !== undefined && (
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">ریسک</label>
+                                    {getRiskBadge(selectedRequest.risk_score)}
+                                </div>
+                            )}
+                        </div>
+                        {selectedRequest.notes && (
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">یادداشت</label>
+                                <p className="text-gray-700 bg-gray-50 p-3 rounded">{selectedRequest.notes}</p>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </ReusableModal>
+
+        </AdminLayout>
+    );
+}

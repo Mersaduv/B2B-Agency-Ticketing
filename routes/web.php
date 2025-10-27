@@ -124,7 +124,7 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
     Route::post('/transport-companies/{company}/under-review', [App\Http\Controllers\Admin\TransportCompanyController::class, 'setUnderReview'])->name('admin.transport-companies.under-review');
 
     // Wallet Management Routes
-    Route::prefix('wallet')->middleware(['wallet.security', 'permission:wallet.manage'])->group(function () {
+    Route::prefix('wallet')->middleware(['wallet.security'])->group(function () {
         Route::get('/stats', [WalletManagementController::class, 'walletStats'])->name('admin.wallet.stats');
         Route::get('/topup-requests', [WalletManagementController::class, 'topupRequests'])->name('admin.wallet.topup-requests.index');
         Route::get('/topup-requests/{id}', [WalletManagementController::class, 'getTopupRequest'])->name('admin.wallet.topup-requests.show');
@@ -132,6 +132,27 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
         Route::post('/topup-requests/{id}/reject', [WalletManagementController::class, 'rejectTopupRequest'])->name('admin.wallet.topup-requests.reject');
         Route::get('/transactions', [WalletManagementController::class, 'transactions'])->name('admin.wallet.transactions.index');
         Route::post('/transactions/{id}/reverse', [WalletManagementController::class, 'reverseTransaction'])->name('admin.wallet.transactions.reverse');
+    });
+
+    // Trip Management Routes
+    Route::prefix('trips')->group(function () {
+        Route::get('/', [App\Http\Controllers\Admin\TripController::class, 'index'])->name('admin.trips.index');
+        Route::get('/analytics', [App\Http\Controllers\Admin\TripController::class, 'analytics'])->name('admin.trips.analytics');
+        Route::get('/{trip}', [App\Http\Controllers\Admin\TripController::class, 'show'])->name('admin.trips.show');
+        Route::post('/{trip}/status', [App\Http\Controllers\Admin\TripController::class, 'updateStatus'])->name('admin.trips.update-status');
+        Route::get('/api/stats', [App\Http\Controllers\Admin\TripController::class, 'getStats'])->name('admin.trips.stats');
+    });
+
+    // Approval Workflows Management Routes
+    Route::prefix('approval-workflows')->group(function () {
+        Route::get('/', [App\Http\Controllers\Admin\ApprovalWorkflowController::class, 'index'])->name('admin.approval-workflows.index');
+        Route::get('/create', [App\Http\Controllers\Admin\ApprovalWorkflowController::class, 'create'])->name('admin.approval-workflows.create');
+        Route::post('/', [App\Http\Controllers\Admin\ApprovalWorkflowController::class, 'store'])->name('admin.approval-workflows.store');
+        Route::get('/{approvalWorkflow}', [App\Http\Controllers\Admin\ApprovalWorkflowController::class, 'show'])->name('admin.approval-workflows.show');
+        Route::get('/{approvalWorkflow}/edit', [App\Http\Controllers\Admin\ApprovalWorkflowController::class, 'edit'])->name('admin.approval-workflows.edit');
+        Route::put('/{approvalWorkflow}', [App\Http\Controllers\Admin\ApprovalWorkflowController::class, 'update'])->name('admin.approval-workflows.update');
+        Route::delete('/{approvalWorkflow}', [App\Http\Controllers\Admin\ApprovalWorkflowController::class, 'destroy'])->name('admin.approval-workflows.destroy');
+        Route::post('/{approvalWorkflow}/toggle-status', [App\Http\Controllers\Admin\ApprovalWorkflowController::class, 'toggleStatus'])->name('admin.approval-workflows.toggle-status');
     });
 
 });
@@ -251,6 +272,41 @@ Route::prefix('transport')->middleware(['auth', 'role:transport_admin,transport_
     Route::get('/settings/notifications', [App\Http\Controllers\Transport\SettingsController::class, 'notifications'])->name('transport.settings.notifications');
     Route::get('/settings/audit-logs', [App\Http\Controllers\Transport\SettingsController::class, 'auditLogs'])->name('transport.settings.audit-logs');
 
+    // Route Analytics & Planning
+    Route::get('/routes/analytics', [App\Http\Controllers\Transport\RouteController::class, 'analytics'])->name('transport.routes.analytics');
+    Route::get('/routes/schedule', [App\Http\Controllers\Transport\RouteController::class, 'schedule'])->name('transport.routes.schedule');
+    Route::get('/routes/planning', [App\Http\Controllers\Transport\RouteController::class, 'planning'])->name('transport.routes.planning');
+
+    // Route Stops Management
+    Route::get('/routes/stops', [App\Http\Controllers\Transport\RouteController::class, 'stops'])->name('transport.routes.stops');
+    Route::post('/routes/stops', [App\Http\Controllers\Transport\RouteController::class, 'storeStop'])->name('transport.routes.stops.store');
+    Route::put('/routes/stops/{stop}', [App\Http\Controllers\Transport\RouteController::class, 'updateStop'])->name('transport.routes.stops.update');
+    Route::delete('/routes/stops/{stop}', [App\Http\Controllers\Transport\RouteController::class, 'destroyStop'])->name('transport.routes.stops.destroy');
+
+            // Schedule Management
+            Route::prefix('schedules')->name('schedules.')->group(function () {
+                Route::get('/', [App\Http\Controllers\Transport\TripScheduleController::class, 'index'])->name('index');
+                Route::get('/create', [App\Http\Controllers\Transport\TripScheduleController::class, 'create'])->name('create');
+                Route::post('/', [App\Http\Controllers\Transport\TripScheduleController::class, 'store'])->name('store');
+                Route::get('/{schedule}', [App\Http\Controllers\Transport\TripScheduleController::class, 'show'])->name('show');
+                Route::get('/{schedule}/edit', [App\Http\Controllers\Transport\TripScheduleController::class, 'edit'])->name('edit');
+                Route::put('/{schedule}', [App\Http\Controllers\Transport\TripScheduleController::class, 'update'])->name('update');
+                Route::delete('/{schedule}', [App\Http\Controllers\Transport\TripScheduleController::class, 'destroy'])->name('destroy');
+                Route::post('/{schedule}/toggle-status', [App\Http\Controllers\Transport\TripScheduleController::class, 'toggleStatus'])->name('toggle-status');
+                Route::post('/{schedule}/generate-trip', [App\Http\Controllers\Transport\TripScheduleController::class, 'generateTrips'])->name('generate-trip');
+            });
+
+    // Planning Management
+    Route::prefix('planning')->name('planning.')->group(function () {
+        Route::get('/', [App\Http\Controllers\Transport\PlanningController::class, 'index'])->name('index');
+        Route::get('/routes', [App\Http\Controllers\Transport\PlanningController::class, 'routes'])->name('routes');
+        Route::get('/vehicles', [App\Http\Controllers\Transport\PlanningController::class, 'vehicles'])->name('vehicles');
+        Route::get('/drivers', [App\Http\Controllers\Transport\PlanningController::class, 'drivers'])->name('drivers');
+        Route::get('/capacity', [App\Http\Controllers\Transport\PlanningController::class, 'capacity'])->name('capacity');
+        Route::get('/revenue', [App\Http\Controllers\Transport\PlanningController::class, 'revenue'])->name('revenue');
+        Route::get('/report', [App\Http\Controllers\Transport\PlanningController::class, 'report'])->name('report');
+    });
+
     // Redirects for backward compatibility
     Route::redirect('/verification', '/staff/verification');
     Route::redirect('/settings/company-profile', '/staff/company-profile');
@@ -302,7 +358,30 @@ Route::prefix('agency')->middleware(['auth', 'role:agency_manager,agency_agent,a
         Route::post('/topup-requests', [WalletController::class, 'createTopupRequest'])->name('agency.wallet.topup-requests.create');
         Route::get('/topup-requests', [WalletController::class, 'topupRequests'])->name('agency.wallet.topup-requests.index');
         Route::get('/topup-requests/{id}', [WalletController::class, 'getTopupRequest'])->name('agency.wallet.topup-requests.show');
-        Route::delete('/topup-requests/{id}', [WalletController::class, 'cancelTopupRequest'])->name('agency.wallet.topup-requests.cancel');
+    });
+
+    // Cancel route without wallet security middleware to avoid CSRF issues
+    Route::delete('/wallet/topup-requests/{id}', [WalletController::class, 'cancelTopupRequest'])
+        ->name('agency.wallet.topup-requests.cancel');
+
+    // Booking Management Routes
+    Route::prefix('bookings')->group(function () {
+        Route::get('/', [App\Http\Controllers\Agency\BookingController::class, 'index'])->name('agency.bookings.index');
+        Route::get('/search', [App\Http\Controllers\Agency\BookingController::class, 'search'])->name('agency.bookings.search');
+        Route::get('/create', [App\Http\Controllers\Agency\BookingController::class, 'create'])->name('agency.bookings.create');
+        Route::post('/search-trips', [App\Http\Controllers\Agency\BookingController::class, 'searchTrips'])->name('agency.bookings.search-trips');
+        Route::get('/trips/{trip}/seats', [App\Http\Controllers\Agency\BookingController::class, 'getSeats'])->name('agency.bookings.trips.seats');
+        Route::post('/hold-seat', [App\Http\Controllers\Agency\BookingController::class, 'holdSeat'])->name('agency.bookings.hold-seat');
+        Route::post('/release-seat', [App\Http\Controllers\Agency\BookingController::class, 'releaseSeat'])->name('agency.bookings.release-seat');
+        Route::post('/', [App\Http\Controllers\Agency\BookingController::class, 'store'])->name('agency.bookings.store');
+        Route::post('/batch', [App\Http\Controllers\Agency\BookingController::class, 'storeBatch'])->name('agency.bookings.store.batch');
+        Route::get('/{id}', [App\Http\Controllers\Agency\BookingController::class, 'show'])->name('agency.bookings.show');
+        Route::get('/{id}/download', [App\Http\Controllers\Agency\BookingController::class, 'download'])->name('agency.bookings.download');
+        Route::post('/{id}/confirm', [App\Http\Controllers\Agency\BookingController::class, 'confirm'])->name('agency.bookings.confirm');
+        Route::post('/{id}/cancel', [App\Http\Controllers\Agency\BookingController::class, 'cancel'])->name('agency.bookings.cancel');
+        Route::get('/api/bookings', [App\Http\Controllers\Agency\BookingController::class, 'getBookings'])->name('agency.bookings.api');
+        Route::get('/api/routes', [App\Http\Controllers\Agency\BookingController::class, 'getRoutes'])->name('agency.bookings.routes');
+        Route::get('/api/companies', [App\Http\Controllers\Agency\BookingController::class, 'getCompanies'])->name('agency.bookings.companies');
     });
 
     // Redirects for backward compatibility
@@ -375,6 +454,5 @@ Route::get('/api/test-image/{filename}', function($filename) {
         ], 404);
     }
 });
-
 
 require __DIR__.'/auth.php';

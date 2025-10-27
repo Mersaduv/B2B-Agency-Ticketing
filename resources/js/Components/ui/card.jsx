@@ -18,8 +18,8 @@ export const CardTitle = ({ className = '', children, ...props }) => (
     </h3>
 );
 
-export const CardContent = ({ className = '', children, ...props }) => (
-    <div className={`px-6 py-4 ${className}`} {...props}>
+export const CardContent = ({ className = '', children, noPadding = false, ...props }) => (
+    <div className={noPadding ? className : `px-6 py-4 ${className}`} {...props}>
         {children}
     </div>
 );

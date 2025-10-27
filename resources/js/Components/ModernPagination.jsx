@@ -4,13 +4,17 @@ import { FaChevronLeft, FaChevronRight, FaEllipsisH, FaAngleDoubleRight, FaAngle
 export default function ModernPagination({ links, meta, className = '', onPageChange }) {
     if (!links || !meta) return null;
 
+    // Convert links to array if it's an object
+    const linksArray = Array.isArray(links) ? links : Object.values(links || {});
+    if (linksArray.length === 0) return null;
+
     const currentPage = meta?.current_page || 1;
     const lastPage = meta?.last_page || 1;
     const total = meta?.total || 0;
     const perPage = meta?.per_page || 20;
 
     // Don't show pagination if only one page
-    if (lastPage <= 1) return null;
+    if (lastPage <= 1 && total <= perPage) return null;
 
     // Get current URL parameters to preserve filters
     const getCurrentParams = () => {
@@ -60,7 +64,7 @@ export default function ModernPagination({ links, meta, className = '', onPageCh
             <div className="flex items-center justify-between">
                 {/* Mobile Navigation */}
                 <div className="flex-1 flex justify-between sm:hidden">
-                    {links[0]?.url && (
+                    {linksArray[0]?.url && (
                         <button
                             onClick={() => {
                                 const currentParams = getCurrentParams();
@@ -78,7 +82,7 @@ export default function ModernPagination({ links, meta, className = '', onPageCh
                             قبلی
                         </button>
                     )}
-                    {links[links.length - 1]?.url && (
+                    {linksArray[linksArray.length - 1]?.url && (
                         <button
                             onClick={() => {
                                 const currentParams = getCurrentParams();
@@ -164,7 +168,7 @@ export default function ModernPagination({ links, meta, className = '', onPageCh
                         )}
 
                         {/* Previous */}
-                        {links[0]?.url && (
+                        {linksArray[0]?.url && (
                             <button
                                 onClick={() => {
                                     if (onPageChange) onPageChange();
@@ -198,7 +202,7 @@ export default function ModernPagination({ links, meta, className = '', onPageCh
                                     );
                                 }
 
-                                const link = links.find(l => l.label === page.toString());
+                                const link = linksArray.find(l => l.label === page.toString());
                                 const isActive = link?.active || false;
 
                                 return (
@@ -228,7 +232,7 @@ export default function ModernPagination({ links, meta, className = '', onPageCh
                         </div>
 
                         {/* Next */}
-                        {links[links.length - 1]?.url && (
+                        {linksArray[linksArray.length - 1]?.url && (
                             <button
                                 onClick={() => {
                                     if (onPageChange) onPageChange();

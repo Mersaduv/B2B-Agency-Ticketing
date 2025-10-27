@@ -6,94 +6,252 @@ use App\Http\Controllers\Controller;
 use App\Models\Trip;
 use App\Models\Route;
 use App\Models\Vehicle;
-use App\Models\Seat;
+use App\Models\TripSeat;
+use App\Models\Driver;
+use App\Models\Terminal;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class TripController extends Controller
 {
-    public function upcoming()
+    public function upcoming(Request $request)
     {
-        $trips = Trip::with(['route', 'vehicle', 'seats'])
-            ->where('company_id', auth()->user()->company_id)
-            ->where('departure_date', '>=', now()->toDateString())
-            ->orderBy('departure_date')
-            ->orderBy('departure_time')
-            ->get()
-            ->map(function($trip) {
-                $trip->occupancy_rate = $trip->total_seats > 0
-                    ? round((($trip->total_seats - $trip->available_seats) / $trip->total_seats) * 100, 2)
-                    : 0;
-                return $trip;
+        $companyId = auth()->user()->company_id;
+
+        // Get filter parameters
+        $search = $request->get('search', '');
+        $status = $request->get('status', 'all');
+        $route = $request->get('route', 'all');
+        $dateFrom = $request->get('date_from', '');
+        $dateTo = $request->get('date_to', '');
+        $sortBy = $request->get('sort_by', 'departure_date');
+        $sortOrder = $request->get('sort_order', 'asc');
+
+        // Build query
+        $query = Trip::with(['route.originCity', 'route.destinationCity', 'vehicle', 'tripSeats'])
+            ->where('company_id', $companyId)
+            ->where('departure_date', '>=', now()->toDateString());
+
+        // Apply search filter
+        if (!empty($search)) {
+            $query->where(function($q) use ($search) {
+                $q->where('bus_number', 'like', "%{$search}%")
+                  ->orWhere('bus_type', 'like', "%{$search}%")
+                  ->orWhereHas('route', function($routeQuery) use ($search) {
+                      $routeQuery->whereHas('originCity', function($cityQuery) use ($search) {
+                          $cityQuery->where('name', 'like', "%{$search}%");
+                      })->orWhereHas('destinationCity', function($cityQuery) use ($search) {
+                          $cityQuery->where('name', 'like', "%{$search}%");
+                      });
+                  });
             });
+        }
+
+        // Apply status filter
+        if ($status !== 'all') {
+            $query->where('status', $status);
+        }
+
+        // Apply route filter
+        if ($route !== 'all') {
+            $query->where('route_id', $route);
+        }
+
+        // Apply date range filter
+        if (!empty($dateFrom)) {
+            $query->whereDate('departure_date', '>=', $dateFrom);
+        }
+
+        if (!empty($dateTo)) {
+            $query->whereDate('departure_date', '<=', $dateTo);
+        }
+
+        // Apply sorting
+        $allowedSortFields = ['departure_date', 'departure_time', 'price', 'created_at'];
+        if (in_array($sortBy, $allowedSortFields)) {
+            $query->orderBy($sortBy, $sortOrder);
+        } else {
+            $query->orderBy('departure_date', 'asc')->orderBy('departure_time', 'asc');
+        }
+
+        // Get paginated results
+        $trips = $query->paginate(20)->withQueryString();
+
+        // Get routes for filter dropdown
+        $routes = Route::with(['originCity', 'destinationCity'])
+            ->where('company_id', $companyId)
+            ->where('is_active', true)
+            ->get();
+
+        // Calculate statistics
+        $stats = [
+            'total' => Trip::where('company_id', $companyId)
+                ->where('departure_date', '>=', now()->toDateString())
+                ->count(),
+            'active' => Trip::where('company_id', $companyId)
+                ->where('departure_date', '>=', now()->toDateString())
+                ->where('status', 'active')
+                ->count(),
+            'today' => Trip::where('company_id', $companyId)
+                ->whereDate('departure_date', now()->toDateString())
+                ->count(),
+            'avg_occupancy' => Trip::where('company_id', $companyId)
+                ->where('departure_date', '>=', now()->toDateString())
+                ->get()
+                ->avg(function($trip) {
+                    return $trip->total_seats > 0
+                        ? round((($trip->total_seats - $trip->available_seats) / $trip->total_seats) * 100, 1)
+                        : 0;
+                })
+        ];
+
+        // Add occupancy rate to each trip
+        $trips->getCollection()->transform(function($trip) {
+            $trip->occupancy_rate = $trip->total_seats > 0
+                ? round((($trip->total_seats - $trip->available_seats) / $trip->total_seats) * 100, 2)
+                : 0;
+            return $trip;
+        });
 
         return Inertia::render('Transport/Trips/Upcoming', [
-            'trips' => $trips
+            'trips' => $trips,
+            'routes' => $routes,
+            'stats' => $stats,
+            'filters' => [
+                'search' => $search,
+                'status' => $status,
+                'route' => $route,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+                'sort_by' => $sortBy,
+                'sort_order' => $sortOrder,
+            ]
         ]);
     }
 
     public function create()
     {
-        $routes = Route::where('company_id', auth()->user()->company_id)
+        $companyId = auth()->user()->company_id;
+
+        $routes = Route::with(['originCity', 'destinationCity'])
+            ->where('company_id', $companyId)
             ->where('is_active', true)
             ->get();
 
-        $vehicles = Vehicle::where('company_id', auth()->user()->company_id)
+        $vehicles = Vehicle::where('company_id', $companyId)
             ->where('status', 'active')
+            ->get();
+
+        $drivers = Driver::where('company_id', $companyId)
+            ->where('status', 'active')
+            ->get();
+
+        // Get all terminals for the company (will be filtered on frontend based on selected route)
+        $terminals = Terminal::byCompany($companyId)
+            ->active()
+            ->with('city')
             ->get();
 
         return Inertia::render('Transport/Trips/Create', [
             'routes' => $routes,
-            'vehicles' => $vehicles
+            'vehicles' => $vehicles,
+            'drivers' => $drivers,
+            'terminals' => $terminals
         ]);
     }
 
     public function store(Request $request)
     {
         $request->validate([
+            // Step 1: Basic Info
             'route_id' => 'required|exists:routes,id',
+            'trip_type' => 'required|in:one_way,round_trip,charter',
+            'trip_title' => 'nullable|string|max:255',
+            'notes_internal' => 'nullable|string|max:1000',
+
+            // Step 2: Vehicle & Seatmap
             'vehicle_id' => 'required|exists:vehicles,id',
+            'driver_id' => 'nullable|exists:drivers,id',
+            'co_driver_id' => 'nullable|exists:drivers,id',
             'bus_number' => 'required|string|max:50',
             'bus_type' => 'required|string|max:100',
-            'departure_time' => 'required|date_format:H:i',
-            'arrival_time' => 'required|date_format:H:i',
-            'departure_date' => 'required|date|after_or_equal:today',
-            'price' => 'required|numeric|min:0',
             'total_seats' => 'required|integer|min:1|max:100',
+
+            // Step 3: Schedule
+            'departure_date' => 'required|date|after_or_equal:today',
+            'departure_time' => 'required|date_format:H:i',
+            'arrival_time' => 'required|date_format:H:i|after:departure_time',
+            'departure_terminal_id' => 'required|exists:terminals,id',
+            'arrival_terminal_id' => 'required|exists:terminals,id|different:departure_terminal_id',
+
+            // Step 4: Pricing
+            'price' => 'required|numeric|min:0|max:1000000',
+            'base_price' => 'nullable|numeric|min:0',
+            'child_price' => 'nullable|numeric|min:0|max:' . $request->price,
+            'senior_price' => 'nullable|numeric|min:0|max:' . $request->price,
+            'student_price' => 'nullable|numeric|min:0|max:' . $request->price,
+            'tax_percentage' => 'nullable|numeric|min:0|max:100',
+            'agent_commission_percent' => 'nullable|numeric|min:0|max:50',
+
+            // Step 5: Policies
+            'cancellation_hours' => 'nullable|integer|min:1|max:168',
+            'notes_public' => 'nullable|string|max:1000',
+            'refund_rules' => 'nullable|string|max:1000',
+
+            // Step 6: Status
+            'status' => 'required|in:draft,published'
         ]);
+
+        // Generate trip code
+        $tripCode = 'TRP' . date('Ymd') . strtoupper(substr(md5(uniqid()), 0, 4));
 
         $trip = Trip::create([
             'company_id' => auth()->user()->company_id,
             'route_id' => $request->route_id,
             'vehicle_id' => $request->vehicle_id,
+            'driver_id' => $request->driver_id,
+            'co_driver_id' => $request->co_driver_id,
+            'trip_code' => $tripCode,
             'bus_number' => $request->bus_number,
             'bus_type' => $request->bus_type,
             'departure_time' => $request->departure_time,
             'arrival_time' => $request->arrival_time,
             'departure_date' => $request->departure_date,
+            'departure_terminal_id' => $request->departure_terminal_id,
+            'arrival_terminal_id' => $request->arrival_terminal_id,
             'price' => $request->price,
+            'base_price' => $request->base_price ?? $request->price,
+            'child_price' => $request->child_price,
+            'senior_price' => $request->senior_price,
+            'student_price' => $request->student_price,
+            'tax_percentage' => $request->tax_percentage,
+            'agent_commission_percent' => $request->agent_commission_percent,
             'total_seats' => $request->total_seats,
             'available_seats' => $request->total_seats,
-            'is_active' => true,
+            'cancellation_hours' => $request->cancellation_hours ?? 24,
+            'notes_public' => $request->notes_public,
+            'refund_rules' => $request->refund_rules,
+            'trip_type' => $request->trip_type,
+            'trip_title' => $request->trip_title,
+            'notes_internal' => $request->notes_internal,
+            'is_active' => $request->status === 'published',
+            'status' => $request->status === 'published' ? 'scheduled' : 'draft',
         ]);
 
-        // Create seats for the trip
-        for ($i = 1; $i <= $request->total_seats; $i++) {
-            Seat::create([
-                'trip_id' => $trip->id,
-                'seat_number' => $i,
-                'status' => 'available',
-                'price' => $request->price,
-            ]);
-        }
+        // Create seats for the trip using TripSeat model
+        $this->createSeatsForTrip($trip, $request->total_seats, $request->price);
+
+        $message = $request->status === 'published'
+            ? 'سفر با موفقیت ایجاد و منتشر شد.'
+            : 'سفر به عنوان پیش‌نویس ذخیره شد.';
 
         return redirect()->route('transport.trips.upcoming')
-            ->with('success', 'سفر با موفقیت ایجاد شد.');
+            ->with('success', $message);
     }
 
     public function show(Trip $trip)
     {
-        $trip->load(['route', 'vehicle', 'seats', 'bookings']);
+        $trip->load(['route', 'vehicle', 'tripSeats', 'bookings']);
 
         return Inertia::render('Transport/Trips/Show', [
             'trip' => $trip
@@ -147,7 +305,7 @@ class TripController extends Controller
 
     public function manifest(Trip $trip)
     {
-        $trip->load(['route', 'vehicle', 'seats', 'bookings.passenger']);
+        $trip->load(['route', 'vehicle', 'tripSeats', 'bookings.passenger']);
 
         return Inertia::render('Transport/Trips/Manifest', [
             'trip' => $trip
@@ -156,7 +314,7 @@ class TripController extends Controller
 
     public function seatMap(Trip $trip)
     {
-        $trip->load(['seats']);
+        $trip->load(['tripSeats']);
 
         return Inertia::render('Transport/Trips/SeatMap', [
             'trip' => $trip
@@ -167,27 +325,80 @@ class TripController extends Controller
     {
         $request->validate([
             'seats' => 'required|array',
-            'seats.*.id' => 'required|exists:seats,id',
-            'seats.*.status' => 'required|in:available,occupied,reserved,blocked',
+            'seats.*.id' => 'required|exists:trip_seats,id',
+            'seats.*.status' => 'required|in:free,hold,booked,blocked',
             'seats.*.price' => 'required|numeric|min:0',
         ]);
 
         foreach ($request->seats as $seatData) {
-            Seat::where('id', $seatData['id'])
+            TripSeat::where('id', $seatData['id'])
                 ->update([
                     'status' => $seatData['status'],
-                    'price' => $seatData['price'],
+                    'seat_metadata->price' => $seatData['price'],
                 ]);
         }
 
         // Update available seats count
-        $availableSeats = Seat::where('trip_id', $trip->id)
-            ->where('status', 'available')
+        $availableSeats = TripSeat::where('trip_id', $trip->id)
+            ->where('status', 'free')
             ->count();
 
         $trip->update(['available_seats' => $availableSeats]);
 
         return redirect()->route('transport.trips.seat-map', $trip)
             ->with('success', 'نقشه صندلی‌ها با موفقیت به‌روزرسانی شد.');
+    }
+
+    /**
+     * Create seats for a trip based on total_seats
+     */
+    private function createSeatsForTrip(Trip $trip, int $totalSeats, float $basePrice): void
+    {
+        // Calculate rows and columns based on total_seats
+        $rows = ceil($totalSeats / 10); // 10 seats per row
+        $seatsPerRow = 10;
+
+        $seatNumber = 1;
+        for ($row = 1; $row <= $rows; $row++) {
+            $seatsInThisRow = min($seatsPerRow, $totalSeats - ($row - 1) * $seatsPerRow);
+
+            for ($col = 1; $col <= $seatsInThisRow; $col++) {
+                $seatType = 'standard';
+                $seatPosition = 'middle';
+
+                // Window seats (first and last column)
+                if ($col == 1 || $col == $seatsInThisRow) {
+                    $seatPosition = 'window';
+                }
+                // Aisle seats (middle columns)
+                elseif ($col == ceil($seatsInThisRow / 2) || $col == ceil($seatsInThisRow / 2) + 1) {
+                    $seatPosition = 'aisle';
+                }
+
+                // VIP seats (first row)
+                if ($row == 1) {
+                    $seatType = 'premium';
+                }
+
+                TripSeat::create([
+                    'trip_id' => $trip->id,
+                    'seat_no' => $seatNumber,
+                    'status' => 'free',
+                    'seat_metadata' => [
+                        'type' => $seatType,
+                        'position' => $seatPosition,
+                        'row' => $row,
+                        'column' => $col,
+                        'price' => $basePrice + ($seatType === 'premium' ? 50 : 0),
+                        'accessible' => false,
+                        'power_outlet' => $seatType === 'premium',
+                        'wifi' => $seatType === 'premium',
+                        'amenities' => $seatType === 'premium' ? ['power', 'wifi', 'extra_legroom'] : []
+                    ]
+                ]);
+
+                $seatNumber++;
+            }
+        }
     }
 }

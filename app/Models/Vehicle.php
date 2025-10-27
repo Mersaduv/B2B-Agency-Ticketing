@@ -18,11 +18,12 @@ class Vehicle extends Model
         'seat_capacity',
         'features',
         'status',
-        'driver_id',
+        'driver_ids',
     ];
 
     protected $casts = [
         'features' => 'array',
+        'driver_ids' => 'array',
     ];
 
     public function company()
@@ -30,9 +31,9 @@ class Vehicle extends Model
         return $this->belongsTo(Company::class);
     }
 
-    public function driver()
+    public function drivers()
     {
-        return $this->belongsTo(Driver::class);
+        return $this->belongsToMany(Driver::class, 'vehicle_driver', 'vehicle_id', 'driver_id');
     }
 
     public function trips()

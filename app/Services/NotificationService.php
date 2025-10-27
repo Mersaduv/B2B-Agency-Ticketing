@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\TopupRequest;
 use App\Models\WalletTransaction;
 use App\Models\User;
+use App\Models\Booking;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
 
@@ -17,7 +18,7 @@ class NotificationService
     {
         try {
             // Notify agency users
-            $agencyUsers = $topupRequest->agency->users()->where('is_active', true)->get();
+            $agencyUsers = $topupRequest->agency->users()->where('status', 'active')->get();
             foreach ($agencyUsers as $user) {
                 $this->sendEmail($user->email, 'Topup Request Created', 'emails.topup-request-created', [
                     'user' => $user,
@@ -28,7 +29,7 @@ class NotificationService
             // Notify admin users who can approve
             $adminUsers = User::whereHas('roles.permissions', function ($query) {
                 $query->where('name', 'wallet.topup.approve');
-            })->where('is_active', true)->get();
+            })->where('status', 'active')->get();
 
             foreach ($adminUsers as $admin) {
                 $this->sendEmail($admin->email, 'New Topup Request Requires Approval', 'emails.topup-request-pending', [
@@ -58,7 +59,7 @@ class NotificationService
     {
         try {
             // Notify agency users
-            $agencyUsers = $topupRequest->agency->users()->where('is_active', true)->get();
+            $agencyUsers = $topupRequest->agency->users()->where('status', 'active')->get();
             foreach ($agencyUsers as $user) {
                 $this->sendEmail($user->email, 'Topup Request Approved', 'emails.topup-request-approved', [
                     'user' => $user,
@@ -88,7 +89,7 @@ class NotificationService
     {
         try {
             // Notify agency users
-            $agencyUsers = $topupRequest->agency->users()->where('is_active', true)->get();
+            $agencyUsers = $topupRequest->agency->users()->where('status', 'active')->get();
             foreach ($agencyUsers as $user) {
                 $this->sendEmail($user->email, 'Topup Request Fully Approved', 'emails.topup-request-second-approved', [
                     'user' => $user,
@@ -118,7 +119,7 @@ class NotificationService
     {
         try {
             // Notify agency users
-            $agencyUsers = $topupRequest->agency->users()->where('is_active', true)->get();
+            $agencyUsers = $topupRequest->agency->users()->where('status', 'active')->get();
             foreach ($agencyUsers as $user) {
                 $this->sendEmail($user->email, 'Topup Request Rejected', 'emails.topup-request-rejected', [
                     'user' => $user,
@@ -150,7 +151,7 @@ class NotificationService
     {
         try {
             // Notify agency users
-            $agencyUsers = $topupRequest->agency->users()->where('is_active', true)->get();
+            $agencyUsers = $topupRequest->agency->users()->where('status', 'active')->get();
             foreach ($agencyUsers as $user) {
                 $this->sendEmail($user->email, 'Topup Processed Successfully', 'emails.topup-processed', [
                     'user' => $user,
@@ -182,7 +183,7 @@ class NotificationService
             // Notify security team
             $securityUsers = User::whereHas('roles.permissions', function ($query) {
                 $query->where('name', 'wallet.security.manage');
-            })->where('is_active', true)->get();
+            })->where('status', 'active')->get();
 
             foreach ($securityUsers as $user) {
                 $this->sendEmail($user->email, 'High Risk Transaction Detected', 'emails.high-risk-transaction', [
@@ -215,7 +216,7 @@ class NotificationService
             // Notify security team
             $securityUsers = User::whereHas('roles.permissions', function ($query) {
                 $query->where('name', 'wallet.security.manage');
-            })->where('is_active', true)->get();
+            })->where('status', 'active')->get();
 
             foreach ($securityUsers as $user) {
                 $this->sendEmail($user->email, 'Fraud Detected in Topup Request', 'emails.fraud-detected', [
@@ -234,6 +235,66 @@ class NotificationService
         } catch (\Exception $e) {
             Log::error('Failed to send fraud detection notifications', [
                 'topup_request_id' => $topupRequest->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Notify booking confirmed
+     */
+    public function notifyBookingConfirmed(Booking $booking): void
+    {
+        try {
+            // Get agency users
+            $agencyUsers = $booking->agency->users()->where('status', 'active')->get();
+
+            foreach ($agencyUsers as $user) {
+                $this->sendEmail($user->email, 'Booking Confirmed', 'emails.booking-confirmed', [
+                    'user' => $user,
+                    'booking' => $booking,
+                ]);
+            }
+
+            // Log notification
+            Log::info('Booking confirmation notifications sent', [
+                'booking_id' => $booking->id,
+                'agency_id' => $booking->agency_id,
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error('Failed to send booking confirmation notifications', [
+                'booking_id' => $booking->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Notify booking cancelled
+     */
+    public function notifyBookingCancelled(Booking $booking): void
+    {
+        try {
+            // Get agency users
+            $agencyUsers = $booking->agency->users()->where('status', 'active')->get();
+
+            foreach ($agencyUsers as $user) {
+                $this->sendEmail($user->email, 'Booking Cancelled', 'emails.booking-cancelled', [
+                    'user' => $user,
+                    'booking' => $booking,
+                ]);
+            }
+
+            // Log notification
+            Log::info('Booking cancellation notifications sent', [
+                'booking_id' => $booking->id,
+                'agency_id' => $booking->agency_id,
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error('Failed to send booking cancellation notifications', [
+                'booking_id' => $booking->id,
                 'error' => $e->getMessage(),
             ]);
         }

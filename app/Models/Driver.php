@@ -12,6 +12,7 @@ class Driver extends Model
     protected $fillable = [
         'company_id',
         'name',
+        'national_id',
         'license_number',
         'license_expiry',
         'phone',
@@ -19,6 +20,7 @@ class Driver extends Model
         'address',
         'experience_years',
         'status',
+        'notes',
     ];
 
     protected $casts = [

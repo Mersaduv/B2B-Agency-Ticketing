@@ -74,11 +74,30 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
             icon: "M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z",
             children: [
                 { name: "لیست آژانس‌ها", href: "/admin/agencies" },
-                { name: "تایید درخواست‌ها", href: "/admin/agencies/pending" },
-                { name: "مدیریت کیف پول", href: "/admin/agencies/wallets" },
                 { name: "کاربران آژانس‌ها", href: "/admin/agencies/users" },
             ],
         },
+        {
+            name: "مالی و تسویه",
+            href: "/admin/finance",
+            icon: FaMoneyBillTransfer,
+            children: [
+                {
+                    name: "درخواست‌های کریدیت",
+                    href: "/admin/wallet/topup-requests",
+                },
+                {
+                    name: "تراکنش‌های کریدیت",
+                    href: "/admin/wallet/transactions",
+                },
+                {
+                    name: "تسویه با شرکت‌ها",
+                    href: "/admin/finance/settlements",
+                },
+                { name: "ابزار تطبیق", href: "/admin/finance/reconciliation" },
+            ],
+        }
+        ,
         {
             name: "کاربران و دسترسی",
             href: "/admin/users",
@@ -105,7 +124,8 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
             icon: "M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7",
             children: [
                 { name: "مدیریت مسیرها", href: "/admin/routes" },
-                { name: "برنامه‌ریزی سفرها", href: "/admin/trips" },
+                { name: "مدیریت سفرها", href: "/admin/trips" },
+                { name: "گزارشات سفرها", href: "/admin/trips/analytics" },
                 { name: "الگوهای صندلی", href: "/admin/seat-maps" },
                 { name: "آپلود دسته‌ای", href: "/admin/bulk-upload" },
             ],
@@ -119,26 +139,6 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
                 { name: "عملیات بلیت", href: "/admin/bookings/actions" },
                 { name: "تولید مانیفست", href: "/admin/manifests" },
                 { name: "لاگ اسکن", href: "/admin/scan-logs" },
-            ],
-        },
-        {
-            name: "مالی و تسویه",
-            href: "/admin/finance",
-            icon: FaMoneyBillTransfer,
-            children: [
-                {
-                    name: "درخواست‌های کریدیت",
-                    href: "/admin/finance/topup-requests",
-                },
-                {
-                    name: "تراکنش‌های کریدیت",
-                    href: "/admin/finance/wallet-transactions",
-                },
-                {
-                    name: "تسویه با شرکت‌ها",
-                    href: "/admin/finance/settlements",
-                },
-                { name: "ابزار تطبیق", href: "/admin/finance/reconciliation" },
             ],
         },
         {

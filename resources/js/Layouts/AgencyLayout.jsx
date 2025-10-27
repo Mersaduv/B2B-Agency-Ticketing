@@ -1,5 +1,6 @@
 import { Head, Link, usePage, useForm } from "@inertiajs/react";
 import { useState, useEffect } from "react";
+import Alert, { useAlert, AlertContainer } from "@/Components/Alert";
 import { MdDashboard } from "react-icons/md";
 import { FaUsersGear } from "react-icons/fa6";
 import { RiListSettingsLine } from "react-icons/ri";
@@ -13,6 +14,7 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
     const [expandedMenus, setExpandedMenus] = useState({});
     const [userDropdownOpen, setUserDropdownOpen] = useState(false);
     const { auth, url, flash } = usePage().props;
+    const { alerts, showSuccess, showError, showWarning, showInfo, hideAlert } = useAlert();
     const user = auth?.user;
     const agency = user?.agency;
 
@@ -20,6 +22,27 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
     const isImpersonated = auth?.impersonator_id;
 
     const { post: stopImpersonation, processing } = useForm();
+
+    // Show flash messages using Alert system
+    useEffect(() => {
+        if (flash?.success) {
+            console.log('Showing success alert:', flash.success);
+            showSuccess("موفقیت", flash.success, { duration: 4000, position: 'top-center' });
+        }
+        if (flash?.error) {
+            console.log('Showing error alert:', flash.error);
+            showError("خطا", flash.error, { duration: 6000, position: 'top-center' });
+        }
+        if (flash?.warning) {
+            console.log('Showing warning alert:', flash.warning);
+            showWarning("هشدار", flash.warning, { duration: 5000, position: 'top-center' });
+        }
+        if (flash?.info) {
+            console.log('Showing info alert:', flash.info);
+            showInfo("اطلاع", flash.info, { duration: 4000, position: 'top-center' });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [flash?.success, flash?.error, flash?.warning, flash?.info]);
 
     // KYC Status functions
     const getKycStatus = () => {
@@ -216,8 +239,12 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
 
     return (
         <>
-            <Head title={title} />
+            <Head title={title}>
+                <meta name="csrf-token" content={document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''} />
+            </Head>
             <div className="min-h-screen bg-gray-50" dir="rtl">
+                {/* Global Alerts */}
+                <AlertContainer alerts={alerts} onClose={hideAlert} />
                 {/* Sidebar */}
                 <div
                     className={`fixed inset-y-0 right-0 z-50 w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out ${

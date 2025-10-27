@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import MainLayout from '@/Layouts/MainLayout';
+import { formatPrice, convertPersianToEnglishNumerals } from '@/Utils/formatters';
 
 export default function BusRoute({ route, trips, companies, date }) {
     const [selectedCompany, setSelectedCompany] = useState('');
@@ -13,15 +14,14 @@ export default function BusRoute({ route, trips, companies, date }) {
     });
 
     const formatTime = (time) => {
-        return new Date(`2000-01-01T${time}`).toLocaleTimeString('fa-IR', {
+        const formattedTime = new Date(`2000-01-01T${time}`).toLocaleTimeString('fa-IR', {
             hour: '2-digit',
             minute: '2-digit'
         });
+        return convertPersianToEnglishNumerals(formattedTime);
     };
 
-    const formatPrice = (price) => {
-        return new Intl.NumberFormat('fa-IR').format(price) + ' AFN';
-    };
+    // formatPrice is now imported from Utils/formatters
 
     const getAvailableSeats = (trip) => {
         return trip.seats.filter(seat => seat.status === 'available').length;

@@ -123,6 +123,8 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
             children: [
                 { name: "مسیرهای من", href: "/transport/routes" },
                 { name: "ایستگاه‌ها و ترمینال‌ها", href: "/transport/routes/stops" },
+                { name: "برنامه‌ریزی سفرها", href: "/transport/schedule" },
+                { name: "برنامه‌ریزی و تحلیل", href: "/transport/planning" },
                 { name: "برنامه‌های تکراری", href: "/transport/routes/recurring" },
                 { name: "آپلود دسته‌ای", href: "/transport/routes/bulk-upload" },
             ],
@@ -207,7 +209,7 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
             href: "/transport/compliance",
             icon: FaCertificate,
             children: [
-                { name: "آپلود گواهینامه‌ها", href: "/transport/compliance/certificates" },
+                { name: "آپلود لایسنسها", href: "/transport/compliance/certificates" },
                 { name: "ردیابی حسابرسی", href: "/transport/compliance/audit-trail" },
             ],
         },

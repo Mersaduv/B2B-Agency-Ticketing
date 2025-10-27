@@ -282,10 +282,12 @@ export default function AgencyUsers({ users, agencies, roles, filters, statusOpt
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
                     {/* Header */}
                     <div className="mb-6 sm:mb-8">
-                        <div className="flex items-center justify-between">
-                            <div>
+                        <div className="flex items-center justify-between bg-white rounded-2xl shadow-lg border border-gray-200">
+                            <div className="px-8 py-6">
+                                <div>
                                 <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">کاربران آژانس‌ها</h1>
-                                <p className="mt-1 sm:mt-2 text-sm sm:text-base text-gray-600">مدیریت و نظارت بر کاربران آژانس‌های مسافربری</p>
+                                    <p className="mt-1 sm:mt-2 text-sm sm:text-base text-gray-600">مدیریت و نظارت بر کاربران آژانس‌های مسافربری</p>
+                                </div>
                             </div>
                         </div>
                     </div>

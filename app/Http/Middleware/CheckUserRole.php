@@ -64,6 +64,11 @@ class CheckUserRole
             $hasRole = true;
         }
 
+        // Special case: super_admin has access to all routes
+        if ($user->hasRole('مدیر کل سیستم')) {
+            $hasRole = true;
+        }
+
         if (!$hasRole) {
             abort(403, 'شما دسترسی لازم برای این صفحه را ندارید.');
         }

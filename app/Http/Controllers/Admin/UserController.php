@@ -109,8 +109,17 @@ class UserController extends Controller
             });
 
 
+        // Get overall stats (not just current page)
+        $stats = [
+            'total' => User::count(),
+            'active' => User::where('status', 'active')->count(),
+            'inactive' => User::where('status', 'inactive')->count(),
+            'suspended' => User::where('status', 'suspended')->count(),
+        ];
+
         return Inertia::render('Admin/Users/Index', [
             'users' => $users,
+            'stats' => $stats,
             'agencies' => $agencies,
             'roles' => $roles,
         ]);

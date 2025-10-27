@@ -198,6 +198,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Check if user is super admin.
+     */
+    public function isSuperAdmin(): bool
+    {
+        return $this->hasRole('مدیر کل سیستم') || $this->role === 'super_admin';
+    }
+
+    /**
      * Check if user is agency agent (backward compatibility).
      */
     public function isAgencyAgent(): bool

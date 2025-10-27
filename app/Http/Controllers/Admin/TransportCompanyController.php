@@ -61,6 +61,9 @@ class TransportCompanyController extends Controller
             'verification_pending' => Company::where('type', 'transport')->where('verification_status', 'pending')->count(),
             'verification_approved' => Company::where('type', 'transport')->where('verification_status', 'approved')->count(),
             'verification_rejected' => Company::where('type', 'transport')->where('verification_status', 'rejected')->count(),
+            'total_users' => User::whereNotNull('company_id')->whereHas('company', function ($q) {
+                $q->where('type', 'transport');
+            })->count(),
         ];
 
         return Inertia::render('Admin/TransportCompanies/Index', [

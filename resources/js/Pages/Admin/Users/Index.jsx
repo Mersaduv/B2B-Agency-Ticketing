@@ -8,7 +8,7 @@ import SkeletonLoader from '@/Components/SkeletonLoader';
 import UsersTableSkeleton from '@/Components/UsersTableSkeleton';
 import { useAlert, AlertContainer } from '@/Components/Alert';
 
-export default function UsersIndex({ users, agencies, roles }) {
+export default function UsersIndex({ users, stats, agencies, roles }) {
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [agencyFilter, setAgencyFilter] = useState('all');
@@ -262,14 +262,8 @@ export default function UsersIndex({ users, agencies, roles }) {
         );
     };
 
-    const stats = useMemo(() => {
-        const total = users.data?.length || 0;
-        const active = users.data?.filter(u => u.status === 'active').length || 0;
-        const inactive = users.data?.filter(u => u.status === 'inactive').length || 0;
-        const suspended = users.data?.filter(u => u.status === 'suspended').length || 0;
-
-        return { total, active, inactive, suspended };
-    }, [users.data]);
+    // Use stats from backend (overall stats)
+    // const stats = useMemo(() => { ... }, [users.data]); // Removed - using backend stats
 
     return (
         <AdminLayout>
@@ -279,12 +273,14 @@ export default function UsersIndex({ users, agencies, roles }) {
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     {/* Header */}
                     <div className="mb-8">
-                        <div className="flex items-center justify-between">
-                            <div>
+                        <div className="flex items-center justify-between bg-white px-8 py-6 rounded-2xl shadow-lg border border-gray-200 ">
+                            <div className="">
+                                <div>
                                 <h1 className="text-3xl font-bold text-gray-900">مدیریت کاربران</h1>
-                                <p className="mt-2 text-gray-600">مدیریت و نظارت بر کاربران سیستم</p>
+                                    <p className="mt-2 text-gray-600">مدیریت و نظارت بر کاربران سیستم</p>
+                                </div>
                             </div>
-                            <div className="flex items-center space-x-3 space-x-reverse">
+                            <div className="flex items-center space-x-3 space-x-reverse ">
                                 <Link
                                     href="/admin/users/create"
                                     className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"

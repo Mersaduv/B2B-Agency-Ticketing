@@ -16,96 +16,101 @@ class WalletFraudDetectionRule extends Model
         'risk_score',
         'action',
         'is_active',
+        'description',
     ];
 
     protected $casts = [
         'conditions' => 'array',
+        'risk_score' => 'integer',
         'is_active' => 'boolean',
     ];
 
-    public function evaluate(array $data): array
+    public function isActive(): bool
     {
-        if (!$this->is_active) {
-            return ['triggered' => false, 'risk_score' => 0];
-        }
-
-        $triggered = $this->checkConditions($data);
-
-        return [
-            'triggered' => $triggered,
-            'risk_score' => $triggered ? $this->risk_score : 0,
-            'rule_name' => $this->rule_name,
-            'action' => $this->action,
-        ];
+        return $this->is_active;
     }
 
-    private function checkConditions(array $data): bool
+    public function evaluate(array $data): bool
     {
-        foreach ($this->conditions as $condition) {
-            if (!$this->evaluateCondition($condition, $data)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private function evaluateCondition(array $condition, array $data): bool
-    {
-        $field = $condition['field'];
-        $operator = $condition['operator'];
-        $value = $condition['value'];
-
-        if (!isset($data[$field])) {
+        if (!$this->isActive()) {
             return false;
         }
 
-        $dataValue = $data[$field];
+        foreach ($this->conditions as $condition) {
+            $field = $condition['field'];
+            $operator = $condition['operator'];
+            $value = $condition['value'];
 
-        switch ($operator) {
-            case '>':
-                return $dataValue > $value;
-            case '>=':
-                return $dataValue >= $value;
-            case '<':
-                return $dataValue < $value;
-            case '<=':
-                return $dataValue <= $value;
-            case '==':
-                return $dataValue == $value;
-            case '!=':
-                return $dataValue != $value;
-            case 'in':
-                return in_array($dataValue, $value);
-            case 'not_in':
-                return !in_array($dataValue, $value);
-            case 'contains':
-                return str_contains($dataValue, $value);
-            case 'regex':
-                return preg_match($value, $dataValue);
-            default:
-                return false;
+            if (!isset($data[$field])) {
+                continue;
+            }
+
+            $fieldValue = $data[$field];
+
+            switch ($operator) {
+                case '>':
+                    if (!($fieldValue > $value)) return false;
+                    break;
+                case '>=':
+                    if (!($fieldValue >= $value)) return false;
+                    break;
+                case '<':
+                    if (!($fieldValue < $value)) return false;
+                    break;
+                case '<=':
+                    if (!($fieldValue <= $value)) return false;
+                    break;
+                case '==':
+                    if (!($fieldValue == $value)) return false;
+                    break;
+                case '!=':
+                    if (!($fieldValue != $value)) return false;
+                    break;
+                case 'in':
+                    if (!in_array($fieldValue, (array)$value)) return false;
+                    break;
+                case 'not_in':
+                    if (in_array($fieldValue, (array)$value)) return false;
+                    break;
+                case 'contains':
+                    if (is_string($fieldValue) && !str_contains($fieldValue, $value)) return false;
+                    break;
+                case 'regex':
+                    if (!preg_match($value, $fieldValue)) return false;
+                    break;
+            }
         }
+
+        return true;
     }
 
     public static function evaluateAllRules(array $data): array
     {
-        $results = [];
+        $rules = static::where('is_active', true)->get();
+        $triggeredRules = [];
         $totalRiskScore = 0;
-        $actions = [];
+        $recommendedActions = [];
 
-        foreach (static::where('is_active', true)->get() as $rule) {
-            $result = $rule->evaluate($data);
-            if ($result['triggered']) {
-                $results[] = $result;
-                $totalRiskScore += $result['risk_score'];
-                $actions[] = $result['action'];
+        foreach ($rules as $rule) {
+            if ($rule->evaluate($data)) {
+                $triggeredRules[] = [
+                    'rule_name' => $rule->rule_name,
+                    'rule_type' => $rule->rule_type,
+                    'risk_score' => $rule->risk_score,
+                    'action' => $rule->action,
+                ];
+                $totalRiskScore += $rule->risk_score;
+
+                if (!in_array($rule->action, $recommendedActions)) {
+                    $recommendedActions[] = $rule->action;
+                }
             }
         }
 
         return [
-            'triggered_rules' => $results,
-            'total_risk_score' => min($totalRiskScore, 100),
-            'recommended_actions' => array_unique($actions),
+            'triggered_rules' => $triggeredRules,
+            'total_risk_score' => $totalRiskScore,
+            'recommended_actions' => $recommendedActions,
         ];
     }
 }

@@ -28,9 +28,11 @@ import {
     SelectValue,
 } from "@/Components/ui/select";
 import { Alert, AlertDescription } from "@/Components/ui/alert";
+import { useAlert, AlertContainer } from "@/Components/Alert";
 import { Badge } from "@/Components/ui/badge";
-import AgencyLayout from "@/Layouts/AgencyLayout";
-import BackButton from "@/Components/BackButton";
+import AgencyLayout from '@/Layouts/AgencyLayout';
+import BackButton from '@/Components/BackButton';
+import { formatAmount, formatAmountWithUnits } from '@/Utils/formatters';
 
 export default function CreateTopupRequest({ agency }) {
     const { data, setData, post, processing, errors, reset } = useForm({
@@ -46,28 +48,10 @@ export default function CreateTopupRequest({ agency }) {
     const [step, setStep] = useState(1);
     const [showPreview, setShowPreview] = useState(false);
 
-    const formatAmount = (amount) => {
-        return new Intl.NumberFormat("fa-IR").format(amount || 0) + " AFN";
-    };
+    // Alert system
+    const { alerts, showErrorModal, showSuccessModal, hideAlert } = useAlert();
 
-    const formatAmountWithUnits = (amount) => {
-        if (!amount || amount == 0) return "";
-
-        const num = parseInt(amount);
-
-        if (num >= 1000000000) {
-            const billions = num / 1000000000;
-            return `${new Intl.NumberFormat("fa-IR").format(billions.toFixed(billions % 1 === 0 ? 0 : 1))} میلیارد افغانی`;
-        } else if (num >= 1000000) {
-            const millions = num / 1000000;
-            return `${new Intl.NumberFormat("fa-IR").format(millions.toFixed(millions % 1 === 0 ? 0 : 1))} میلیون افغانی`;
-        } else if (num >= 1000) {
-            const thousands = num / 1000;
-            return `${new Intl.NumberFormat("fa-IR").format(thousands.toFixed(thousands % 1 === 0 ? 0 : 1))} هزار افغانی`;
-        } else {
-            return `${new Intl.NumberFormat("fa-IR").format(num)} افغانی`;
-        }
-    };
+    // formatAmount and formatAmountWithUnits are now imported from Utils/formatters
 
     const handleSubmit = (e) => {
         e.preventDefault();
@@ -76,8 +60,56 @@ export default function CreateTopupRequest({ agency }) {
         } else {
             post("/agency/wallet/topup-requests", {
                 onSuccess: () => {
+                    showSuccessModal(
+                        'درخواست ایجاد شد',
+                        `درخواست کریدیت به مبلغ ${formatAmount(data.amount)} با موفقیت ثبت شد و در انتظار بررسی است.`,
+                        { duration: 0 }
+                    );
                     reset();
                     setStep(1);
+                },
+                onError: (errors) => {
+                    console.error('Submit error:', errors);
+                    
+                    // Build detailed error message
+                    let errorMessages = [];
+                    
+                    // Handle validation errors
+                    if (errors.amount) {
+                        errorMessages.push(`مبلغ: ${errors.amount}`);
+                    }
+                    if (errors.notes) {
+                        errorMessages.push(`یادداشت: ${errors.notes}`);
+                    }
+                    if (errors.priority) {
+                        errorMessages.push(`اولویت: ${errors.priority}`);
+                    }
+                    if (errors.payment_method) {
+                        errorMessages.push(`روش پرداخت: ${errors.payment_method}`);
+                    }
+                    if (errors.agency) {
+                        errorMessages.push(`آژانس: ${errors.agency}`);
+                    }
+                    
+                    // Handle general error message
+                    if (errors.message) {
+                        errorMessages.push(errors.message);
+                    }
+                    
+                    // If no specific errors, show generic message
+                    if (errorMessages.length === 0) {
+                        errorMessages.push('خطایی در ثبت درخواست رخ داد. لطفاً دوباره تلاش کنید.');
+                    }
+                    
+                    const finalErrorMessage = errorMessages.length === 1 
+                        ? errorMessages[0]
+                        : errorMessages.map((msg, index) => `${index + 1}. ${msg}`).join('\n');
+                    
+                    showErrorModal(
+                        'خطا در ثبت درخواست',
+                        finalErrorMessage,
+                        { duration: 0 }
+                    );
                 },
             });
         }
@@ -97,16 +129,10 @@ export default function CreateTopupRequest({ agency }) {
                 description: "پردازش در 1-2 روز کاری",
                 icon: FaCheckCircle,
             },
-            high: {
-                label: "بالا",
-                color: "text-orange-600",
-                description: "پردازش در همان روز",
-                icon: FaExclamationTriangle,
-            },
             urgent: {
                 label: "فوری",
                 color: "text-red-600",
-                description: "پردازش فوری (هزینه اضافی)",
+                description: "پردازش فوری",
                 icon: FaExclamationTriangle,
             },
         };
@@ -142,67 +168,64 @@ export default function CreateTopupRequest({ agency }) {
                 <div className="container mx-auto px-4 py-8">
                     {/* Header */}
                     <div className="mb-8">
-                <div className="flex items-center justify-between mb-6">
-                    <div className="flex items-center">
-                        <div className="p-3 bg-gradient-to-r from-green-500 to-emerald-600 rounded-xl shadow-lg">
-                            <FaPlus className="w-8 h-8 text-white" />
+                        <div className="flex items-center justify-between mb-6">
+                            <div className="flex items-center">
+                                <div className="p-3 bg-gradient-to-r from-green-500 to-emerald-600 rounded-xl shadow-lg">
+                                    <FaPlus className="w-8 h-8 text-white" />
+                                </div>
+                                <div className="mr-4">
+                                    <h1 className="text-3xl font-bold text-gray-900">
+                                        درخواست کریدیت جدید
+                                    </h1>
+                                    <p className="text-gray-600 mt-1">
+                                        ایجاد درخواست کریدیت کیف پول آژانس
+                                    </p>
+                                </div>
+                            </div>
+
+                            <BackButton
+                                href="/agency/wallet"
+                                label="بازگشت به صفحه کیف پول"
+                            />
                         </div>
-                        <div className="mr-4">
-                            <h1 className="text-3xl font-bold text-gray-900">
-                                درخواست کریدیت جدید
-                            </h1>
-                            <p className="text-gray-600 mt-1">
-                                ایجاد درخواست کریدیت کیف پول آژانس
-                            </p>
+
+                        {/* Progress Steps (بدون متن) */}
+                        <div className="flex items-center justify-center mb-8 w-full max-w-xl mx-auto">
+                            {/* Step 1 */}
+                            <div className="flex items-center flex-shrink-0">
+                                <div
+                                    className={`w-8 h-8 rounded-full flex items-center justify-center ${step >= 1
+                                            ? "bg-green-600 text-white"
+                                            : "bg-gray-200 text-gray-600"
+                                        }`}
+                                >
+                                    {step > 1 ? (
+                                        <FaCheckCircle className="w-4 h-4" />
+                                    ) : (
+                                        "1"
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Line between steps (چسبیده به دایره‌ها) */}
+                            <div
+                                className={`h-[2px] flex-1 ${step >= 2 ? "bg-green-600" : "bg-gray-200"
+                                    }`}
+                            ></div>
+
+                            {/* Step 2 */}
+                            <div className="flex items-center flex-shrink-0">
+                                <div
+                                    className={`w-8 h-8 rounded-full flex items-center justify-center ${step >= 2
+                                            ? "bg-green-600 text-white"
+                                            : "bg-gray-200 text-gray-600"
+                                        }`}
+                                >
+                                    2
+                                </div>
+                            </div>
                         </div>
                     </div>
-
-                    <BackButton
-                        href="/agency/wallet"
-                        label="بازگشت به صفحه کیف پول"
-                    />
-                </div>
-
-                {/* Progress Steps (بدون متن) */}
-                <div className="flex items-center justify-center mb-8 w-full max-w-xl mx-auto">
-                    {/* Step 1 */}
-                    <div className="flex items-center flex-shrink-0">
-                        <div
-                            className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                                step >= 1
-                                    ? "bg-green-600 text-white"
-                                    : "bg-gray-200 text-gray-600"
-                            }`}
-                        >
-                            {step > 1 ? (
-                                <FaCheckCircle className="w-4 h-4" />
-                            ) : (
-                                "1"
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Line between steps (چسبیده به دایره‌ها) */}
-                    <div
-                        className={`h-[2px] flex-1 ${
-                            step >= 2 ? "bg-green-600" : "bg-gray-200"
-                        }`}
-                    ></div>
-
-                    {/* Step 2 */}
-                    <div className="flex items-center flex-shrink-0">
-                        <div
-                            className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                                step >= 2
-                                    ? "bg-green-600 text-white"
-                                    : "bg-gray-200 text-gray-600"
-                            }`}
-                        >
-                            2
-                        </div>
-                    </div>
-                </div>
-            </div>
 
                     <div className="max-w-4xl mx-auto">
                         <form onSubmit={handleSubmit} className="space-y-1">
@@ -259,90 +282,39 @@ export default function CreateTopupRequest({ agency }) {
 
                                                 {/* Priority */}
                                                 <div className="space-y-2">
-                                                    <Label
-                                                        htmlFor="priority"
-                                                        className="text-base font-medium"
-                                                    >
+                                                    <Label htmlFor="priority" className="text-base font-medium">
                                                         اولویت درخواست *
                                                     </Label>
-                                                    <Select
+                                                    <select
+                                                        id="priority"
                                                         value={data.priority}
-                                                        onValueChange={(
-                                                            value
-                                                        ) =>
-                                                            setData(
-                                                                "priority",
-                                                                value
-                                                            )
-                                                        }
+                                                        onChange={(e) => setData("priority", e.target.value)}
+                                                        className="w-full rounded-md border border-slate-300 px-3 py-2 text-base"
+                                                        required
                                                     >
-                                                        <SelectTrigger>
-                                                            <SelectValue placeholder="اولویت را انتخاب کنید" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            <SelectItem value="low">
-                                                                کم - پردازش در
-                                                                2-3 روز کاری
-                                                            </SelectItem>
-                                                            <SelectItem value="normal">
-                                                                عادی - پردازش در
-                                                                1-2 روز کاری
-                                                            </SelectItem>
-                                                            <SelectItem value="high">
-                                                                بالا - پردازش در
-                                                                همان روز
-                                                            </SelectItem>
-                                                            <SelectItem value="urgent">
-                                                                فوری - پردازش
-                                                                فوری (هزینه
-                                                                اضافی)
-                                                            </SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                    {errors.priority && (
-                                                        <p className="text-sm text-red-600">
-                                                            {errors.priority}
-                                                        </p>
-                                                    )}
+                                                        <option value="low">کم</option>
+                                                        <option value="normal">عادی</option>
+                                                        <option value="urgent">فوری</option>
+                                                    </select>
+                                                    {errors.priority && <p className="text-sm text-red-600">{errors.priority}</p>}
                                                 </div>
 
                                                 {/* Payment Method */}
                                                 <div className="space-y-2">
-                                                    <Label
-                                                        htmlFor="payment_method"
-                                                        className="text-base font-medium"
-                                                    >
+                                                    <Label htmlFor="payment_method" className="text-base font-medium">
                                                         روش پرداخت *
                                                     </Label>
-                                                    <Select
-                                                        value={
-                                                            data.payment_method
-                                                        }
-                                                        onValueChange={(
-                                                            value
-                                                        ) =>
-                                                            setData(
-                                                                "payment_method",
-                                                                value
-                                                            )
-                                                        }
+                                                    <select
+                                                        id="payment_method"
+                                                        value={data.payment_method}
+                                                        onChange={(e) => setData("payment_method", e.target.value)}
+                                                        className="w-full rounded-md border border-slate-300 px-3 py-2 text-base"
+                                                        required
+                                                        disabled
                                                     >
-                                                        <SelectTrigger>
-                                                            <SelectValue placeholder="روش پرداخت را انتخاب کنید" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            <SelectItem value="cash">
-                                                                نقدی
-                                                            </SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                    {errors.payment_method && (
-                                                        <p className="text-sm text-red-600">
-                                                            {
-                                                                errors.payment_method
-                                                            }
-                                                        </p>
-                                                    )}
+                                                        <option value="cash">نقدی</option>
+                                                    </select>
+                                                    {errors.payment_method && <p className="text-sm text-red-600">{errors.payment_method}</p>}
                                                 </div>
 
                                                 {/* Bank Details (if bank transfer) */}
@@ -598,11 +570,10 @@ export default function CreateTopupRequest({ agency }) {
                                                 <button
                                                     type="submit"
                                                     disabled={processing}
-                                                    className={`px-10 py-4 rounded-xl font-semibold text-lg transition-all duration-200 flex items-center space-x-2 space-x-reverse ${
-                                                        processing
+                                                    className={`px-10 py-4 rounded-xl font-semibold text-lg transition-all duration-200 flex items-center space-x-2 space-x-reverse ${processing
                                                             ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                                                             : 'bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:from-green-600 hover:to-emerald-700 hover:scale-105 shadow-lg'
-                                                    }`}
+                                                        }`}
                                                 >
                                                     {processing ? (
                                                         <>
@@ -627,11 +598,10 @@ export default function CreateTopupRequest({ agency }) {
                                     <button
                                         type="submit"
                                         disabled={!data.amount || processing}
-                                        className={`px-8 py-4 rounded-xl font-semibold text-lg transition-all duration-200 flex items-center space-x-2 space-x-reverse ${
-                                            (!data.amount || processing)
+                                        className={`px-8 py-4 rounded-xl font-semibold text-lg transition-all duration-200 flex items-center space-x-2 space-x-reverse ${(!data.amount || processing)
                                                 ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                                                 : 'bg-gradient-to-r from-sky-500 to-sky-600 text-white hover:from-sky-600 hover:to-sky-700 hover:scale-105 shadow-lg'
-                                        }`}
+                                            }`}
                                     >
                                         {processing ? (
                                             <>
@@ -651,6 +621,12 @@ export default function CreateTopupRequest({ agency }) {
                     </div>
                 </div>
             </div>
+
+            {/* Alert Container */}
+            <AlertContainer
+                alerts={alerts}
+                onClose={hideAlert}
+            />
         </AgencyLayout>
     );
 }

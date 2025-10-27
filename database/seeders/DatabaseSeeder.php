@@ -21,6 +21,9 @@ class DatabaseSeeder extends Seeder
         // Seed provinces first
         $this->call(ProvinceSeeder::class);
 
+        // Seed cities
+        $this->call(CitySeeder::class);
+
         // Create admin user
         User::create([
             'name' => 'مدیر سیستم',
@@ -47,6 +50,9 @@ class DatabaseSeeder extends Seeder
 
         // Create companies
         $companies = Company::factory(5)->create();
+
+        // Seed terminals for companies
+        $this->call(TerminalSeeder::class);
 
         // Create routes
         $routes = [

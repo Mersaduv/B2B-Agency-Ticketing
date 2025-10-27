@@ -48,7 +48,7 @@ class AuthenticatedSessionController extends Controller
         }
 
         // Redirect based on role
-        if ($user->isAdmin()) {
+        if ($user->isSuperAdmin() || $user->isAdmin()) {
             return redirect()->intended(route('admin.dashboard', absolute: false));
         } elseif ($user->isAgencyUser()) {
             return redirect()->intended(route('dashboard', absolute: false));

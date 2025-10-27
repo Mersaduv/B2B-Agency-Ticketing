@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Head, Link } from '@inertiajs/react';
 import {
     FaWallet,
@@ -25,19 +25,11 @@ import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
 import { Alert, AlertDescription } from '@/Components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/Components/ui/tabs';
+import { formatAmount, formatDate } from '@/Utils/formatters';
+import ModernPagination from '@/Components/ModernPagination';
 import AgencyLayout from '@/Layouts/AgencyLayout';
 
-export default function WalletIndex({ balance, wallet_stats, topup_stats, agency }) {
-    const [activeTab, setActiveTab] = useState('overview');
-
-    const formatAmount = (amount) => {
-        return new Intl.NumberFormat('fa-IR').format(amount || 0) + ' AFN';
-    };
-
-    const formatDate = (date) => {
-        if (!date) return '-';
-        return new Date(date).toLocaleDateString('fa-IR');
-    };
+export default function WalletIndex({ balance, wallet_stats, topup_stats, agency, recent_transactions, recent_requests }) {
 
     const getStatusIcon = (status) => {
         switch (status) {
@@ -222,7 +214,7 @@ export default function WalletIndex({ balance, wallet_stats, topup_stats, agency
                     </div>
 
                     {/* Main Content Tabs */}
-                    <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+                    <Tabs defaultValue="recent" className="space-y-6">
                         <TabsList className="grid w-full grid-cols-2">
                             <TabsTrigger value="recent" className="flex items-center space-x-2 space-x-reverse">
                                 <FaHistory className="w-4 h-4" />
@@ -234,49 +226,6 @@ export default function WalletIndex({ balance, wallet_stats, topup_stats, agency
                             </TabsTrigger>
                         </TabsList>
 
-                        <TabsContent value="overview" className="space-y-6">
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-
-                                {/* Quick Tips */}
-                                <Card>
-                                    <CardHeader>
-                                        <CardTitle className="flex items-center space-x-2 space-x-reverse">
-                                            <FaInfoCircle className="w-5 h-5 text-blue-600" />
-                                            <span>راهنمای سریع</span>
-                                        </CardTitle>
-                                    </CardHeader>
-                                    <CardContent className="space-y-3">
-                                        <div className="flex items-start space-x-3 space-x-reverse">
-                                            <div className="p-1 bg-blue-100 rounded-full mt-1">
-                                                <FaInfoCircle className="w-3 h-3 text-blue-600" />
-                                            </div>
-                                            <div>
-                                                <p className="text-sm font-medium">درخواست کریدیت</p>
-                                                <p className="text-xs text-gray-600">برای کریدیت حساب، درخواست جدید ایجاد کنید</p>
-                                            </div>
-                                        </div>
-                                        <div className="flex items-start space-x-3 space-x-reverse">
-                                            <div className="p-1 bg-green-100 rounded-full mt-1">
-                                                <FaCheckCircle className="w-3 h-3 text-green-600" />
-                                            </div>
-                                            <div>
-                                                <p className="text-sm font-medium">تایید درخواست</p>
-                                                <p className="text-xs text-gray-600">درخواست‌ها توسط ادمین بررسی می‌شوند</p>
-                                            </div>
-                                        </div>
-                                        <div className="flex items-start space-x-3 space-x-reverse">
-                                            <div className="p-1 bg-purple-100 rounded-full mt-1">
-                                                <FaHistory className="w-3 h-3 text-purple-600" />
-                                            </div>
-                                            <div>
-                                                <p className="text-sm font-medium">تاریخچه</p>
-                                                <p className="text-xs text-gray-600">تمام تراکنش‌ها در تاریخچه ثبت می‌شوند</p>
-                                            </div>
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                            </div>
-                        </TabsContent>
 
                         <TabsContent value="recent" className="space-y-6">
                             <Card>
@@ -284,16 +233,62 @@ export default function WalletIndex({ balance, wallet_stats, topup_stats, agency
                                     <CardTitle>تراکنش‌های اخیر</CardTitle>
                                 </CardHeader>
                                 <CardContent>
-                                    <div className="text-center py-8">
-                                        <FaHistory className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                                        <p className="text-gray-500 mb-4">هیچ تراکنش اخیری یافت نشد</p>
-                                        <Link href="/agency/wallet/transactions">
-                                            <Button variant="outline">
-                                                <FaEye className="w-4 h-4 ml-2" />
-                                                مشاهده تمام تراکنش‌ها
-                                            </Button>
-                                        </Link>
-                                    </div>
+                                    {recent_transactions && recent_transactions.length > 0 ? (
+                                        <div className="space-y-3">
+                                            {recent_transactions.map((transaction) => (
+                                                <div
+                                                    key={transaction.id}
+                                                    className="flex items-center justify-between p-4 bg-gray-50 border border-gray-200 rounded-xl hover:bg-gray-100 transition-colors"
+                                                >
+                                                    <div className="flex items-center space-x-3 space-x-reverse">
+                                                        <div className={`flex items-center justify-center w-10 h-10 rounded-full ${
+                                                            transaction.type === 'credit' ? 'bg-green-100' : 'bg-red-100'
+                                                        }`}>
+                                                            {transaction.type === 'credit' ? 
+                                                                <FaArrowUp className="w-4 h-4 text-green-600" /> : 
+                                                                <FaArrowDown className="w-4 h-4 text-red-600" />
+                                                            }
+                                                        </div>
+                                                        <div>
+                                                            <p className="font-medium text-gray-900">
+                                                                {transaction.description || 'تراکنش کیف پول'}
+                                                            </p>
+                                                            <p className="text-sm text-gray-500">
+                                                                {formatDate(transaction.created_at)}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-left">
+                                                        <p className={`font-bold ${
+                                                            transaction.type === 'credit' ? 'text-green-600' : 'text-red-600'
+                                                        }`}>
+                                                            {transaction.type === 'credit' ? '+' : '-'}{formatAmount(transaction.amount)}
+                                                        </p>
+                                                        {getStatusBadge(transaction.status)}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                            <div className="pt-4 border-t">
+                                                <Link href="/agency/wallet/transactions">
+                                                    <Button variant="outline" className="w-full">
+                                                        <FaArrowLeft className="w-4 h-4 ml-2" />
+                                                        مشاهده تمام تراکنش‌ها
+                                                    </Button>
+                                                </Link>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="text-center py-8">
+                                            <FaHistory className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                                            <p className="text-gray-500 mb-4">هیچ تراکنشی یافت نشد</p>
+                                            <Link href="/agency/wallet/transactions">
+                                                <Button variant="outline">
+                                                    <FaArrowLeft className="w-4 h-4 ml-2" />
+                                                    مشاهده تمام تراکنش‌ها
+                                                </Button>
+                                            </Link>
+                                        </div>
+                                    )}
                                 </CardContent>
                             </Card>
                         </TabsContent>
@@ -304,16 +299,55 @@ export default function WalletIndex({ balance, wallet_stats, topup_stats, agency
                                     <CardTitle>درخواست‌های کریدیت اخیر</CardTitle>
                                 </CardHeader>
                                 <CardContent>
-                                    <div className="text-center py-8">
-                                        <FaClock className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                                        <p className="text-gray-500 mb-4">هیچ درخواست کریدیتی یافت نشد</p>
-                                        <Link href="/agency/wallet/topup-requests">
-                                            <Button variant="outline">
-                                                <FaEye className="w-4 h-4 ml-2" />
-                                                مشاهده تمام درخواست‌ها
-                                            </Button>
-                                        </Link>
-                                    </div>
+                                    {recent_requests && recent_requests.length > 0 ? (
+                                        <div className="space-y-3">
+                                            {recent_requests.map((request) => (
+                                                <div
+                                                    key={request.id}
+                                                    className="flex items-center justify-between p-4 bg-gray-50 border border-gray-200 rounded-xl hover:bg-gray-100 transition-colors"
+                                                >
+                                                    <div className="flex items-center space-x-3 space-x-reverse">
+                                                        <div className="flex items-center justify-center w-10 h-10 bg-blue-100 rounded-full">
+                                                            {getStatusIcon(request.status)}
+                                                        </div>
+                                                        <div>
+                                                            <p className="font-medium text-gray-900">
+                                                                درخواست کریدیت #{request.id}
+                                                            </p>
+                                                            <p className="text-sm text-gray-500">
+                                                                {formatDate(request.created_at)}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-left">
+                                                        <p className="font-bold text-blue-600">
+                                                            {formatAmount(request.amount)}
+                                                        </p>
+                                                        {getStatusBadge(request.status)}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                            <div className="pt-4 border-t">
+                                                <Link href="/agency/wallet/topup-requests">
+                                                    <Button variant="outline" className="w-full">
+                                                        <FaEye className="w-4 h-4 ml-2" />
+                                                        مشاهده تمام درخواست‌ها
+                                                    </Button>
+                                                </Link>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="text-center py-8">
+                                            <FaClock className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                                            <p className="text-gray-500 mb-4">هیچ درخواست کریدیتی یافت نشد</p>
+                                            <Link href="/agency/wallet/topup-requests">
+                                                <Button variant="outline">
+                                                    <FaEye className="w-4 h-4 ml-2" />
+                                                    مشاهده تمام درخواست‌ها
+                                                </Button>
+                                            </Link>
+                                        </div>
+                                    )}
                                 </CardContent>
                             </Card>
                         </TabsContent>

@@ -253,10 +253,10 @@ class WalletService
             'entity_id' => $entityId,
             'ip_address' => $securityData['ip_address'],
             'user_agent' => $securityData['user_agent'],
-            'request_data' => $securityData,
-            'response_data' => $additionalData,
+            'request_data' => is_array($securityData) ? $securityData : [],
+            'response_data' => is_array($additionalData) ? $additionalData : [],
             'risk_score' => $additionalData['risk_score'] ?? 0,
-            'security_flags' => $additionalData['security_flags'] ?? [],
+            'security_flags' => isset($additionalData['security_flags']) && is_array($additionalData['security_flags']) ? $additionalData['security_flags'] : [],
         ]);
     }
 }

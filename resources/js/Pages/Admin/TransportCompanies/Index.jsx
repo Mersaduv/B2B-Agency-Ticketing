@@ -237,7 +237,7 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     {/* Header */}
                     <div className="mb-8">
-                        <div className="flex justify-between items-center">
+                        <div className="flex justify-between items-center bg-white px-8 py-6 rounded-2xl shadow-lg border border-gray-200">
                             <div>
                                 <h1 className="text-3xl font-bold text-gray-900">مدیریت شرکت‌های حمل‌ونقل</h1>
                                 <p className="mt-2 text-gray-600">
@@ -298,7 +298,7 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                 </div>
                                 <div className="mr-4">
                                     <p className="text-sm font-medium text-gray-500">در انتظار تایید</p>
-                                    <p className="text-2xl font-semibold text-gray-900">{stats.pending}</p>
+                                    <p className="text-2xl font-semibold text-gray-900">{stats.verification_pending}</p>
                                 </div>
                             </div>
                         </div>

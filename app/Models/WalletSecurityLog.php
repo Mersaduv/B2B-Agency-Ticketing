@@ -10,6 +10,12 @@ class WalletSecurityLog extends Model
 {
     use Auditable;
 
+    /**
+     * Only created_at exists in the table. Disable updated_at.
+     */
+    public $timestamps = true;
+    public const UPDATED_AT = null;
+
     protected $fillable = [
         'agency_id',
         'action',

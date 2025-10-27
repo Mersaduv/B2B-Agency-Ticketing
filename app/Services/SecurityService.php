@@ -25,7 +25,7 @@ class SecurityService
             'x_forwarded_for' => $request->header('x-forwarded-for'),
             'x_real_ip' => $request->header('x-real-ip'),
             'timestamp' => now()->toISOString(),
-            'session_id' => $request->session()->getId(),
+            'session_id' => $request->hasSession() ? $request->session()->getId() : null,
             'csrf_token' => $request->header('x-csrf-token'),
         ];
     }
@@ -187,7 +187,14 @@ class SecurityService
     public function validateCsrfToken(Request $request): bool
     {
         $token = $request->header('x-csrf-token') ?? $request->input('_token');
-        return hash_equals(session()->token(), $token);
+        $sessionToken = session()->token();
+        
+        // Both tokens must be strings for hash_equals
+        if (!$sessionToken || !$token) {
+            return false;
+        }
+        
+        return hash_equals($sessionToken, $token);
     }
 
     /**

@@ -14,6 +14,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class WalletManagementController extends Controller
 {
@@ -29,13 +31,13 @@ class WalletManagementController extends Controller
     /**
      * Get all topup requests for admin review
      */
-    public function topupRequests(Request $request): JsonResponse
+    public function topupRequests(Request $request): Response
     {
         $status = $request->get('status');
         $priority = $request->get('priority');
         $agencyId = $request->get('agency_id');
-        $limit = min($request->get('limit', 20), 50);
-        $offset = max($request->get('offset', 0), 0);
+        $search = $request->get('search');
+        $perPage = $request->get('per_page', 10); // Default to 10 items per page
 
         $query = TopupRequest::with(['agency', 'processedBy', 'secondApprover'])
             ->orderBy('created_at', 'desc');
@@ -52,42 +54,38 @@ class WalletManagementController extends Controller
             $query->where('agency_id', $agencyId);
         }
 
-        $topupRequests = $query->limit($limit)->offset($offset)->get();
+        if ($search) {
+            $query->where('id', 'LIKE', '%' . $search . '%');
+        }
 
-        return response()->json([
-            'topup_requests' => $topupRequests->map(function ($request) {
-                return [
-                    'id' => $request->id,
-                    'agency' => [
-                        'id' => $request->agency->id,
-                        'name' => $request->agency->name,
-                        'license_number' => $request->agency->license_number,
-                    ],
-                    'amount' => $request->amount,
-                    'status' => $request->status,
-                    'priority' => $request->priority,
-                    'notes' => $request->notes,
-                    'created_at' => $request->created_at,
-                    'processed_at' => $request->processed_at,
-                    'expires_at' => $request->expires_at,
-                    'rejection_reason' => $request->rejection_reason,
-                    'requires_dual_approval' => $request->requires_dual_approval,
-                    'is_expired' => $request->isExpired(),
-                    'can_be_processed' => $request->canBeProcessed(),
-                    'processed_by' => $request->processedBy ? [
-                        'id' => $request->processedBy->id,
-                        'name' => $request->processedBy->name,
-                    ] : null,
-                    'second_approver' => $request->secondApprover ? [
-                        'id' => $request->secondApprover->id,
-                        'name' => $request->secondApprover->name,
-                    ] : null,
-                ];
-            }),
-            'pagination' => [
-                'limit' => $limit,
-                'offset' => $offset,
-            ]
+        $topupRequests = $query->paginate($perPage);
+
+        // Get stats
+        $stats = [
+            'total' => TopupRequest::count(),
+            'pending' => TopupRequest::where('status', 'pending')->count(),
+            'approved' => TopupRequest::where('status', 'approved')->count(),
+            'rejected' => TopupRequest::where('status', 'rejected')->count(),
+            'cancelled' => TopupRequest::where('status', 'cancelled')->count(),
+            'processing' => TopupRequest::where('status', 'processing')->count(),
+            'pending_amount' => TopupRequest::where('status', 'pending')->sum('amount'),
+        ];
+
+        // Get all agencies for filter (same as UserController)
+        $agencies = Agency::select('id', 'name', 'license_number')
+            ->orderBy('name')
+            ->get();
+
+        return Inertia::render('Admin/Wallet/TopupRequests', [
+            'agencies' => $agencies,
+            'topupRequests' => $topupRequests,
+            'stats' => $stats,
+            'filters' => [
+                'status' => $status,
+                'priority' => $priority,
+                'agency_id' => $agencyId,
+                'search' => $search,
+            ],
         ]);
     }
 
@@ -125,9 +123,6 @@ class WalletManagementController extends Controller
                 'requires_dual_approval' => $topupRequest->requires_dual_approval,
                 'is_expired' => $topupRequest->isExpired(),
                 'can_be_processed' => $topupRequest->canBeProcessed(),
-                'is_fraud_suspected' => $topupRequest->is_fraud_suspected,
-                'fraud_indicators' => $topupRequest->fraud_indicators,
-                'risk_score' => $topupRequest->getRiskScore(),
                 'processed_by' => $topupRequest->processedBy ? [
                     'id' => $topupRequest->processedBy->id,
                     'name' => $topupRequest->processedBy->name,
@@ -155,6 +150,7 @@ class WalletManagementController extends Controller
     {
         try {
             $validated = $request->validate([
+                'reason' => 'nullable|string',
                 'token' => 'nullable|string',
             ]);
 
@@ -259,12 +255,14 @@ class WalletManagementController extends Controller
     /**
      * Get transaction history for admin
      */
-    public function transactions(Request $request): JsonResponse
+    public function transactions(Request $request): Response
     {
+        $perPage = min($request->get('per_page', 20), 100);
         $agencyId = $request->get('agency_id');
         $type = $request->get('type');
-        $limit = min($request->get('limit', 50), 100);
-        $offset = max($request->get('offset', 0), 0);
+        $status = $request->get('status');
+        $search = $request->get('search');
+        $dateRange = $request->get('date_range');
 
         $query = WalletTransaction::with(['agency', 'processedBy'])
             ->orderBy('created_at', 'desc');
@@ -277,36 +275,73 @@ class WalletManagementController extends Controller
             $query->where('type', $type);
         }
 
-        $transactions = $query->limit($limit)->offset($offset)->get();
+        if ($status) {
+            $query->where('status', $status);
+        }
 
-        return response()->json([
-            'transactions' => $transactions->map(function ($transaction) {
-                return [
-                    'id' => $transaction->id,
-                    'agency' => [
-                        'id' => $transaction->agency->id,
-                        'name' => $transaction->agency->name,
-                        'license_number' => $transaction->agency->license_number,
-                    ],
-                    'type' => $transaction->type,
-                    'amount' => $transaction->amount,
-                    'balance_after' => $transaction->balance_after,
-                    'description' => $transaction->description,
-                    'status' => $transaction->status,
-                    'created_at' => $transaction->created_at,
-                    'security_flags' => $transaction->getSecurityFlags(),
-                    'processed_by' => $transaction->processedBy ? [
-                        'id' => $transaction->processedBy->id,
-                        'name' => $transaction->processedBy->name,
-                    ] : null,
-                ];
-            }),
-            'pagination' => [
-                'limit' => $limit,
-                'offset' => $offset,
-            ]
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('description', 'like', "%{$search}%")
+                  ->orWhere('reference', 'like', "%{$search}%")
+                  ->orWhere('id', 'like', "%{$search}%")
+                  ->orWhereHas('agency', function ($agencyQuery) use ($search) {
+                      $agencyQuery->where('name', 'like', "%{$search}%")
+                                 ->orWhere('license_number', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        if ($dateRange) {
+            $now = now();
+            switch ($dateRange) {
+                case 'today':
+                    $query->whereDate('created_at', $now->toDateString());
+                    break;
+                case 'week':
+                    $query->whereBetween('created_at', [$now->startOfWeek(), $now->endOfWeek()]);
+                    break;
+                case 'month':
+                    $query->whereMonth('created_at', $now->month)
+                          ->whereYear('created_at', $now->year);
+                    break;
+                case 'quarter':
+                    $query->whereBetween('created_at', [$now->startOfQuarter(), $now->endOfQuarter()]);
+                    break;
+                case 'year':
+                    $query->whereYear('created_at', $now->year);
+                    break;
+            }
+        }
+
+        $transactions = $query->paginate($perPage);
+
+        // Calculate stats
+        $stats = [
+            'total' => WalletTransaction::count(),
+            'credits' => WalletTransaction::where('type', 'credit')->count(),
+            'debits' => WalletTransaction::where('type', 'debit')->count(),
+            'pending' => WalletTransaction::where('status', 'pending')->count(),
+            'total_amount' => WalletTransaction::where('type', 'credit')->sum('amount'),
+        ];
+
+        // Get all agencies for filter
+        $agencies = \App\Models\Agency::select('id', 'name', 'license_number')->get();
+
+        return Inertia::render('Admin/Wallet/Transactions', [
+            'transactions' => $transactions,
+            'filters' => [
+                'agency_id' => $agencyId,
+                'type' => $type,
+                'status' => $status,
+                'search' => $search,
+                'date_range' => $dateRange,
+                'per_page' => $perPage,
+            ],
+            'stats' => $stats,
+            'agencies' => $agencies,
         ]);
     }
+
 
     /**
      * Reverse a transaction
@@ -346,5 +381,25 @@ class WalletManagementController extends Controller
                 'error' => $e->getMessage()
             ], 400);
         }
+    }
+
+    /**
+     * Log security event
+     */
+    private function logSecurityEvent(Agency $agency, string $action, string $entityType, int $entityId, array $securityData, array $additionalData = []): void
+    {
+        \App\Models\WalletSecurityLog::create([
+            'agency_id' => $agency->id,
+            'action' => $action,
+            'entity_type' => $entityType,
+            'entity_id' => $entityId,
+            'ip_address' => $securityData['ip_address'] ?? request()->ip(),
+            'user_agent' => $securityData['user_agent'] ?? request()->userAgent(),
+            'request_data' => $securityData,
+            'response_data' => $additionalData,
+            'risk_score' => $additionalData['risk_score'] ?? 0,
+            'security_flags' => $additionalData['security_flags'] ?? [],
+            'user_id' => Auth::id(),
+        ]);
     }
 }

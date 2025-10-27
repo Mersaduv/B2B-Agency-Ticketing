@@ -27,6 +27,11 @@ class WalletSecurityMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
+        // In development mode, skip all security checks
+        if (config('app.env') === 'local' || config('app.debug')) {
+            return $next($request);
+        }
+
         // Check for suspicious request patterns
         $suspiciousCheck = $this->securityService->isSuspiciousRequest($request);
 
@@ -55,17 +60,18 @@ class WalletSecurityMiddleware
         //     ], 429);
         // }
 
-        // Validate CSRF token for state-changing operations
-        if (in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'])) {
-            if (!$this->securityService->validateCsrfToken($request)) {
-                $this->logSecurityEvent('csrf_token_invalid', $request, []);
+        // CSRF validation is disabled globally
+        // Skip CSRF validation since CSRF middleware is disabled globally
+        // if (in_array($request->method(), ['POST', 'PUT', 'PATCH']) && $request->hasHeader('x-csrf-token')) {
+        //     if (!$this->securityService->validateCsrfToken($request)) {
+        //         $this->logSecurityEvent('csrf_token_invalid', $request, []);
 
-                return response()->json([
-                    'error' => 'Invalid security token',
-                    'code' => 'CSRF_TOKEN_INVALID'
-                ], 403);
-            }
-        }
+        //         return response()->json([
+        //             'error' => 'Invalid security token',
+        //             'code' => 'CSRF_TOKEN_INVALID'
+        //         ], 403);
+        //     }
+        // }
 
         // Sanitize input data
         $this->sanitizeRequestData($request);

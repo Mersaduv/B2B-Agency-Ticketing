@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Log;
 
 class CreateTopupRequestRequest extends FormRequest
 {
@@ -25,8 +26,17 @@ class CreateTopupRequestRequest extends FormRequest
                 'required',
                 'numeric',
                 'min:100',
-                'max:1000000',
                 'regex:/^\d+(\.\d{1,2})?$/', // Allow up to 2 decimal places
+            ],
+            'priority' => [
+                'required',
+                'string',
+                'in:low,normal,urgent',
+            ],
+            'payment_method' => [
+                'required',
+                'string',
+                'in:cash,bank_transfer,check',
             ],
             'notes' => [
                 'nullable',
@@ -45,8 +55,11 @@ class CreateTopupRequestRequest extends FormRequest
             'amount.required' => 'مبلغ کریدیت الزامی است',
             'amount.numeric' => 'مبلغ کریدیت باید عدد باشد',
             'amount.min' => 'حداقل مبلغ کریدیت ۱۰۰ افغانی است',
-            'amount.max' => 'حداکثر مبلغ کریدیت ۱,۰۰۰ افغانی است',
-            'amount.regex' => 'فرمت مبلغ کریدیت صحیح نیست',
+            'amount.regex' => 'فرمت مبلغ کریدیت صحیح نیست (فقط عدد و حداکثر ۲ رقم اعشار)',
+            'priority.required' => 'انتخاب اولویت الزامی است',
+            'priority.in' => 'اولویت انتخاب شده معتبر نیست',
+            'payment_method.required' => 'انتخاب روش پرداخت الزامی است',
+            'payment_method.in' => 'روش پرداخت انتخاب شده معتبر نیست',
             'notes.string' => 'یادداشت باید متن باشد',
             'notes.max' => 'یادداشت نمی‌تواند بیش از ۱۰۰۰ کاراکتر باشد',
         ];
@@ -59,6 +72,8 @@ class CreateTopupRequestRequest extends FormRequest
     {
         return [
             'amount' => 'مبلغ کریدیت',
+            'priority' => 'اولویت درخواست',
+            'payment_method' => 'روش پرداخت',
             'notes' => 'یادداشت',
         ];
     }
@@ -71,26 +86,77 @@ class CreateTopupRequestRequest extends FormRequest
         $validator->after(function ($validator) {
             $agency = auth()->user()->agency;
 
+            // Check if agency exists
             if (!$agency) {
-                $validator->errors()->add('agency', 'آژانس یافت نشد');
+                $validator->errors()->add('agency', 'آژانس متصل به حساب کاربری یافت نشد. لطفاً با مدیریت تماس بگیرید.');
                 return;
             }
 
+            // Check agency approval status
+            if (!$agency->isApproved()) {
+                $validator->errors()->add('agency', 'آژانس شما هنوز تأیید نشده است. لطفاً منتظر تأیید مدیریت باشید.');
+                return;
+            }
+
+            // Check agency KYC status
+            if (!$agency->isKycApproved()) {
+                $validator->errors()->add('agency', 'تأیید هویت (KYC) آژانس شما کامل نشده است. لطفاً مدارک مورد نیاز را ارسال کنید.');
+                return;
+            }
+
+            // Check if agency can operate (combines both checks above)
             if (!$agency->canOperate()) {
-                $validator->errors()->add('agency', 'آژانس برای عملیات تأیید نشده است');
+                $validator->errors()->add('agency', 'آژانس شما مجوز عملیات مالی ندارد. لطفاً وضعیت تأیید و KYC را بررسی کنید.');
+                return;
+            }
+
+            // Validate amount range
+            $amount = (float) $this->amount;
+            if ($amount <= 0) {
+                $validator->errors()->add('amount', 'مبلغ درخواستی باید بیشتر از صفر باشد.');
+                return;
+            }
+
+            if ($amount > 999999999) {
+                $validator->errors()->add('amount', 'مبلغ درخواستی بیش از حد مجاز است.');
                 return;
             }
 
             // Check daily limit
-            $dailyLimit = \App\Models\WalletLimit::getCurrentLimit($agency->id, 'daily_topup');
-            if ($dailyLimit && !$dailyLimit->canProcessAmount($this->amount)) {
-                $validator->errors()->add('amount', 'حد مجاز روزانه کریدیت تجاوز شده است');
+            try {
+                $dailyLimit = \App\Models\WalletLimit::getCurrentLimit($agency->id, 'daily_topup');
+                if ($dailyLimit && !$dailyLimit->canProcessAmount($amount)) {
+                    $remainingDaily = $dailyLimit->getRemainingAmount();
+                    $validator->errors()->add('amount',
+                        "حد مجاز روزانه کریدیت تجاوز شده است. باقی‌مانده روزانه: " . number_format($remainingDaily, 0) . " افغانی"
+                    );
+                }
+            } catch (\Exception $e) {
+                // Log error but don't fail validation
+                \Log::warning('Daily limit check failed', ['error' => $e->getMessage(), 'agency_id' => $agency->id]);
             }
 
             // Check monthly limit
-            $monthlyLimit = \App\Models\WalletLimit::getCurrentLimit($agency->id, 'monthly_topup');
-            if ($monthlyLimit && !$monthlyLimit->canProcessAmount($this->amount)) {
-                $validator->errors()->add('amount', 'حد مجاز ماهانه کریدیت تجاوز شده است');
+            try {
+                $monthlyLimit = \App\Models\WalletLimit::getCurrentLimit($agency->id, 'monthly_topup');
+                if ($monthlyLimit && !$monthlyLimit->canProcessAmount($amount)) {
+                    $remainingMonthly = $monthlyLimit->getRemainingAmount();
+                    $validator->errors()->add('amount',
+                        "حد مجاز ماهانه کریدیت تجاوز شده است. باقی‌مانده ماهانه: " . number_format($remainingMonthly, 0) . " افغانی"
+                    );
+                }
+            } catch (\Exception $e) {
+                // Log error but don't fail validation
+                \Log::warning('Monthly limit check failed', ['error' => $e->getMessage(), 'agency_id' => $agency->id]);
+            }
+
+            // Check for existing pending requests
+            $pendingRequests = \App\Models\TopupRequest::where('agency_id', $agency->id)
+                ->whereIn('status', ['pending', 'processing'])
+                ->count();
+
+            if ($pendingRequests >= 5) {
+                $validator->errors()->add('agency', 'شما بیش از حد مجاز درخواست در انتظار دارید. لطفاً منتظر پردازش درخواست‌های قبلی باشید.');
             }
         });
     }

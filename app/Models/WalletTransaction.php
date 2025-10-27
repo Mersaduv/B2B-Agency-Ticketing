@@ -63,6 +63,15 @@ class WalletTransaction extends Model
             if (empty($model->status)) {
                 $model->status = 'pending';
             }
+            if (empty($model->ip_address)) {
+                $model->ip_address = request()->ip() ?? '127.0.0.1';
+            }
+            if (empty($model->user_agent)) {
+                $model->user_agent = request()->userAgent() ?? 'Unknown';
+            }
+            if (empty($model->transaction_hash)) {
+                $model->generateTransactionHash();
+            }
         });
     }
 
@@ -134,11 +143,10 @@ class WalletTransaction extends Model
             'type' => $this->type,
             'amount' => $this->amount,
             'transaction_token' => $this->transaction_token,
-            'created_at' => $this->created_at->toISOString(),
+            'timestamp' => now()->toISOString(),
         ];
 
         $this->transaction_hash = hash('sha256', json_encode($data));
-        $this->save();
         return $this->transaction_hash;
     }
 

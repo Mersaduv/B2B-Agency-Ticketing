@@ -67,7 +67,7 @@ class FraudDetectionService
 
         return [
             'risk_score' => min($riskScore, 100),
-            'indicators' => array_unique($indicators),
+            'indicators' => array_unique(array_filter($indicators, 'is_string')),
             'recommended_actions' => $ruleResults['recommended_actions'],
         ];
     }
