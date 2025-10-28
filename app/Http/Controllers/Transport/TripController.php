@@ -305,8 +305,73 @@ class TripController extends Controller
 
     public function manifest(Trip $trip)
     {
-        $trip->load(['route', 'vehicle', 'tripSeats', 'bookings.passenger']);
+        // بررسی دسترسی - فقط شرکت مالک سفر می‌تواند مانیفست را ببیند
+        if ($trip->company_id !== auth()->user()->company_id) {
+            abort(403, 'شما اجازه دسترسی به این مانیفست را ندارید.');
+        }
 
+        // بارگذاری تمام روابط مورد نیاز برای مانیفست
+        $trip->load([
+            'route.originCity',
+            'route.destinationCity',
+            'vehicle',
+            'company',
+            'tripSeats',
+            'bookings' => function ($query) {
+                $query->with(['tripSeat', 'seat', 'agency'])
+                    ->whereIn('status', ['pending', 'confirmed', 'completed'])
+                    ->orderBy('created_at', 'asc');
+            }
+        ]);
+
+        // اضافه کردن اطلاعات seat_display به هر booking
+        $trip->bookings->transform(function ($booking) {
+            // شماره صندلی فعلی
+            if ($booking->tripSeat) {
+                $booking->seat_display = $booking->tripSeat->seat_no;
+            } elseif ($booking->seat) {
+                $booking->seat_display = $booking->seat->seat_number ?? $booking->seat->seat_no ?? 'نامشخص';
+            } else {
+                $booking->seat_display = 'نامشخص';
+            }
+            
+            // اگر booking گروهی است، تمام صندلی‌های گروه را پیدا کن
+            if ($booking->group_booking_id && $booking->group_size > 1) {
+                // پیدا کردن تمام bookings در این گروه
+                $groupBookings = \App\Models\Booking::where('group_booking_id', $booking->group_booking_id)
+                    ->where('trip_id', $booking->trip_id)
+                    ->with(['tripSeat', 'seat'])
+                    ->get();
+                
+                // جمع‌آوری همه شماره صندلی‌ها
+                $seatNumbers = $groupBookings->map(function ($gb) {
+                    if ($gb->tripSeat) {
+                        return $gb->tripSeat->seat_no;
+                    } elseif ($gb->seat) {
+                        return $gb->seat->seat_number ?? $gb->seat->seat_no;
+                    }
+                    return null;
+                })->filter()->sort()->values()->toArray();
+                
+                $booking->all_seats = $seatNumbers;
+            } else {
+                $booking->all_seats = [$booking->seat_display];
+            }
+            
+            return $booking;
+        });
+
+        // Log برای debug
+        \Log::info('Manifest loaded', [
+            'trip_id' => $trip->id,
+            'bookings_count' => $trip->bookings->count(),
+            'route' => $trip->route ? [
+                'origin' => $trip->route->originCity?->name,
+                'destination' => $trip->route->destinationCity?->name,
+            ] : null
+        ]);
+
+        // استفاده از صفحه اصلی با استایل کامل
         return Inertia::render('Transport/Trips/Manifest', [
             'trip' => $trip
         ]);

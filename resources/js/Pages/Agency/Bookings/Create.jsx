@@ -1964,10 +1964,26 @@ export default function CreateBooking({
 
                                                 <div className="grid grid-cols-1 gap-4 mb-4">
                                                     <div className="flex items-center space-x-2 space-x-reverse">
-                                                        <Bus className="w-4 h-4 text-gray-500" />
-                                                        <span className="text-sm text-gray-600">
-                                                            شرکت:
-                                                        </span>
+                                                        <div className="flex-shrink-0">
+                                                            {trip.company?.logo ? (
+                                                                <div className="w-10 h-10 rounded-lg overflow-hidden border border-gray-200 shadow-sm bg-white">
+                                                                    <img 
+                                                                        src={trip.company.logo.startsWith('http') || trip.company.logo.startsWith('/storage/') || trip.company.logo.startsWith('/') ? trip.company.logo : `/storage/${trip.company.logo}`}
+                                                                        alt={trip.company.name}
+                                                                        className="w-full h-full object-cover"
+                                                                        onError={(e) => {
+                                                                            e.target.style.display = 'none';
+                                                                            e.target.parentNode.innerHTML = '<div class="w-full h-full bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center"><svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg></div>';
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                            ) : (
+                                                                <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center">
+                                                                    <Bus className="w-5 h-5 text-white" />
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        
                                                         <span className="font-medium">
                                                             {trip.company?.name}
                                                         </span>
@@ -2088,7 +2104,23 @@ export default function CreateBooking({
                     </div>
 
                     <div className="flex items-center space-x-2 space-x-reverse">
-                        <Bus className="w-4 h-4 text-gray-500" />
+                       {
+                        selectedTrip.company?.logo ? (
+                            <div className="w-10 h-10 rounded-lg overflow-hidden border border-gray-200 shadow-sm bg-white">
+                                <img 
+                                    src={selectedTrip.company.logo.startsWith('http') || selectedTrip.company.logo.startsWith('/storage/') || selectedTrip.company.logo.startsWith('/') ? selectedTrip.company.logo : `/storage/${selectedTrip.company.logo}`}
+                                    alt={selectedTrip.company.name}
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => {
+                                        e.target.style.display = 'none';
+                                        e.target.parentNode.innerHTML = '<div class="w-full h-full bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center"><svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg></div>';
+                                    }}
+                                />
+                            </div>
+                        ) : (
+                            <Bus className="w-4 h-4 text-gray-500" />
+                        )
+                       }  
                         <span>
                             {selectedTrip.company?.name} -{" "}
                             {selectedTrip.bus_type}

@@ -138,14 +138,10 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
                         <h1 className="text-3xl font-bold text-gray-900">داشبورد بلیت‌ها</h1>
                         <p className="text-gray-600 mt-1">مدیریت بلیت‌ها و رزروهای شما</p>
                     </div>
-                    <div className="flex space-x-3">
-                        <Button variant="outline" onClick={() => router.get('/agency/bookings/search')}>
-                            <Search className="w-4 h-4 mr-2" />
-                            جستجوی سفر
-                        </Button>
-                        <Button onClick={() => router.get('/agency/bookings/create')}>
+                    <div className="flex space-x-3 space-x-reverse">
+                        <Button className="flex items-center gap-2" onClick={() => router.get('/agency/bookings/create')}>
                             <Plus className="w-4 h-4 mr-2" />
-                            صدور بلیت جدید
+                            <span className="">صدور بلیت جدید</span>
                         </Button>
                     </div>
                 </div>

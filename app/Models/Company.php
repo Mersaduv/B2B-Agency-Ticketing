@@ -46,6 +46,18 @@ class Company extends Model
         'establishment_date' => 'date',
     ];
 
+    // Custom accessor for logo - prioritize company_logo_path
+    public function getLogoAttribute($value)
+    {
+        // If company_logo_path exists, use it
+        if (!empty($this->attributes['company_logo_path'])) {
+            return $this->attributes['company_logo_path'];
+        }
+        
+        // Otherwise return the logo field value
+        return $value;
+    }
+
     // Custom accessor for additional_addresses
     public function getAdditionalAddressesAttribute($value)
     {

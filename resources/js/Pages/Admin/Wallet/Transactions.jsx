@@ -135,15 +135,6 @@ export default function Transactions({ auth, transactions, filters, stats, agenc
                                     </div>
                                 </div>
                                 <div className="flex items-center space-x-3 space-x-reverse">
-                                    <Button
-                                        onClick={() => router.reload({ only: ['transactions'] })}
-                                        disabled={loading}
-                                        variant="outline"
-                                        className="flex items-center hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all duration-200"
-                                    >
-                                        <FaSync className={`w-4 h-4 ml-2 ${loading ? "animate-spin" : ""}`} />
-                                        بروزرسانی
-                                    </Button>
                                     <Button variant="outline">
                                         <FaDownload className="w-4 h-4 ml-2" />
                                         دانلود گزارش

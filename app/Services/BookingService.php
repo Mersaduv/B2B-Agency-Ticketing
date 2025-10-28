@@ -80,7 +80,7 @@ class BookingService
                             'company' => [
                                 'id' => $trip->company->id,
                                 'name' => $trip->company->name,
-                                'logo' => $trip->company->logo,
+                                'logo' => $trip->company->company_logo_path ?? $trip->company->logo,
                             ],
                             'departure_time' => $trip->departure_time ? $trip->departure_time->format('H:i') : null,
                             'arrival_time' => $trip->arrival_time ? $trip->arrival_time->format('H:i') : null,
@@ -246,10 +246,7 @@ class BookingService
             // Update trip availability
             $trip->updateSeatAvailability();
 
-            // Process payment if using wallet
-            if ($bookingData['payment_method'] === 'wallet') {
-                $this->processWalletPayment($booking, $agency);
-            }
+            // Note: Payment will be processed when booking is confirmed
 
             // Send notifications
             $this->notificationService->notifyBookingCreated($booking);
@@ -270,13 +267,49 @@ class BookingService
         }
 
         return DB::transaction(function () use ($booking, $userId) {
+            // Load agency relationship
+            $booking->load('agency');
+            
+            // Process wallet payment if using wallet
+            if ($booking->payment_method === 'wallet') {
+                try {
+                    // Determine if this is a group booking
+                    $isGroupBooking = $booking->group_size > 1 || $booking->booking_type === 'group';
+                    
+                    // Create appropriate description
+                    if ($isGroupBooking) {
+                        $description = "پرداخت بلیط گروهی - PNR: {$booking->pnr_code} ({$booking->group_size} صندلی)";
+                    } else {
+                        $description = "پرداخت بلیط - PNR: {$booking->pnr_code}";
+                    }
+                    
+                    $this->walletService->debit(
+                        $booking->agency,
+                        $booking->final_amount,
+                        $description,
+                        [
+                            'booking_id' => $booking->id,
+                            'trip_id' => $booking->trip_id,
+                            'seat_id' => $booking->seat_id,
+                            'pnr_code' => $booking->pnr_code,
+                            'group_booking_id' => $booking->group_booking_id,
+                            'group_size' => $booking->group_size,
+                            'booking_type' => $booking->booking_type,
+                        ]
+                    );
+                    
+                    $booking->update(['payment_status' => 'completed']);
+                } catch (Exception $e) {
+                    Log::error('Wallet payment failed during booking confirmation', [
+                        'booking_id' => $booking->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                    throw new Exception('خطا در پردازش پرداخت: ' . $e->getMessage());
+                }
+            }
+            
             $booking->confirm();
             $booking->update(['confirmed_by' => $userId]);
-
-            // Update payment status if using wallet
-            if ($booking->payment_method === 'wallet') {
-                $booking->update(['payment_status' => 'completed']);
-            }
 
             // Send confirmation notification
             $this->notificationService->notifyBookingConfirmed($booking);

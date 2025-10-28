@@ -66,10 +66,6 @@ export default function AdminTripAnalytics({ stats, revenueByCompany, tripsByRou
                         </div>
                     </div>
                     <div className="flex space-x-2">
-                        <Button variant="outline" onClick={() => router.get('/admin/trips/analytics')}>
-                            <RefreshCw className="w-4 h-4 mr-2" />
-                            بروزرسانی
-                        </Button>
                         <Button variant="outline">
                             <Download className="w-4 h-4 mr-2" />
                             خروجی

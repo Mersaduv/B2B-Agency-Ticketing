@@ -107,7 +107,7 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
         {
             name: "مدیریت ناوگان",
             href: "/transport/fleet",
-            icon: FaTruck,
+            icon: FaBus,
             children: [
                 { name: "لیست اتوبوس‌ها", href: "/transport/fleet/vehicles" },
                 { name: "پروفایل اتوبوس", href: "/transport/fleet/vehicle-profile" },
@@ -132,7 +132,7 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
         {
             name: "سفرها",
             href: "/transport/trips",
-            icon: FaBus,
+            icon: FaTicketAlt,
             children: [
                 { name: "سفرهای آینده", href: "/transport/trips/upcoming" },
                 { name: "ایجاد سفر جدید", href: "/transport/trips/create" },

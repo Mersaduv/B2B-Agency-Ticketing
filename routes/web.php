@@ -143,6 +143,15 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
         Route::get('/api/stats', [App\Http\Controllers\Admin\TripController::class, 'getStats'])->name('admin.trips.stats');
     });
 
+    // Booking Management Routes (All Tickets)
+    Route::prefix('bookings')->group(function () {
+        Route::get('/', [App\Http\Controllers\Admin\BookingController::class, 'index'])->name('admin.bookings.index');
+        Route::get('/{id}', [App\Http\Controllers\Admin\BookingController::class, 'show'])->name('admin.bookings.show');
+        Route::get('/export/data', [App\Http\Controllers\Admin\BookingController::class, 'export'])->name('admin.bookings.export');
+        Route::post('/bulk/update-status', [App\Http\Controllers\Admin\BookingController::class, 'bulkUpdateStatus'])->name('admin.bookings.bulk-update-status');
+        Route::get('/api/analytics', [App\Http\Controllers\Admin\BookingController::class, 'analytics'])->name('admin.bookings.analytics');
+    });
+
     // Approval Workflows Management Routes
     Route::prefix('approval-workflows')->group(function () {
         Route::get('/', [App\Http\Controllers\Admin\ApprovalWorkflowController::class, 'index'])->name('admin.approval-workflows.index');

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { FaTruck, FaCheckCircle, FaTimesCircle, FaExclamationTriangle, FaClock, FaSearch, FaFilter, FaEye, FaEdit, FaCog, FaTrash, FaEllipsisV, FaBuilding, FaUsers } from 'react-icons/fa';
 import ModernPagination from '@/Components/ModernPagination';
 import { useAlert, AlertContainer } from '@/Components/Alert';
+import { Bus, PlusCircle } from 'lucide-react';
 
 export default function TransportCompaniesIndex({ companies, stats, filters }) {
     const [searchTerm, setSearchTerm] = useState(filters.search || '');
@@ -252,7 +253,7 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                     }}
                                     className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors duration-200"
                                 >
-                                    <FaTruck className="w-4 h-4 ml-2" />
+                                    <PlusCircle className="w-4 h-4 ml-2" />
                                     افزودن شرکت جدید
                                 </button>
                             </div>
@@ -265,7 +266,7 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                             <div className="flex items-center">
                                 <div className="flex-shrink-0">
                                     <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                                        <FaTruck className="w-4 h-4 text-blue-600" />
+                                        <Bus className="w-4 h-4 text-blue-600" />
                                     </div>
                                 </div>
                                 <div className="mr-4">
@@ -465,7 +466,7 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                         <tr>
                                             <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
                                                 <div className="flex items-center space-x-2 space-x-reverse">
-                                                    <FaTruck className="w-4 h-4 text-gray-500" />
+                                                    <Bus className="w-4 h-4 text-gray-500" />
                                                     <span>شرکت</span>
                                                 </div>
                                             </th>
@@ -528,7 +529,7 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                                                     </div>
                                                                 ) : (
                                                                     <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center">
-                                                                        <FaTruck className="w-6 h-6 text-white" />
+                                                                        <Bus className="w-6 h-6 text-white" />
                                                                     </div>
                                                                 )}
                                                             </div>
@@ -598,7 +599,7 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                                 <td colSpan="7" className="px-6 py-16 text-center">
                                                     <div className="flex flex-col items-center space-y-4">
                                                         <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center">
-                                                            <FaTruck className="w-8 h-8 text-gray-400" />
+                                                            <Bus className="w-8 h-8 text-gray-400" />
                                                         </div>
                                                         <div className="text-center">
                                                             <p className="text-lg font-semibold text-gray-900">هیچ شرکتی یافت نشد</p>
@@ -654,7 +655,7 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                                                     </div>
                                                                 ) : (
                                                                     <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center">
-                                                                        <FaTruck className="w-5 h-5 text-white" />
+                                                                        <Bus className="w-5 h-5 text-white" />
                                                                     </div>
                                                                 )}
                                                             </div>
@@ -700,7 +701,7 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                                 <td colSpan="4" className="px-4 py-12 text-center">
                                                     <div className="flex flex-col items-center space-y-3">
                                                         <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center">
-                                                            <FaTruck className="w-6 h-6 text-gray-400" />
+                                                            <Bus className="w-6 h-6 text-gray-400" />
                                                         </div>
                                                         <div className="text-center">
                                                             <p className="text-base font-semibold text-gray-900">هیچ شرکتی یافت نشد</p>
@@ -724,7 +725,7 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                             <div className="flex items-start justify-between mb-3">
                                                 <div className="flex items-center space-x-3 space-x-reverse">
                                                     <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center flex-shrink-0">
-                                                        <FaTruck className="w-6 h-6 text-white" />
+                                                        <Bus className="w-6 h-6 text-white" />
                                                     </div>
                                                     <div className="flex-1 min-w-0">
                                                         <h3 className="text-base font-semibold text-gray-900 truncate">
@@ -793,7 +794,7 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                                 ) : (
                                     <div className="text-center py-12">
                                         <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                                            <FaTruck className="w-8 h-8 text-gray-400" />
+                                            <Bus className="w-8 h-8 text-gray-400" />
                                         </div>
                                         <p className="text-lg font-semibold text-gray-900">هیچ شرکتی یافت نشد</p>
                                         <p className="text-sm text-gray-600 mt-2">لطفاً فیلترهای جستجو را تغییر دهید</p>

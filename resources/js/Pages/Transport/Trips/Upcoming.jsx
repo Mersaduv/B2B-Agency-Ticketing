@@ -683,12 +683,6 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                                     <span>اشغال</span>
                                                 </div>
                                             </th>
-                                            <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
-                                                <div className="flex items-center space-x-2 space-x-reverse">
-                                                    <FaClock className="w-4 h-4 text-gray-500" />
-                                                    <span>قیمت</span>
-                                                </div>
-                                            </th>
                                             <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider">
                                                 <div className="flex items-center space-x-2 space-x-reverse">
                                                     <FaCog className="w-4 h-4 text-gray-500" />
@@ -754,20 +748,15 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                                                 </div>
                                                             </div>
                                                         </td>
-                                                        <td className="px-6 py-5 border-l border-gray-100">
-                                                            <div className="text-sm font-medium text-gray-900">
-                                                                {trip.price?.toLocaleString()} افغانی
-                                                            </div>
-                                                        </td>
                                                         <td className="px-6 py-5">
                                                             <div className="flex items-center space-x-3 space-x-reverse">
                                                                 <Link
-                                                                    href={`/transport/trips/${trip.id}`}
+                                                                    href={`/transport/trips/${trip.id}/manifest`} 
                                                                     className="inline-flex items-center px-3 py-2 text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-all duration-200 hover:scale-105"
-                                                                    title="مشاهده"
+                                                                    title="مانیفست" 
                                                                 >
-                                                                    <FaEye className="w-4 h-4 ml-2" />
-                                                                    مشاهده
+                                                                    <FaTicketAlt className="w-4 h-4 ml-2" />
+                                                                    مانیفست
                                                                 </Link>
 
                                                                 <div className="relative">
@@ -877,12 +866,6 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                                             </span>
                                                         </div>
                                                     </div>
-                                                    <div className="flex items-center justify-between">
-                                                        <span className="text-sm font-medium text-gray-700">قیمت:</span>
-                                                        <span className="text-sm font-medium text-gray-900">
-                                                            {trip.price?.toLocaleString()} افغانی
-                                                        </span>
-                                                    </div>
                                                 </div>
                                             </div>
                                         );
@@ -927,14 +910,6 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                         >
                             <FaEdit className="w-4 h-4 ml-3" />
                             ویرایش
-                        </Link>
-                        <Link
-                            href={`/transport/trips/${openDropdown}/manifest`}
-                            className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
-                            onClick={() => setOpenDropdown(null)}
-                        >
-                            <FaTicketAlt className="w-4 h-4 ml-3" />
-                            مانفیست
                         </Link>
                         <button
                             onClick={() => {

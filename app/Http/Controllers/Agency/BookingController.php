@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Agency;
 
 use App\Http\Controllers\Controller;
 use App\Services\BookingService;
+use App\Services\WalletService;
 use App\Models\Booking;
 use App\Models\Trip;
 use App\Models\Route;
@@ -21,10 +22,12 @@ use Inertia\Response;
 class BookingController extends Controller
 {
     private BookingService $bookingService;
+    private WalletService $walletService;
 
-    public function __construct(BookingService $bookingService)
+    public function __construct(BookingService $bookingService, WalletService $walletService)
     {
         $this->bookingService = $bookingService;
+        $this->walletService = $walletService;
     }
 
     /**
@@ -558,6 +561,8 @@ public function store(Request $request): JsonResponse
             // Update trip availability
             $trip->updateSeatAvailability();
 
+            // Note: Payment will be processed when booking is confirmed
+
             return response()->json([
                 'success' => true,
                 'data' => [
@@ -750,6 +755,8 @@ public function store(Request $request): JsonResponse
 
             // Update trip availability
             $trip->updateSeatAvailability();
+
+            // Note: Payment will be processed when booking is confirmed
 
             return response()->json([
                 'success' => true,
