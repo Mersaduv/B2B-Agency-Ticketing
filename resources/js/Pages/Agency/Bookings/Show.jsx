@@ -77,7 +77,6 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
                 },
             });
 
@@ -130,7 +129,6 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
                 },
                 body: JSON.stringify({ reason: cancelReason }),
             });

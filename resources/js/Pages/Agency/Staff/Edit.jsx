@@ -195,7 +195,6 @@ export default function EditStaff({ staff, agency }) {
                                         >
                                             <option value="active">فعال</option>
                                             <option value="inactive">غیرفعال</option>
-                                            <option value="suspended">معلق</option>
                                         </select>
                                         {errors.status && <p className="text-red-500 text-sm mt-1">{errors.status}</p>}
                                     </div>

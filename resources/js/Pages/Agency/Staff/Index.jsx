@@ -1,6 +1,7 @@
 import { Head, Link, useForm, router } from '@inertiajs/react';
 import AgencyLayout from '@/Layouts/AgencyLayout';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { FaUserPlus, FaEdit, FaTrash, FaEye, FaSearch, FaFilter, FaUserCheck, FaUserTimes, FaCog, FaEllipsisV } from 'react-icons/fa';
 import ReusableModal from '@/Components/ReusableModal';
 
@@ -16,6 +17,9 @@ export default function StaffIndex({ staff, agency }) {
     const [selectedStaff, setSelectedStaff] = useState(null);
     const [showStatusModal, setShowStatusModal] = useState(false);
     const [staffToUpdate, setStaffToUpdate] = useState(null);
+    const [dropdownPosition, setDropdownPosition] = useState({ x: 0, y: 0, width: 0 });
+    const [dropdownDirection, setDropdownDirection] = useState('bottom');
+    const buttonRefs = useRef({});
 
     const { delete: destroy, put } = useForm();
 
@@ -69,28 +73,96 @@ export default function StaffIndex({ staff, agency }) {
         }
     };
 
-    // Close dropdown when clicking outside
+    const calculateDropdownPosition = (buttonElement) => {
+        if (!buttonElement) return { x: 0, y: 0, width: 0, direction: 'bottom' };
+
+        const rect = buttonElement.getBoundingClientRect();
+        const viewportHeight = window.innerHeight;
+        const viewportWidth = window.innerWidth;
+        const dropdownHeight = 150; // Approximate dropdown height
+        const dropdownWidth = 192; // 48 * 4 (w-48)
+
+        // Calculate position
+        let x = rect.right - dropdownWidth; // Align to right edge
+        let y = rect.bottom + 8; // Below the button
+        let direction = 'bottom';
+
+        // Check if dropdown goes off the right edge
+        if (x < 8) {
+            x = rect.left - dropdownWidth + 8; // Align to left edge
+        }
+
+        // Check if dropdown goes off the left edge
+        if (x < 8) {
+            x = 8; // Minimum margin from edge
+        }
+
+        // Check if there's enough space below
+        const spaceBelow = viewportHeight - rect.bottom;
+        const spaceAbove = rect.top;
+
+        // If not enough space below but enough space above, position above
+        if (spaceBelow < dropdownHeight && spaceAbove > dropdownHeight) {
+            y = rect.top - dropdownHeight - 8;
+            direction = 'top';
+        }
+
+        return { x, y, width: dropdownWidth, direction };
+    };
+
+    const handleDropdownToggle = (staffId, event) => {
+        const newDropdownState = openDropdown === staffId ? null : staffId;
+        setOpenDropdown(newDropdownState);
+
+        if (newDropdownState) {
+            const position = calculateDropdownPosition(event.currentTarget);
+            setDropdownPosition(position);
+            setDropdownDirection(position.direction);
+        }
+    };
+
+    // Close dropdown when clicking outside or scrolling
     useEffect(() => {
         const handleClickOutside = (event) => {
-            if (openDropdown && !event.target.closest('.relative')) {
+            if (openDropdown) {
+                const button = buttonRefs.current[openDropdown];
+                if (button && !button.contains(event.target) && !event.target.closest('.fixed')) {
+                    setOpenDropdown(null);
+                }
+            }
+        };
+
+        const handleScroll = () => {
+            if (openDropdown) {
+                setOpenDropdown(null);
+            }
+        };
+
+        const handleResize = () => {
+            if (openDropdown) {
                 setOpenDropdown(null);
             }
         };
 
         document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
+        window.addEventListener('scroll', handleScroll, true);
+        window.addEventListener('resize', handleResize);
+
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            window.removeEventListener('scroll', handleScroll, true);
+            window.removeEventListener('resize', handleResize);
+        };
     }, [openDropdown]);
 
     const getStatusBadge = (status) => {
         const statusClasses = {
             active: 'bg-green-100 text-green-800',
             inactive: 'bg-gray-100 text-gray-800',
-            suspended: 'bg-red-100 text-red-800',
         };
         const statusLabels = {
             active: 'فعال',
             inactive: 'غیرفعال',
-            suspended: 'معلق',
         };
         return (
             <span className={`px-2 py-1 text-xs font-medium rounded-full ${statusClasses[status]}`}>
@@ -121,8 +193,6 @@ export default function StaffIndex({ staff, agency }) {
                 return <FaUserCheck className="w-4 h-4 text-green-600" />;
             case 'inactive':
                 return <FaUserTimes className="w-4 h-4 text-gray-600" />;
-            case 'suspended':
-                return <FaUserTimes className="w-4 h-4 text-red-600" />;
             default:
                 return <FaUserTimes className="w-4 h-4 text-gray-600" />;
         }
@@ -295,7 +365,6 @@ export default function StaffIndex({ staff, agency }) {
                                                 <option value="all">همه وضعیت‌ها</option>
                                                 <option value="active">فعال</option>
                                                 <option value="inactive">غیرفعال</option>
-                                                <option value="suspended">معلق</option>
                                             </select>
                                             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                                 <FaCog className="h-4 w-4 text-gray-400" />
@@ -419,51 +488,14 @@ export default function StaffIndex({ staff, agency }) {
                                                         <FaEye className="w-4 h-4" />
                                                     </button>
 
-                                                    {/* 3-dot menu */}
-                                                    <div className="relative">
-                                                        <button
-                                                            onClick={() => setOpenDropdown(openDropdown === member.id ? null : member.id)}
-                                                            className="text-gray-600 hover:text-gray-900 p-1 rounded"
-                                                            title="عملیات بیشتر"
-                                                        >
-                                                            <FaEllipsisV className="w-4 h-4" />
-                                                        </button>
-
-                                                        {openDropdown === member.id && (
-                                                            <div className="absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg z-10 border border-gray-200">
-                                                                <div className="py-1">
-                                                                    <Link
-                                                                        href={route('agency.staff.edit', member.id)}
-                                                                        className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                                                                        onClick={() => setOpenDropdown(null)}
-                                                                    >
-                                                                        <FaEdit className="w-4 h-4 ml-3" />
-                                                                        ویرایش
-                                                                    </Link>
-                                                                    <button
-                                                                        onClick={() => {
-                                                                            handleStatusChange(member);
-                                                                            setOpenDropdown(null);
-                                                                        }}
-                                                                        className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                                                                    >
-                                                                        {getStatusIcon(member.status)}
-                                                                        <span className="mr-3">تغییر وضعیت</span>
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => {
-                                                                            handleDeleteStaff(member);
-                                                                            setOpenDropdown(null);
-                                                                        }}
-                                                                        className="flex items-center w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50"
-                                                                    >
-                                                                        <FaTrash className="w-4 h-4 ml-3" />
-                                                                        حذف
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-                                                        )}
-                                                    </div>
+                                                    <button
+                                                        ref={(el) => buttonRefs.current[member.id] = el}
+                                                        onClick={(e) => handleDropdownToggle(member.id, e)}
+                                                        className="text-gray-600 hover:text-gray-900 p-1 rounded"
+                                                        title="عملیات بیشتر"
+                                                    >
+                                                        <FaEllipsisV className="w-4 h-4" />
+                                                    </button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -498,6 +530,43 @@ export default function StaffIndex({ staff, agency }) {
                 </div>
             </div>
 
+            {/* Portal Dropdown */}
+            {openDropdown && createPortal(
+                <div
+                    className="fixed bg-white rounded-lg shadow-xl border border-gray-200 z-[9999] transition-all duration-200 ease-out animate-in fade-in-0 slide-in-from-top-2"
+                    style={{
+                        left: `${dropdownPosition.x}px`,
+                        top: `${dropdownPosition.y}px`,
+                        width: `${dropdownPosition.width}px`,
+                    }}
+                >
+                    <div dir="rtl" className="py-1">
+                        <Link
+                            href={route('agency.staff.edit', openDropdown)}
+                            className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
+                            onClick={() => setOpenDropdown(null)}
+                        >
+                            <FaEdit className="w-4 h-4 ml-3" />
+                            ویرایش
+                        </Link>
+                        <button
+                            onClick={() => {
+                                const member = filteredStaff.find(s => s.id === openDropdown);
+                                if (member) {
+                                    handleDeleteStaff(member);
+                                    setOpenDropdown(null);
+                                }
+                            }}
+                            className="flex items-center w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors"
+                        >
+                            <FaTrash className="w-4 h-4 ml-3" />
+                            حذف
+                        </button>
+                    </div>
+                </div>,
+                document.body
+            )}
+
             {/* Delete Confirmation Modal */}
             <ReusableModal
                 isOpen={showDeleteModal}
@@ -516,9 +585,6 @@ export default function StaffIndex({ staff, agency }) {
                         </p>
                         <p className="text-gray-500 text-sm">
                             {staffToDelete?.fullname || staffToDelete?.name} (@{staffToDelete?.username})
-                        </p>
-                        <p className="text-red-600 text-sm mt-2">
-                            این عمل قابل بازگشت نیست!
                         </p>
                     </div>
                     <div className="flex justify-center space-x-3 space-x-reverse">
@@ -651,20 +717,6 @@ export default function StaffIndex({ staff, agency }) {
                                 <div className="flex items-center justify-center space-x-2 space-x-reverse">
                                     <FaUserTimes className="w-4 h-4" />
                                     <span>غیرفعال</span>
-                                </div>
-                            </button>
-
-                            <button
-                                onClick={() => updateStatus('suspended')}
-                                className={`w-full px-4 py-3 rounded-lg border-2 transition-colors ${
-                                    staffToUpdate.status === 'suspended'
-                                        ? 'border-red-500 bg-red-50 text-red-700'
-                                        : 'border-gray-200 hover:border-red-300 hover:bg-red-50'
-                                }`}
-                            >
-                                <div className="flex items-center justify-center space-x-2 space-x-reverse">
-                                    <FaUserTimes className="w-4 h-4" />
-                                    <span>معلق</span>
                                 </div>
                             </button>
                         </div>

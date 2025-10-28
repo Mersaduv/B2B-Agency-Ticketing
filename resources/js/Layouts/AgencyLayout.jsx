@@ -240,7 +240,6 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
     return (
         <>
             <Head title={title}>
-                <meta name="csrf-token" content={document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''} />
             </Head>
             <div className="min-h-screen bg-gray-50" dir="rtl">
                 {/* Global Alerts */}

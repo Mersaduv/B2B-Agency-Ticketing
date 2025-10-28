@@ -1,9 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AgencyLayout from '@/Layouts/AgencyLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
+import AdvancedFilter from '@/Components/AdvancedFilter';
+import FilterSearchInput from '@/Components/FilterSearchInput';
+import FilterSelect from '@/Components/FilterSelect';
+import ModernPagination from '@/Components/ModernPagination';
 import {
     Calendar,
     Users,
@@ -17,19 +21,80 @@ import {
     CheckCircle,
     XCircle,
     Clock,
-    MapPin
+    MapPin,
+    CreditCard,
+    FileText
 } from 'lucide-react';
 
-export default function BookingsIndex({ stats, recentBookings }) {
-    const [searchTerm, setSearchTerm] = useState('');
-    const [statusFilter, setStatusFilter] = useState('all');
-    const [dateFilter, setDateFilter] = useState('all');
+export default function BookingsIndex({ stats, bookings, filters, statusOptions, paymentStatusOptions, bookingTypeOptions }) {
+    const [search, setSearch] = useState(filters.search || '');
+    const [status, setStatus] = useState(filters.status || '');
+    const [paymentStatus, setPaymentStatus] = useState(filters.payment_status || '');
+    const [bookingType, setBookingType] = useState(filters.booking_type || '');
+    const [dateFrom, setDateFrom] = useState(filters.date_from || '');
+    const [dateTo, setDateTo] = useState(filters.date_to || '');
+    const [sortBy, setSortBy] = useState(filters.sort_by || 'created_at');
+    const [sortOrder, setSortOrder] = useState(filters.sort_order || 'desc');
+    const [isLoading, setIsLoading] = useState(false);
+    const isFirstRender = useRef(true);
+
+    // Auto-apply filters with debounce
+    useEffect(() => {
+        if (isFirstRender.current) {
+            isFirstRender.current = false;
+            return;
+        }
+
+        const timeoutId = setTimeout(() => {
+            applyFilters();
+        }, 500);
+
+        return () => clearTimeout(timeoutId);
+    }, [search, status, paymentStatus, bookingType, dateFrom, dateTo, sortBy, sortOrder]);
+
+    const applyFilters = () => {
+        setIsLoading(true);
+
+        const params = {};
+        if (search) params.search = search;
+        if (status && status !== '') params.status = status;
+        if (paymentStatus && paymentStatus !== '') params.payment_status = paymentStatus;
+        if (bookingType && bookingType !== '') params.booking_type = bookingType;
+        if (dateFrom) params.date_from = dateFrom;
+        if (dateTo) params.date_to = dateTo;
+        if (sortBy) params.sort_by = sortBy;
+        if (sortOrder) params.sort_order = sortOrder;
+
+        router.get(route('agency.bookings.index'), params, {
+            preserveState: true,
+            replace: true,
+            onFinish: () => setIsLoading(false)
+        });
+    };
+
+    const resetFilters = () => {
+        setSearch('');
+        setStatus('');
+        setPaymentStatus('');
+        setBookingType('');
+        setDateFrom('');
+        setDateTo('');
+        setSortBy('created_at');
+        setSortOrder('desc');
+    };
 
     const statusColors = {
         pending: 'bg-yellow-100 text-yellow-800',
         confirmed: 'bg-green-100 text-green-800',
         cancelled: 'bg-red-100 text-red-800',
         completed: 'bg-blue-100 text-blue-800',
+    };
+
+    const paymentStatusColors = {
+        pending: 'bg-yellow-100 text-yellow-800',
+        paid: 'bg-green-100 text-green-800',
+        failed: 'bg-red-100 text-red-800',
+        refunded: 'bg-blue-100 text-blue-800',
     };
 
     const getStatusIcon = (status) => {
@@ -144,31 +209,168 @@ export default function BookingsIndex({ stats, recentBookings }) {
                     </Card>
                 </div>
 
-                {/* Recent Bookings */}
-                <Card>
-                    <CardHeader>
-                        <div className="flex justify-between items-center">
-                            <CardTitle>بلیت‌های اخیر</CardTitle>
-                            <div className="flex space-x-2">
-                                <Button variant="outline" size="sm">
-                                    <Filter className="w-4 h-4 mr-2" />
-                                    فیلتر
-                                </Button>
-                                <Button variant="outline" size="sm">
-                                    <Download className="w-4 h-4 mr-2" />
-                                    خروجی
-                                </Button>
+                {/* Advanced Filters */}
+                <AdvancedFilter
+                    onReset={resetFilters}
+                    resultCount={bookings?.total || 0}
+                >
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        {/* Search Field */}
+                        <FilterSearchInput
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="نام، کد PNR، شماره تلفن..."
+                            delay={300}
+                        />
+
+                        {/* Status Filter */}
+                        <FilterSelect
+                            value={status}
+                            onChange={(e) => setStatus(e.target.value)}
+                            options={statusOptions}
+                            placeholder="همه وضعیت‌ها"
+                            icon={CheckCircle}
+                            delay={400}
+                        />
+
+                        {/* Payment Status Filter */}
+                        <FilterSelect
+                            value={paymentStatus}
+                            onChange={(e) => setPaymentStatus(e.target.value)}
+                            options={paymentStatusOptions}
+                            placeholder="همه وضعیت‌های پرداخت"
+                            icon={CreditCard}
+                            delay={500}
+                        />
+
+                        {/* Booking Type Filter */}
+                        <FilterSelect
+                            value={bookingType}
+                            onChange={(e) => setBookingType(e.target.value)}
+                            options={bookingTypeOptions}
+                            placeholder="همه انواع بلیت"
+                            icon={FileText}
+                            delay={600}
+                        />
+                    </div>
+
+                    {/* Date Range Filters */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium text-gray-700">از تاریخ</label>
+                            <input
+                                type="date"
+                                value={dateFrom}
+                                onChange={(e) => setDateFrom(e.target.value)}
+                                className="w-full pr-4 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400"
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium text-gray-700">تا تاریخ</label>
+                            <input
+                                type="date"
+                                value={dateTo}
+                                onChange={(e) => setDateTo(e.target.value)}
+                                className="w-full pr-4 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400"
+                            />
+                        </div>
+                    </div>
+                </AdvancedFilter>
+
+                {/* Bookings Table */}
+                <div className="bg-white rounded-2xl shadow-lg border border-gray-200 relative overflow-hidden">
+                    {isLoading && (
+                        <div className="absolute inset-0 bg-white bg-opacity-90 flex items-center justify-center z-20 backdrop-blur-sm">
+                            <div className="flex flex-col items-center space-y-4">
+                                <div className="animate-spin rounded-full h-12 w-12 border-4 border-blue-200 border-t-blue-600"></div>
+                                <p className="text-sm font-medium text-gray-600">در حال بارگذاری...</p>
                             </div>
                         </div>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="space-y-4">
-                            {recentBookings.length > 0 ? (
-                                recentBookings.map((booking) => (
-                                    <div key={booking.id} className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50">
-                                        <div className="flex items-center space-x-4">
-                                            <div className="flex items-center space-x-2">
-                                                {getStatusIcon(booking.status)}
+                    )}
+
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full divide-y divide-gray-200">
+                            <thead className="bg-gradient-to-r from-gray-50 to-gray-100">
+                                <tr>
+                                    <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                            <Users className="w-4 h-4 text-gray-500" />
+                                            <span>مسافر</span>
+                                        </div>
+                                    </th>
+                                    <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                            <MapPin className="w-4 h-4 text-gray-500" />
+                                            <span>مسیر</span>
+                                        </div>
+                                    </th>
+                                    <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                            <CheckCircle className="w-4 h-4 text-gray-500" />
+                                            <span>وضعیت</span>
+                                        </div>
+                                    </th>
+                                    <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                            <CreditCard className="w-4 h-4 text-gray-500" />
+                                            <span>پرداخت</span>
+                                        </div>
+                                    </th>
+                                    <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                            <DollarSign className="w-4 h-4 text-gray-500" />
+                                            <span>مبلغ</span>
+                                        </div>
+                                    </th>
+                                    <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                            <Calendar className="w-4 h-4 text-gray-500" />
+                                            <span>تاریخ</span>
+                                        </div>
+                                    </th>
+                                    <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                                        <span>عملیات</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody className="bg-white divide-y divide-gray-100">
+                                {bookings?.data && bookings.data.length > 0 ? (
+                                    bookings.data.map((booking, index) => (
+                                        <tr key={booking.id} className={`hover:bg-gradient-to-r hover:from-blue-50 hover:to-indigo-50 transition-all duration-200 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`}>
+                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                <div className="flex items-center space-x-3 space-x-reverse">
+                                                    <div className="flex-shrink-0">
+                                                        <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center">
+                                                            <span className="text-white font-semibold text-sm">
+                                                                {booking.passenger_name?.charAt(0).toUpperCase() || 'P'}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex-1 min-w-0">
+                                                        <div className="text-sm font-semibold text-gray-900 truncate">
+                                                            {booking.group_size > 1 ?
+                                                                `${booking.passenger_name.replace(/\s-\sمسافر\s\d+/, '')} (${booking.group_size} نفر)` :
+                                                                booking.passenger_name
+                                                            }
+                                                        </div>
+                                                        <div className="text-xs text-gray-500 mt-1">
+                                                            PNR: {booking.pnr_code}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                <div className="text-sm">
+                                                    <div className="font-medium text-gray-900">
+                                                        {booking.trip?.route?.origin_city?.name || booking.trip?.route?.origin || 'نامشخص'}
+                                                    </div>
+                                                    <div className="text-gray-500 text-xs">به</div>
+                                                    <div className="font-medium text-gray-900">
+                                                        {booking.trip?.route?.destination_city?.name || booking.trip?.route?.destination || 'نامشخص'}
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td className="px-6 py-5 border-l border-gray-100">
                                                 <Badge className={statusColors[booking.status]}>
                                                     {booking.status === 'pending' ? 'در انتظار' :
                                                      booking.status === 'confirmed' ? 'تایید شده' :
@@ -176,51 +378,75 @@ export default function BookingsIndex({ stats, recentBookings }) {
                                                      booking.status === 'completed' ? 'تکمیل شده' :
                                                      booking.status}
                                                 </Badge>
-                                            </div>
-                                            <div>
-                                                <p className="font-medium text-gray-900">
-                                                    {booking.group_size > 1 ?
-                                                        `${booking.passenger_name.replace(/\s-\sمسافر\s\d+/, '')} (گروهی - ${booking.group_size} مسافر)` :
-                                                        booking.passenger_name
-                                                    }
-                                                </p>
-                                                <p className="text-sm text-gray-600">PNR: {booking.pnr_code}</p>
-                                            </div>
-                                        </div>
-                                        <div className="flex items-center space-x-4">
-                                            <div className="text-right">
-                                                <p className="font-medium text-gray-900">
-                                                    {formatCurrency(booking.display_amount || booking.final_amount)}
-                                                </p>
-                                                <p className="text-sm text-gray-600">{formatDate(booking.booking_date)}</p>
-                                            </div>
-                                            <div className="flex space-x-2">
+                                            </td>
+                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                <Badge className={paymentStatusColors[booking.payment_status]}>
+                                                    {booking.payment_status === 'pending' ? 'در انتظار' :
+                                                     booking.payment_status === 'paid' ? 'پرداخت شده' :
+                                                     booking.payment_status === 'failed' ? 'ناموفق' :
+                                                     booking.payment_status === 'refunded' ? 'بازگشتی' :
+                                                     booking.payment_status}
+                                                </Badge>
+                                            </td>
+                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                <div className="text-sm font-semibold text-gray-900">
+                                                    {formatCurrency(booking.display_amount || booking.final_amount)} افغانی
+                                                </div>
+                                            </td>
+                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                <div className="text-sm text-gray-600">
+                                                    {formatDate(booking.booking_date)}
+                                                </div>
+                                            </td>
+                                            <td className="px-6 py-5">
                                                 <Button
                                                     variant="outline"
                                                     size="sm"
                                                     onClick={() => router.get(`/agency/bookings/${booking.id}`)}
+                                                    className="inline-flex items-center px-3 py-2 text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-all duration-200"
                                                 >
-                                                    <Eye className="w-4 h-4" />
+                                                    <Eye className="w-4 h-4 ml-2" />
+                                                    مشاهده
+                                                </Button>
+                                            </td>
+                                        </tr>
+                                    ))
+                                ) : (
+                                    <tr>
+                                        <td colSpan="7" className="px-6 py-16 text-center">
+                                            <div className="flex flex-col items-center space-y-4">
+                                                <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center">
+                                                    <Users className="w-8 h-8 text-gray-400" />
+                                                </div>
+                                                <div className="text-center">
+                                                    <p className="text-lg font-semibold text-gray-900">هیچ بلیتی یافت نشد</p>
+                                                    <p className="text-sm text-gray-600 mt-2">لطفاً فیلترهای جستجو را تغییر دهید یا بلیت جدیدی صادر کنید</p>
+                                                </div>
+                                                <Button
+                                                    onClick={() => router.get('/agency/bookings/create')}
+                                                    className="mt-4"
+                                                >
+                                                    <Plus className="w-4 h-4 mr-2" />
+                                                    صدور بلیت جدید
                                                 </Button>
                                             </div>
-                                        </div>
-                                    </div>
-                                ))
-                            ) : (
-                                <div className="text-center py-8">
-                                    <Users className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                                    <p className="text-gray-500">هیچ بلیتی یافت نشد</p>
-                                    <Button
-                                        className="mt-4"
-                                        onClick={() => router.get('/agency/bookings/create')}
-                                    >
-                                        ایجاد اولین بلیت
-                                    </Button>
-                                </div>
-                            )}
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {/* Pagination */}
+                    {bookings?.data && bookings.data.length > 0 && (
+                        <div className="px-6 py-4 border-t border-gray-200">
+                            <ModernPagination
+                                links={bookings.links}
+                                meta={bookings.meta}
+                            />
                         </div>
-                    </CardContent>
-                </Card>
+                    )}
+                </div>
             </div>
         </AgencyLayout>
     );

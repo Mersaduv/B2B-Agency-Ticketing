@@ -28,44 +28,126 @@ class BookingController extends Controller
     }
 
     /**
-     * Display booking dashboard
+     * Display booking dashboard with filters
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $agency = Auth::user()->agency;
 
         $stats = $this->bookingService->getBookingStats($agency->id);
 
-        $recentBookings = Booking::with(['trip.route', 'seat'])
-            ->where('agency_id', $agency->id)
-            ->orderBy('created_at', 'desc')
-            ->limit(10)
-            ->get()
-            ->map(function ($booking) {
-                // Calculate group total if this booking is part of a group
-                $groupTotal = $booking->final_amount;
-                $groupSize = 1;
+        // Build query with filters
+        $query = Booking::with(['trip.route.originCity', 'trip.route.destinationCity', 'trip.company', 'seat', 'tripSeat'])
+            ->where('agency_id', $agency->id);
 
-                if ($booking->group_booking_id) {
-                    $groupBookings = Booking::where('group_booking_id', $booking->group_booking_id)
-                        ->where('agency_id', $booking->agency_id)
-                        ->get();
-
-                    $groupTotal = $groupBookings->sum('final_amount');
-                    $groupSize = $groupBookings->count();
-                }
-
-                // Add group information to booking
-                $booking->group_total_amount = $groupTotal;
-                $booking->group_size = $groupSize;
-                $booking->display_amount = $groupTotal; // Amount to display in list
-
-                return $booking;
+        // Search filter
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function($q) use ($search) {
+                $q->where('passenger_name', 'like', "%{$search}%")
+                  ->orWhere('passenger_phone', 'like', "%{$search}%")
+                  ->orWhere('pnr_code', 'like', "%{$search}%")
+                  ->orWhere('booking_reference', 'like', "%{$search}%")
+                  ->orWhere('passenger_national_id', 'like', "%{$search}%");
             });
+        }
+
+        // Status filter
+        if ($request->filled('status') && $request->status !== '') {
+            $query->where('status', $request->status);
+        }
+
+        // Payment status filter
+        if ($request->filled('payment_status') && $request->payment_status !== '') {
+            $query->where('payment_status', $request->payment_status);
+        }
+
+        // Booking type filter
+        if ($request->filled('booking_type') && $request->booking_type !== '') {
+            $query->where('booking_type', $request->booking_type);
+        }
+
+        // Date range filter
+        if ($request->filled('date_from')) {
+            $query->whereDate('booking_date', '>=', $request->date_from);
+        }
+        if ($request->filled('date_to')) {
+            $query->whereDate('booking_date', '<=', $request->date_to);
+        }
+
+        // Sorting
+        $sortBy = $request->get('sort_by', 'created_at');
+        $sortOrder = $request->get('sort_order', 'desc');
+        
+        $allowedSortFields = ['created_at', 'booking_date', 'status', 'final_amount', 'passenger_name'];
+        if (in_array($sortBy, $allowedSortFields)) {
+            $query->orderBy($sortBy, $sortOrder);
+        } else {
+            $query->orderBy('created_at', 'desc');
+        }
+
+        // Paginate results
+        $bookings = $query->paginate(15)->through(function ($booking) {
+            // Calculate group total if this booking is part of a group
+            $groupTotal = $booking->final_amount;
+            $groupSize = 1;
+
+            if ($booking->group_booking_id) {
+                $groupBookings = Booking::where('group_booking_id', $booking->group_booking_id)
+                    ->where('agency_id', $booking->agency_id)
+                    ->get();
+
+                $groupTotal = $groupBookings->sum('final_amount');
+                $groupSize = $groupBookings->count();
+            }
+
+            // Add group information to booking
+            $booking->group_total_amount = $groupTotal;
+            $booking->group_size = $groupSize;
+            $booking->display_amount = $groupTotal;
+
+            // Add seat display
+            if ($booking->tripSeat) {
+                $booking->seat_display = $booking->tripSeat->seat_no;
+            } elseif ($booking->seat) {
+                $booking->seat_display = $booking->seat->seat_number ?? $booking->seat->seat_no ?? 'نامشخص';
+            } else {
+                $booking->seat_display = 'نامشخص';
+            }
+
+            return $booking;
+        });
+
+        // Status options for filter
+        $statusOptions = [
+            ['value' => 'pending', 'label' => 'در انتظار'],
+            ['value' => 'confirmed', 'label' => 'تایید شده'],
+            ['value' => 'cancelled', 'label' => 'لغو شده'],
+            ['value' => 'completed', 'label' => 'تکمیل شده'],
+        ];
+
+        // Payment status options
+        $paymentStatusOptions = [
+            ['value' => 'pending', 'label' => 'در انتظار پرداخت'],
+            ['value' => 'paid', 'label' => 'پرداخت شده'],
+            ['value' => 'failed', 'label' => 'ناموفق'],
+            ['value' => 'refunded', 'label' => 'بازگشت داده شده'],
+        ];
+
+        // Booking type options
+        $bookingTypeOptions = [
+            ['value' => 'regular', 'label' => 'عادی'],
+            ['value' => 'group', 'label' => 'گروهی'],
+            ['value' => 'corporate', 'label' => 'سازمانی'],
+        ];
 
         return Inertia::render('Agency/Bookings/Index', [
             'stats' => $stats,
-            'recentBookings' => $recentBookings,
+            'bookings' => $bookings,
+            'filters' => $request->only(['search', 'status', 'payment_status', 'booking_type', 'date_from', 'date_to', 'sort_by', 'sort_order']),
+            'statusOptions' => $statusOptions,
+            'paymentStatusOptions' => $paymentStatusOptions,
+            'bookingTypeOptions' => $bookingTypeOptions,
         ]);
     }
 

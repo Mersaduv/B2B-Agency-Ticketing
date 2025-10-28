@@ -750,8 +750,7 @@ export default function CreateBooking({
             setErrors({});
 
             try {
-                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
-
+                
                 // Create search data using filter form values directly
                 const gregorianDate = filterForm.departure_date ? filterForm.departure_date.convert(gregorian).format("YYYY-MM-DD") : null;
                 const englishDate = gregorianDate ? convertToEnglishNumerals(gregorianDate) : null;
@@ -775,7 +774,6 @@ export default function CreateBooking({
                     headers: {
                         "Content-Type": "application/json",
                         Accept: "application/json",
-                        "X-CSRF-TOKEN": csrfToken,
                     },
                     body: JSON.stringify(searchData),
                 });
@@ -926,10 +924,7 @@ export default function CreateBooking({
         setLoading(true);
 
         try {
-            const csrfToken = document
-                .querySelector('meta[name="csrf-token"]')
-                ?.getAttribute("content");
-
+            
             // Convert Persian date to Gregorian date for the API
             let gregorianDate = "";
             if (searchForm.departure_date) {
@@ -1013,7 +1008,6 @@ export default function CreateBooking({
                 headers: {
                     "Content-Type": "application/json",
                     Accept: "application/json",
-                    "X-CSRF-TOKEN": csrfToken || "",
                 },
                 body: JSON.stringify(formattedSearchForm),
             });
@@ -1104,7 +1098,7 @@ export default function CreateBooking({
     //                 method: "POST",
     //                 headers: {
     //                     "Content-Type": "application/json",
-    //                     "X-CSRF-TOKEN": document
+    //                     : document
     //                         .querySelector('meta[name="csrf-token"]')
     //                         .getAttribute("content"),
     //                 },
@@ -1213,9 +1207,6 @@ export default function CreateBooking({
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
-                    "X-CSRF-TOKEN": document
-                        .querySelector('meta[name="csrf-token"]')
-                        .getAttribute("content"),
                 },
                 body: JSON.stringify(requestData),
             });
@@ -1223,6 +1214,7 @@ export default function CreateBooking({
             if (!response.ok) {
                 const responseText = await response.text();
                 throw new Error(`HTTP ${response.status}: ${responseText}`);
+// ...
             }
 
             const contentType = response.headers.get("content-type");
@@ -1374,8 +1366,7 @@ export default function CreateBooking({
             });
 
             // Use same search logic as handleSearch but without UI state changes
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
-
+            
             // CRITICAL FIX: Use selectedDate directly (it's already Gregorian) instead of converting
             const gregorianDate = convertToEnglishNumerals(selectedDate);
             console.log("🎯 Final Gregorian date for API:", {
@@ -1421,8 +1412,7 @@ export default function CreateBooking({
                 trip_type: searchForm.trip_type || 'one_way'
             };
 
-            console.log("🔍 Date Filter - Sending to backend:", {
-                formattedSearchForm,
+            console.log("🎯 Sending Date Filter API request with:", {
                 originalDate: selectedDate,
                 gregorianDate,
                 searchFormState: searchForm
@@ -1433,7 +1423,6 @@ export default function CreateBooking({
                 headers: {
                     "Content-Type": "application/json",
                     Accept: "application/json",
-                    "X-CSRF-TOKEN": csrfToken || "",
                 },
                 body: JSON.stringify(formattedSearchForm),
             });
@@ -1772,7 +1761,7 @@ export default function CreateBooking({
                 {!hasSearched && (
                     <div className="text-center mb-8">
                         <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-sky-400 to-sky-600 rounded-full mb-4">
-                            <Bus className="w-8 h-8 text-white" />
+                            <Search className="w-8 h-8 text-white" />
                         </div>
                         <h1 className="text-4xl font-bold text-gray-900 mb-2">
                             جستجوی سفر

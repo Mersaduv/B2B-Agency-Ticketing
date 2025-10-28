@@ -215,7 +215,6 @@ export default function KycIndex({ agency }) {
                         method: 'DELETE',
                         headers: {
                             'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
                             'Accept': 'application/json',
                         },
                         body: JSON.stringify({ path: filePath })

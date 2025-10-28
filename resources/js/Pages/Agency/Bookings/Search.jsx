@@ -80,15 +80,11 @@ export default function SearchTrips({ routes = [], companies = [] }) {
         setLoading(true);
 
         try {
-            // Get CSRF token from meta tag
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-
             const response = await fetch('/agency/bookings/search-trips', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken || '',
                 },
                 body: JSON.stringify(searchForm),
             });
