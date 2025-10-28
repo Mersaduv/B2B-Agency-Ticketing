@@ -130,10 +130,10 @@ export default function Login({ status, canResetPassword }) {
                                 <p className="text-gray-600 text-sm">
                                     حساب کاربری ندارید؟{' '}
                                     <Link
-                                        href="/agency/register"
+                                        href="/register/select"
                                         className="text-sky-600 hover:text-sky-700 font-medium"
                                     >
-                                        ثبت نام آژانس
+                                        ثبت نام
                                     </Link>
                                 </p>
                             </div>

@@ -138,28 +138,28 @@ export const formatDate = (date) => {
 
     try {
         const dateObj = new Date(date);
-        if (isNaN(dateObj.getTime())) {
-            return date; // Return original if invalid
-        }
+        if (isNaN(dateObj.getTime())) return date;
 
-        // Convert Gregorian to Persian calendar
-        const persianDate = gregorianToPersian(dateObj);
+        // استفاده از Intl برای تبدیل دقیق به تقویم شمسی افغانستان/ایران
+        const formatter = new Intl.DateTimeFormat('fa-AF-u-ca-persian', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric'
+        });
 
-        // Afghan Persian month names
-        const persianMonths = [
-            'حمل', 'ثور', 'جوزا', 'سرطان', 'اسد', 'سنبله',
-            'میزان', 'عقرب', 'قوس', 'جدی', 'دلو', 'حوت'
-        ];
+        // خروجی مانند: "۹ عقرب ۱۴۰۴"
+        const formatted = formatter.format(dateObj);
 
-        // Format with Afghan Persian month names and English numerals
-        const formattedDate = `${persianDate.day} ${persianMonths[persianDate.month - 1]} ${persianDate.year}`;
+        // اعداد را انگلیسی کن اگر خواستی:
+        const englishDigits = formatted.replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 
-        return formattedDate;
+        return englishDigits;
     } catch (error) {
-        console.error('Error formatting date:', error, 'Original date:', date);
-        return date; // Return original if error
+        console.error('Error formatting date:', error);
+        return date;
     }
 };
+
 
 export const formatDateWithTime = (datetime) => {
     if (!datetime) return 'نامشخص';
@@ -245,25 +245,18 @@ export const convertSpecificDateToPersian = (dateString) => {
 
     try {
         const dateObj = new Date(dateString);
-        if (isNaN(dateObj.getTime())) {
-            return dateString; // Return original if invalid
-        }
+        if (isNaN(dateObj.getTime())) return dateString;
 
-        // Convert Gregorian to Persian calendar
-        const persianDate = gregorianToPersian(dateObj);
+        const formatted = new Intl.DateTimeFormat('fa-AF-u-ca-persian', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric'
+        }).format(dateObj);
 
-        // Afghan Persian month names
-        const persianMonths = [
-            'حمل', 'ثور', 'جوزا', 'سرطان', 'اسد', 'سنبله',
-            'میزان', 'عقرب', 'قوس', 'جدی', 'دلو', 'حوت'
-        ];
-
-        // Format with Afghan Persian month names and English numerals
-        const formattedDate = `${persianDate.day} ${persianMonths[persianDate.month - 1]} ${persianDate.year}`;
-
-        return formattedDate;
+        return formatted.replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
     } catch (error) {
-        console.error('Error converting specific date to Persian:', error, 'Original date:', dateString);
-        return dateString; // Return original if error
+        console.error('Error converting specific date:', error, dateString);
+        return dateString;
     }
 };
+

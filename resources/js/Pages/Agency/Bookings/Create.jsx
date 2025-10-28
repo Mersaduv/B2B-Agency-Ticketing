@@ -24,7 +24,9 @@ import DateObject from "react-date-object";
 import {
     formatDate as formatDateUtil,
     formatCurrency as formatCurrencyUtil,
+    formatDate,
 } from "@/Utils/formatters";
+import { HiOutlineSwitchHorizontal } from "react-icons/hi";
 
 // Afghan Persian locale with Afghan month names
 const afghanPersianLocale = {
@@ -337,37 +339,27 @@ const DatePickerContainer = ({ searchForm, setSearchForm, afghanPersianLocale })
 const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loading = false, getPersianMonthName }) => {
     const sliderRef = useRef(null);
 
-    // Generate dates starting from selected date or today, extending 30 days
+    // Generate dates starting from today, extending 30 days (always from today forward)
     const generateDates = () => {
         const dates = [];
 
-        // CRITICAL FIX: Always start with today and force Afghan locale
-        const actualToday = new DateObject();
-        const todayPersian = actualToday.convert(persian, afghanPersianLocale);
+        // ALWAYS start from today, never from past dates
+        const today = new DateObject();
+        const todayPersian = today.convert(persian, afghanPersianLocale);
 
         console.log("🔥 Today in SliderDatePicker:", {
-            gregorian: actualToday.format("YYYY-MM-DD"),
+            gregorian: today.format("YYYY-MM-DD"),
             persian: `${todayPersian.year}/${todayPersian.month.index + 1}/${todayPersian.day}`,
             monthIndex: todayPersian.month.index,
             monthName: getPersianMonthName(todayPersian.month.index)
         });
 
-
-        // CRITICAL FIX: Start from selectedDate in Gregorian, then generate dates
-        let startGregorianDate;
-        if (selectedDate) {
-            // selectedDate is already Gregorian like "2025-11-08"
-            startGregorianDate = new DateObject(selectedDate, { calendar: gregorian });
-            console.log("🚀 Starting from selectedDate:", {
-                selectedDate: selectedDate,
-                parsedGregorian: startGregorianDate.format("YYYY-MM-DD"),
-                calendar: startGregorianDate.calendar?.name
-            });
-        } else {
-            // Use today's date in Gregorian
-            startGregorianDate = new DateObject();
-            console.log("🚀 Starting from today");
-        }
+        // ALWAYS start from today (no going back to past dates)
+        const startGregorianDate = new DateObject();
+        console.log("🚀 Starting from today (fixed):", {
+            today: startGregorianDate.format("YYYY-MM-DD"),
+            calendar: startGregorianDate.calendar?.name
+        });
 
         // Generate 30 days starting from the Gregorian start date
         for (let i = 0; i < 30; i++) {
@@ -427,7 +419,7 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
 
     const dates = generateDates();
 
-    // Auto scroll to selected date
+    // Auto scroll to selected date and center it
     useEffect(() => {
         if (selectedDate && sliderRef.current && dates.length > 0) {
             // CRITICAL FIX: Use normalized dates for finding index
@@ -436,7 +428,7 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
                 convertToEnglishNumerals(date.fullDate) === normalizedSelectedDate
             );
 
-            console.log("🚀 Auto-scroll debug:", {
+            console.log("🚀 Auto-scroll debug (using scrollIntoView):", {
                 selectedDate: selectedDate,
                 normalizedSelectedDate: normalizedSelectedDate,
                 selectedIndex: selectedIndex,
@@ -444,15 +436,8 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
                 firstDateFullDate: dates[0]?.fullDate
             });
 
-            if (selectedIndex > -1 && selectedIndex > 0) {
-                // Only scroll if selected date is not the first item
-                const itemWidth = 116; // approximate width of each item + gap
-                const containerWidth = sliderRef.current.scrollWidth;
-                const visibleWidth = sliderRef.current.clientWidth;
-                const scrollPosition = containerWidth - visibleWidth - (selectedIndex * itemWidth);
-
-                sliderRef.current.scrollTo({ left: Math.max(0, scrollPosition), behavior: 'smooth' });
-            }
+            // scrollIntoView will handle centering automatically via ref callback
+            // No manual scroll needed here since we use scrollIntoView on selected items
         }
     }, [selectedDate, dates]);
 
@@ -528,7 +513,38 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
                             return (
                                 <div
                                     key={index}
-                                    onClick={() => onDateSelect(date.fullDate)}
+                                    ref={isSelected ? (el) => {
+                                        // Auto-scroll to center selected item using scrollIntoView
+                                        if (el && selectedDate) {
+                                            console.log("🎯 scrollIntoView triggered for selected date:", {
+                                                selectedDate,
+                                                dateFullDate: date.fullDate,
+                                                index
+                                            });
+
+                                            // Use requestAnimationFrame to ensure element is fully rendered
+                                            requestAnimationFrame(() => {
+                                                setTimeout(() => {
+                                                    el.scrollIntoView({
+                                                        behavior: 'smooth',
+                                                        block: 'nearest',
+                                                        inline: 'center'
+                                                    });
+
+                                                    console.log("✅ scrollIntoView executed for date:", date.fullDate);
+                                                }, 150);
+                                            });
+                                        }
+                                    } : null}
+                                    onClick={() => {
+                                        // Simply select the date - scrollIntoView will handle centering
+                                        console.log("🎯 Date clicked, will center via scrollIntoView:", {
+                                            clickedIndex: index,
+                                            clickedDate: date.fullDate
+                                        });
+
+                                        onDateSelect(date.fullDate);
+                                    }}
                                     className={`flex-shrink-0 cursor-pointer rounded-xl p-4 text-center min-w-[100px] transition-all duration-200 ${
                                         isSelected
                                             ? isOutOfRange
@@ -615,6 +631,7 @@ export default function CreateBooking({
     const [loading, setLoading] = useState(false);
     const [dateFilterLoading, setDateFilterLoading] = useState(false); // Separate loading for date filter
     const [dateFilterMessage, setDateFilterMessage] = useState(null); // Message for date filter results
+    const [hasSearched, setHasSearched] = useState(false); // Track if search has been performed
     const [errors, setErrors] = useState({});
     // Hold timer state (removed - no longer needed)
     // const [holdTimer, setHoldTimer] = useState(null);
@@ -632,6 +649,42 @@ export default function CreateBooking({
         amenities: [],
         company: "",
     });
+
+    // Filter control state
+    const [showFilters, setShowFilters] = useState(false);
+    const [filterForm, setFilterForm] = useState({
+        origin: "",
+        destination: "",
+        departure_date: null,
+    });
+
+    // Initialize filter form with search form values only once when search is performed
+    useEffect(() => {
+        if (hasSearched && !filterForm.origin && !filterForm.destination) {
+            // Only initialize if filter form is empty
+            const origin = searchForm.origin || selectedTrip?.route?.origin || "";
+            const destination = searchForm.destination || selectedTrip?.route?.destination || "";
+            const departure_date = searchForm.departure_date || null;
+
+            setFilterForm({
+                origin,
+                destination,
+                departure_date,
+            });
+
+            // Set selectedFilterDate from search date
+            if (departure_date) {
+                try {
+                    const gregorianDate = departure_date.convert(gregorian).format("YYYY-MM-DD");
+                    const englishDate = convertToEnglishNumerals(gregorianDate);
+                    setSelectedFilterDate(englishDate);
+                } catch (error) {
+                    console.error("❌ Error setting initial selectedFilterDate:", error);
+                }
+            }
+        }
+    }, [hasSearched]); // Only depend on hasSearched
+
 
     // Passenger form state
     // Supervisor/Group leader information
@@ -662,6 +715,120 @@ export default function CreateBooking({
     // Extract unique cities from routes for autocomplete
     const originCities = [...new Set(routes.map(route => route.origin))].sort();
     const destinationCities = [...new Set(routes.map(route => route.destination))].sort();
+
+    // Filter control functions
+    const handleSwapOriginDestination = () => {
+        const newOrigin = filterForm.destination;
+        const newDestination = filterForm.origin;
+
+        setFilterForm(prev => ({
+            ...prev,
+            origin: newOrigin,
+            destination: newDestination,
+        }));
+
+        console.log("🔄 Swapping origin/destination:", {
+            from: { origin: filterForm.origin, destination: filterForm.destination },
+            to: { origin: newOrigin, destination: newDestination },
+            currentSelectedDate: selectedFilterDate,
+            filterFormDate: filterForm.departure_date ? filterForm.departure_date.format("YYYY/MM/DD") : null
+        });
+    };
+
+    const handleFilterApply = async () => {
+        // Update searchForm state for UI consistency
+        setSearchForm(prev => ({
+            ...prev,
+            origin: filterForm.origin,
+            destination: filterForm.destination,
+            departure_date: filterForm.departure_date,
+        }));
+
+        // Use filter values directly for search to avoid state delay issues
+        if (filterForm.origin && filterForm.destination && filterForm.departure_date) {
+            setLoading(true);
+            setErrors({});
+
+            try {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+
+                // Create search data using filter form values directly
+                const gregorianDate = filterForm.departure_date ? filterForm.departure_date.convert(gregorian).format("YYYY-MM-DD") : null;
+                const englishDate = gregorianDate ? convertToEnglishNumerals(gregorianDate) : null;
+
+                const searchData = {
+                    origin: filterForm.origin,
+                    destination: filterForm.destination,
+                    departure_date: englishDate,
+                    passengers: searchForm.passengers,
+                    trip_type: searchForm.trip_type,
+                    bus_type: searchForm.bus_type,
+                    min_price: searchForm.min_price,
+                    max_price: searchForm.max_price,
+                    amenities: searchForm.amenities,
+                    company: searchForm.company,
+                };
+
+
+                const response = await fetch("/agency/bookings/search-trips", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                        "X-CSRF-TOKEN": csrfToken,
+                    },
+                    body: JSON.stringify(searchData),
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                if (data.success) {
+                    // Fix: Use data.data instead of data.trips
+                    const responseTrips = data.data || data.trips || [];
+
+                    setTrips(responseTrips);
+                    setAllTrips(responseTrips);
+                    setHasSearched(true);
+
+                    // Keep the selected date if it exists, otherwise set to the search date
+                    if (englishDate) {
+                        setSelectedFilterDate(englishDate);
+                    }
+
+                    if (responseTrips.length === 0) {
+                        setErrors({ general: "هیچ سفری برای معیارهای انتخاب شده یافت نشد." });
+                    } else {
+                        setErrors({}); // Clear errors on success
+                    }
+                } else {
+                    setErrors({ general: data.message || "خطا در جستجو" });
+                    setTrips([]);
+                    setAllTrips([]);
+                }
+            } catch (error) {
+                console.error("❌ Filter search error:", error);
+                setErrors({ general: "خطا در ارتباط با سرور" });
+                setTrips([]);
+                setAllTrips([]);
+            } finally {
+                setLoading(false);
+            }
+        }
+    };
+
+    const handleFilterReset = () => {
+        setFilterForm({
+            origin: "",
+            destination: "",
+            departure_date: null,
+        });
+        // Reset selected filter date as well
+        setSelectedFilterDate(null);
+    };
 
     // Get available destinations based on selected origin
     const getAvailableDestinations = (selectedOrigin) => {
@@ -852,13 +1019,27 @@ export default function CreateBooking({
             });
 
             if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
+                // For 422 errors, log the validation errors
+                if (response.status === 422) {
+                    try {
+                        const errorData = await response.json();
+                        console.error("🚨 Main Search Validation errors (422):", errorData);
+                        console.error("🚨 Main Search Sent data:", formattedSearchForm);
+                        throw new Error(`Validation error: ${JSON.stringify(errorData)}`);
+                    } catch (parseError) {
+                        console.error("🚨 Could not parse error response");
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                } else {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
             }
 
             const data = await response.json();
             if (data.success) {
                 setTrips(data.data);
                 setAllTrips(data.data); // Store all trips for filtering
+                setHasSearched(true); // Mark that search has been performed
 
                 // Set the selected date from search form for display (without filtering)
                 if (searchForm.departure_date) {
@@ -1127,9 +1308,6 @@ export default function CreateBooking({
         }
     };
 
-    const formatDate = (date) => {
-        return formatDateUtil(date);
-    };
 
     const getOccupancyColor = (percentage) => {
         if (percentage < 50) return "text-green-600 bg-green-50";
@@ -1160,10 +1338,29 @@ export default function CreateBooking({
             setDateFilterLoading(true); // Use separate loading state
             setDateFilterMessage(null); // Clear previous messages
 
-            const gregorianDateObj = new DateObject(selectedDate, { calendar: gregorian });
-            const persianDateObj = gregorianDateObj.convert(persian, afghanPersianLocale);
+            // CRITICAL FIX: selectedDate is already Gregorian, use it directly
+            console.log("🔍 Input selectedDate (should be Gregorian):", selectedDate);
 
-            // Update searchForm with new date temporarily for search
+            // Create Gregorian DateObject to ensure proper calendar
+            const gregorianDateObj = new DateObject(selectedDate, { calendar: gregorian });
+            console.log("🔍 Gregorian DateObject created:", {
+                formatted: gregorianDateObj.format("YYYY-MM-DD"),
+                calendar: gregorianDateObj.calendar?.name,
+                year: gregorianDateObj.year,
+                month: gregorianDateObj.month.index + 1,
+                day: gregorianDateObj.day
+            });
+
+            // Convert to Persian for UI state only
+            const persianDateObj = gregorianDateObj.convert(persian, afghanPersianLocale);
+            console.log("🔍 Persian conversion for UI:", {
+                year: persianDateObj.year,
+                month: persianDateObj.month.index + 1,
+                day: persianDateObj.day,
+                calendar: persianDateObj.calendar?.name
+            });
+
+            // Update searchForm with Persian date for UI consistency
             const updatedSearchForm = {
                 ...searchForm,
                 departure_date: persianDateObj
@@ -1179,15 +1376,57 @@ export default function CreateBooking({
             // Use same search logic as handleSearch but without UI state changes
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
 
-            // Convert Persian date to Gregorian for API
-            const gregorianDate = convertToEnglishNumerals(gregorianDateObj.format("YYYY-MM-DD"));
+            // CRITICAL FIX: Use selectedDate directly (it's already Gregorian) instead of converting
+            const gregorianDate = convertToEnglishNumerals(selectedDate);
+            console.log("🎯 Final Gregorian date for API:", {
+                originalSelectedDate: selectedDate,
+                processedGregorianDate: gregorianDate,
+                type: typeof gregorianDate
+            });
+
+            // Validate required fields before sending
+            if (!searchForm.origin || !searchForm.destination) {
+                console.error("🚨 Missing origin or destination:", {
+                    origin: searchForm.origin,
+                    destination: searchForm.destination
+                });
+                throw new Error("مبدا و مقصد الزامی است");
+            }
+
+            // Validate date format and ensure it's not in the past
+            const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+            if (!datePattern.test(gregorianDate)) {
+                console.error("🚨 Invalid date format:", gregorianDate);
+                throw new Error("فرمت تاریخ نادرست است");
+            }
+
+            const selectedDateObj = new Date(gregorianDate);
+            const today = new Date();
+            today.setHours(0, 0, 0, 0); // Reset time to start of day
+            selectedDateObj.setHours(0, 0, 0, 0);
+
+            if (selectedDateObj < today) {
+                console.error("🚨 Date is in the past:", {
+                    selectedDate: gregorianDate,
+                    today: today.toISOString().split('T')[0]
+                });
+                throw new Error("تاریخ انتخابی نمی‌تواند در گذشته باشد");
+            }
 
             const formattedSearchForm = {
-                origin: searchForm.origin,
-                destination: searchForm.destination,
+                origin: String(searchForm.origin).trim(),
+                destination: String(searchForm.destination).trim(),
                 departure_date: gregorianDate,
-                passengers: searchForm.passengers || 1
+                passengers: parseInt(searchForm.passengers) || 1,
+                trip_type: searchForm.trip_type || 'one_way'
             };
+
+            console.log("🔍 Date Filter - Sending to backend:", {
+                formattedSearchForm,
+                originalDate: selectedDate,
+                gregorianDate,
+                searchFormState: searchForm
+            });
 
             const response = await fetch("/agency/bookings/search-trips", {
                 method: "POST",
@@ -1200,31 +1439,68 @@ export default function CreateBooking({
             });
 
             if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
+                // For 422 errors, log the validation errors
+                if (response.status === 422) {
+                    try {
+                        const errorData = await response.json();
+                        console.error("🚨 Date Filter Validation errors (422):", errorData);
+                        console.error("🚨 Date Filter Sent data:", formattedSearchForm);
+                        throw new Error(`Validation error: ${JSON.stringify(errorData)}`);
+                    } catch (parseError) {
+                        console.error("🚨 Could not parse error response");
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                } else {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
             }
 
             const data = await response.json();
-            if (data.success && data.data && data.data.length > 0) {
-                // Only update trips if we have successful data
-                setTrips(data.data);
-                setAllTrips(data.data);
-                setDateFilterMessage(null); // Clear message on success
+            if (data.success) {
+                if (data.data && data.data.length > 0) {
+                    // Update trips with new data
+                    setTrips(data.data);
+                    setAllTrips(data.data);
+                    setDateFilterMessage(null); // Clear message on success
 
-                // Update the searchForm.departure_date for consistency
+                    console.log("✅ Date filter success - new trips loaded:", data.data.length);
+                } else {
+                    // Clear trips if no data found for selected date
+                    setTrips([]);
+                    setAllTrips([]);
+
+                    const persianDateString = `${persianDateObj.day} ${getPersianMonthName(persianDateObj.month.index)} ${persianDateObj.year}`;
+                    setDateFilterMessage(`برای تاریخ ${persianDateString} سفری یافت نشد.`);
+                    console.log("🔍 No trips found for selected date, cleared trip list");
+                }
+
+                // Update the searchForm.departure_date for consistency in both cases
                 setSearchForm(updatedSearchForm);
-
-                console.log("✅ Date filter success - new trips loaded:", data.data.length);
             } else {
-                // Don't clear trips, just show message that no trips found for this date
-                const persianDateString = `${persianDateObj.day} ${getPersianMonthName(persianDateObj.month.index)} ${persianDateObj.year}`;
-                setDateFilterMessage(`برای تاریخ ${persianDateString} سفری یافت نشد. سفرهای قبلی نمایش داده می‌شود.`);
-                console.log("🔍 No trips found for selected date, keeping current view");
+                // Server returned error, clear trips and show error message
+                setTrips([]);
+                setAllTrips([]);
+                setDateFilterMessage("خطا در دریافت اطلاعات سفر.");
+                console.log("🚨 Server error, cleared trip list");
             }
         } catch (error) {
             console.error("Error in date filter:", error);
-            // Don't clear trips on error, keep current state
-            setDateFilterMessage("خطا در جستجو. سفرهای قبلی نمایش داده می‌شود.");
-            console.log("🚨 Date filter error, keeping current trips");
+            // Clear trips on error for consistent behavior
+            setTrips([]);
+            setAllTrips([]);
+
+            let errorMessage = "خطا در جستجو.";
+
+            if (error.message.includes("تاریخ انتخابی نمی‌تواند در گذشته باشد")) {
+                errorMessage = "تاریخ انتخابی نمی‌تواند در گذشته باشد.";
+            } else if (error.message.includes("مبدا و مقصد الزامی است")) {
+                errorMessage = "لطفاً ابتدا جستجوی اولیه را انجام دهید.";
+            } else if (error.message.includes("Validation error")) {
+                errorMessage = "خطا در اعتبارسنجی تاریخ. لطفاً تاریخ معتبری انتخاب کنید.";
+            }
+
+            setDateFilterMessage(errorMessage);
+            console.log("🚨 Date filter error, cleared trips");
         } finally {
             setDateFilterLoading(false);
         }
@@ -1255,7 +1531,7 @@ export default function CreateBooking({
         <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-100">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
                 {/* Header Filer Controls and Slider date picker Section */}
-                {trips.length > 0 && (
+                {hasSearched && (
                     <div>
                         <SliderDatePicker
                             selectedDate={selectedFilterDate}
@@ -1264,34 +1540,236 @@ export default function CreateBooking({
                             loading={dateFilterLoading}
                             getPersianMonthName={getPersianMonthName}
                         />
-                        {dateFilterMessage && (
-                            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
-                                <div className="flex items-center">
-                                    <div className="flex-shrink-0">
-                                        <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
-                                            <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                                        </svg>
+
+                        {/* Trip Filter Control */}
+                        <div className="">
+                            {/* Filter Toggle Button */}
+                            {!showFilters && (
+                                <div className="mb-6 w-full">
+                                    <button
+                                        onClick={() => setShowFilters(true)}
+                                        className="inline-flex w-full items-center px-6 py-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl hover:from-blue-100 hover:to-indigo-100 hover:border-blue-300 transition-all duration-300 shadow-sm hover:shadow-md"
+                                    >
+                                        <div className="p-2 bg-blue-100 rounded-lg ml-3">
+                                            <Filter className="h-5 w-5 text-blue-600" />
+                                        </div>
+                                        <div className="text-right">
+                                            <div className="text-sm font-semibold text-gray-900">فیلتر سفرها</div>
+                                            <div className="text-xs text-gray-600">جستجو با مبدا، مقصد و تاریخ</div>
+                                        </div>
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* Advanced Filters */}
+                            <div className={`transition-all duration-700 ease-in-out overflow-hidden ${
+                                showFilters
+                                    ? 'max-h-screen opacity-100 mb-6 transform scale-100'
+                                    : 'max-h-0 opacity-0 mb-0 transform scale-95'
+                            }`}>
+                                <div className="bg-gradient-to-br from-gray-50 to-blue-50 rounded-2xl border border-gray-200 shadow-lg overflow-hidden transform transition-all duration-500">
+                                    {/* Filter Header */}
+                                    <div className="bg-white px-6 py-4 border-b border-gray-100">
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex items-center space-x-3 space-x-reverse">
+                                                <div className="p-2 bg-blue-100 rounded-lg">
+                                                    <Filter className="h-5 w-5 text-blue-600" />
+                                                </div>
+                                                <div>
+                                                    <h3 className="text-lg font-semibold text-gray-900">فیلتر سفرها</h3>
+                                                    <p className="text-sm text-gray-600">انتخاب مبدا، مقصد و تاریخ سفر</p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                onClick={() => setShowFilters(!showFilters)}
+                                                className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                                                title={showFilters ? 'بستن فیلترها' : 'باز کردن فیلترها'}
+                                            >
+                                                <ChevronLeft className={`h-4 w-4 transition-transform duration-300 ${showFilters ? 'rotate-90' : 'rotate-0'}`} />
+                                            </button>
+                                        </div>
                                     </div>
-                                    <div className="mr-3">
-                                        <p className="text-sm text-yellow-800">{dateFilterMessage}</p>
-                                    </div>
-                                    <div className="mr-auto pl-3">
-                                        <button
-                                            onClick={() => setDateFilterMessage(null)}
-                                            className="inline-flex rounded-md bg-yellow-50 p-1.5 text-yellow-500 hover:bg-yellow-100"
-                                        >
-                                            <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                                <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
-                                            </svg>
-                                        </button>
+
+                                    {/* Filter Content */}
+                                    <div className={`p-6 transition-all duration-500 delay-200 ${
+                                        showFilters
+                                            ? 'opacity-100 transform translate-y-0 scale-100'
+                                            : 'opacity-0 transform -translate-y-8 scale-95'
+                                    }`}>
+                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                            {/* Origin Field */}
+                                            <div className={`space-y-2 transition-all duration-500 delay-300 ${
+                                                showFilters
+                                                    ? 'opacity-100 transform translate-y-0'
+                                                    : 'opacity-0 transform translate-y-4'
+                                            }`}>
+                                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                    مبدا
+                                                </label>
+                                                <div className="relative">
+                                                    <select
+                                                        value={filterForm.origin}
+                                                        onChange={(e) => setFilterForm(prev => ({
+                                                            ...prev,
+                                                            origin: e.target.value,
+                                                            destination: e.target.value !== prev.origin ? "" : prev.destination // Reset destination when origin changes
+                                                        }))}
+                                                        className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer"
+                                                    >
+                                                        <option value="">انتخاب مبدا</option>
+                                                        {originCities.map((city) => (
+                                                            <option key={city} value={city}>
+                                                                {city}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                                                        <MapPin className="h-4 w-4 text-gray-400" />
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Swap Button */}
+                                            <div className={`flex items-end justify-center transition-all duration-500 delay-400 ${
+                                                showFilters
+                                                    ? 'opacity-100 transform translate-y-0'
+                                                    : 'opacity-0 transform translate-y-4'
+                                            }`}>
+                                                <button
+                                                    onClick={handleSwapOriginDestination}
+                                                    className="p-3 bg-blue-100 text-blue-600 hover:bg-blue-200 rounded-xl transition-all duration-200 hover:scale-105"
+                                                    title="تعویض مبدا و مقصد"
+                                                >
+                                                    <HiOutlineSwitchHorizontal className="h-5 w-5 transform rotate-180" />
+                                                </button>
+                                            </div>
+
+                                            {/* Destination Field */}
+                                            <div className={`space-y-2 transition-all duration-500 delay-500 ${
+                                                showFilters
+                                                    ? 'opacity-100 transform translate-y-0'
+                                                    : 'opacity-0 transform translate-y-4'
+                                            }`}>
+                                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                    مقصد
+                                                </label>
+                                                <div className="relative">
+                                                    <select
+                                                        value={filterForm.destination}
+                                                        onChange={(e) => setFilterForm(prev => ({...prev, destination: e.target.value}))}
+                                                        className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer"
+                                                    >
+                                                        <option value="">انتخاب مقصد</option>
+                                                        {getAvailableDestinations(filterForm.origin).map((city) => (
+                                                            <option key={city} value={city}>
+                                                                {city}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                                                        <MapPin className="h-4 w-4 text-gray-400" />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Date Selection */}
+                                        <div className={`mt-6 transition-all duration-500 delay-600 ${
+                                            showFilters
+                                                ? 'opacity-100 transform translate-y-0'
+                                                : 'opacity-0 transform translate-y-4'
+                                        }`}>
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                تاریخ سفر
+                                            </label>
+                                            <div className="relative group">
+                                                <DatePicker
+                                                    portal
+                                                    value={filterForm.departure_date}
+                                                    onChange={(date) => {
+                                                        setFilterForm(prev => ({
+                                                            ...prev,
+                                                            departure_date: date
+                                                        }));
+
+                                                        // Update selectedFilterDate to sync with slider
+                                                        if (date) {
+                                                            try {
+                                                                const gregorianDate = date.convert(gregorian).format("YYYY-MM-DD");
+                                                                const englishDate = convertToEnglishNumerals(gregorianDate);
+                                                                setSelectedFilterDate(englishDate);
+                                                            } catch (error) {
+                                                                console.error("Error updating selectedFilterDate:", error);
+                                                            }
+                                                        }
+                                                    }}
+                                                    calendar={persian}
+                                                    locale={afghanPersianLocale}
+                                                    calendarPosition="bottom-center"
+                                                    className="w-full"
+                                                    inputClass="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                                                    placeholder="انتخاب تاریخ سفر"
+                                                    title="تاریخ سفر را انتخاب کنید"
+                                                    format="YYYY/MM/DD"
+                                                    editable={false}
+                                                    showOtherDays={true}
+                                                    highlightToday={true}
+                                                    style={{ zIndex: 99999 }}
+                                                />
+                                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
+                                                    <Calendar className="h-4 w-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
+                                                </div>
+                                                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none z-10">
+                                                    <div className="w-2 h-2 bg-sky-500 rounded-full"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Filter Actions */}
+                                        <div className={`flex items-center justify-between mt-6 pt-6 border-t border-gray-200 transition-all duration-500 delay-700 ${
+                                            showFilters
+                                                ? 'opacity-100 transform translate-y-0'
+                                                : 'opacity-0 transform translate-y-4'
+                                        }`}>
+                                            <div className="flex items-center space-x-4 space-x-reverse">
+                                                <button
+                                                    onClick={handleFilterReset}
+                                                    className="inline-flex items-center px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors duration-200"
+                                                >
+                                                    <ArrowLeft className="w-4 h-4 ml-2 rotate-180" />
+                                                    پاک کردن
+                                                </button>
+                                            </div>
+
+                                            <div className="flex items-center space-x-4 space-x-reverse">
+                                                <button
+                                                    onClick={handleFilterApply}
+                                                    disabled={!filterForm.origin || !filterForm.destination || !filterForm.departure_date || loading}
+                                                    className="inline-flex items-center px-6 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed rounded-lg transition-colors duration-200"
+                                                >
+                                                    {loading ? (
+                                                        <>
+                                                            <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent ml-2"></div>
+                                                            در حال جستجو...
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <Search className="w-4 h-4 ml-2" />
+                                                            اعمال فیلتر
+                                                        </>
+                                                    )}
+                                                </button>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
-                        )}
+                        </div>
+
                     </div>
                 )}
                 {/* Header */}
-                {trips.length === 0 && (
+                {!hasSearched && (
                     <div className="text-center mb-8">
                         <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-sky-400 to-sky-600 rounded-full mb-4">
                             <Bus className="w-8 h-8 text-white" />
@@ -1303,7 +1781,7 @@ export default function CreateBooking({
                 ) }
 
                 {/* Search Form - Hide when results are shown */}
-                {trips.length === 0 && (
+                {!hasSearched && (
                     <Card className="mb-8 shadow border bg-white/80 backdrop-blur-sm">
                         <CardHeader className="bg-gradient-to-r from-sky-400 to-sky-600  rounded-t-lg">
                             <CardTitle className="flex items-center text-xl text-white">
@@ -1399,7 +1877,7 @@ export default function CreateBooking({
                 )}
 
                 {/* Search Results */}
-                {loading && trips.length === 0 && (
+                {loading && (
                     <Card className="shadow-xl border-0 bg-white/80 backdrop-blur-sm">
                         <CardContent className="p-8 text-center">
                             <div className="flex items-center justify-center space-x-3">
@@ -1412,7 +1890,7 @@ export default function CreateBooking({
                     </Card>
                 )}
 
-                {trips.length > 0 && (
+                {hasSearched && (
                     <Card className="shadow border bg-white/80 backdrop-blur-sm">
                         <CardHeader className="bg-gradient-to-r from-sky-400 to-sky-600 text-white rounded-t-lg">
                             <div className="flex justify-between items-center">
@@ -1427,12 +1905,20 @@ export default function CreateBooking({
                                         setSelectedFilterDate(null);
                                         setLoading(false);
                                         setErrors({});
+                                        setHasSearched(false); // Reset search state
                                         setSearchForm({
                                             origin: "",
                                             destination: "",
                                             departure_date: null,
                                             passengers: 1,
                                         });
+                                        setFilterForm({
+                                            origin: "",
+                                            destination: "",
+                                            departure_date: null,
+                                        });
+                                        setSelectedFilterDate(null);
+                                        setShowFilters(false);
                                     }}
                                     className="bg-sky-500 hover:bg-sky-400 text-white text-sm px-4 py-2 rounded-lg transition-colors duration-200 flex items-center"
                                 >
@@ -1442,8 +1928,9 @@ export default function CreateBooking({
                             </div>
                         </CardHeader>
                         <CardContent className="p-8">
-                            <div className="space-y-6">
-                                {trips.map((trip) => (
+                            {Array.isArray(trips) && trips.length > 0 ? (
+                                <div className="space-y-6">
+                                    {trips.map((trip) => (
                                     <div
                                         key={trip.id}
                                         className="border-2 border-gray-100 rounded-2xl p-6 hover:shadow-lg transition-all duration-300 bg-white"
@@ -1551,25 +2038,29 @@ export default function CreateBooking({
                                                 </Button>
                                             </div>
                                         </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <div className="text-center py-16">
+                                    <div className="w-20 h-20 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                                        <AlertCircle className="w-10 h-10 text-orange-500" />
                                     </div>
-                                ))}
-                            </div>
+                                    <h3 className="text-2xl font-semibold text-gray-900 mb-3">
+                                        سفری یافت نشد
+                                    </h3>
+                                    <p className="text-gray-600 mb-6">
+                                        برای تاریخ و مسیر انتخاب شده سفری موجود نیست.
+                                    </p>
+                                    <p className="text-sm text-gray-500">
+                                        تاریخ دیگری انتخاب کنید یا جستجوی جدیدی انجام دهید.
+                                    </p>
+                                </div>
+                            )}
                         </CardContent>
                     </Card>
                 )}
 
-                {trips.length === 0 && !loading && (
-                    <Card className="shadow border bg-white/80 backdrop-blur-sm">
-                        <CardContent className="text-center py-16">
-                            <div className="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                                <Search className="w-10 h-10 text-blue-500" />
-                            </div>
-                            <h3 className="text-2xl font-semibold text-gray-900 mb-3">
-                                هیچ سفری در لیست نیست
-                            </h3>
-                        </CardContent>
-                    </Card>
-                )}
             </div>
         </div>
     );
@@ -2497,6 +2988,18 @@ export default function CreateBooking({
     return (
         <AgencyLayout>
             <Head title="صدور بلیت" />
+
+            {/* Portal-based CSS for Persian Date Picker */}
+            <style dangerouslySetInnerHTML={{
+                __html: `
+                    .rmdp-container {
+                        z-index: 99999 !important;
+                    }
+                    .rmdp-calendar {
+                        z-index: 99999 !important;
+                    }
+                `
+            }} />
 
             <div className="space-y-6">
                 {/* Header */}
