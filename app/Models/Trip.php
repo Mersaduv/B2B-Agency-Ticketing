@@ -14,6 +14,8 @@ class Trip extends Model
         'route_id',
         'driver_id',
         'co_driver_id',
+        'schedule_id',
+        'vehicle_type_id',
         'trip_code',
         'description',
         'trip_type',
@@ -120,6 +122,16 @@ class Trip extends Model
         return $this->hasMany(TripSeat::class);
     }
 
+    public function schedule(): BelongsTo
+    {
+        return $this->belongsTo(TripSchedule::class, 'schedule_id');
+    }
+
+    public function vehicleType(): BelongsTo
+    {
+        return $this->belongsTo(VehicleType::class);
+    }
+
     public function isAvailable(): bool
     {
         return $this->is_active && $this->status === 'scheduled' && $this->available_seats > 0;
@@ -172,8 +184,13 @@ class Trip extends Model
 
     public function updateSeatAvailability(): void
     {
-        $occupiedSeats = $this->bookings()->whereIn('status', ['confirmed', 'completed'])->count();
-        $reservedSeats = $this->bookingHolds()->active()->count();
+        // Count seats based on TripSeat status
+        $paidSeats = $this->tripSeats()->where('status', 'paid')->count();
+        $holdSeats = $this->tripSeats()->where('status', 'hold')->count();
+        $bookedSeats = $this->tripSeats()->where('status', 'booked')->count(); // legacy
+
+        $occupiedSeats = $paidSeats + $bookedSeats;
+        $reservedSeats = $holdSeats;
 
         $this->update([
             'available_seats' => $this->total_seats - $occupiedSeats - $reservedSeats,

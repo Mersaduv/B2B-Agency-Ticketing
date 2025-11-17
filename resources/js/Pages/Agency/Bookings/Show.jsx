@@ -419,7 +419,7 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                                 <div className="flex-shrink-0">
                                     {booking.trip?.company?.logo ? (
                                         <div className="w-10 h-10 rounded-lg overflow-hidden border border-gray-200 shadow-sm bg-white">
-                                            <img 
+                                            <img
                                                 src={booking.trip.company.logo.startsWith('http') || booking.trip.company.logo.startsWith('/storage/') || booking.trip.company.logo.startsWith('/') ? booking.trip.company.logo : `/storage/${booking.trip.company.logo}`}
                                                 alt={booking.trip.company.name}
                                                 className="w-full h-full object-cover"
@@ -522,11 +522,9 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                                             <span className="text-sm text-gray-600">نوع صندلی:</span>
                                             <span className="font-medium">
                                                 {(() => {
-                                                    const seatType = booking.tripSeat?.seat_metadata?.type || booking.seat?.seat_type || 'standard';
-                                                    return seatType === 'vip' ? 'ویژه' :
-                                                           seatType === 'premium' ? 'ممتاز' :
-                                                           seatType === 'luxury' ? 'لوکس' :
-                                                           'عادی';
+                                                    const seatTypeRaw = booking.tripSeat?.seat_metadata?.type || booking.seat?.seat_type || 'standard';
+                                                    const seatType = (seatTypeRaw || '').toLowerCase();
+                                                    return seatType === 'vip' ? 'ویژه' : 'عادی';
                                                 })()}
                                             </span>
                                         </div>
@@ -664,7 +662,7 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                                                     <div key={index} className="flex justify-between items-center text-sm">
                                                         <span className="text-gray-600">
                                                             صندلی {seatDetail.seat_number}
-                                                            {seatDetail.type !== 'standard' && ` (${seatDetail.type})`}:
+                                                            {String(seatDetail.type || '').toLowerCase() === 'vip' && ' (VIP)'}:
                                                         </span>
                                                         <span className="font-medium">{formatCurrency(seatDetail.price)}</span>
                                                     </div>

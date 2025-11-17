@@ -59,9 +59,9 @@ class Seat extends Model
         return $this->status === 'available';
     }
 
-    public function isOccupied(): bool
+    public function isPaid(): bool
     {
-        return $this->status === 'occupied';
+        return $this->status === 'paid';
     }
 
     public function isReserved(): bool
@@ -122,10 +122,10 @@ class Seat extends Model
         ]);
     }
 
-    public function occupy(): void
+    public function markAsPaid(): void
     {
         $this->update([
-            'status' => 'occupied',
+            'status' => 'paid',
             'reserved_until' => null,
             'reserved_by' => null,
         ]);

@@ -27,7 +27,7 @@ import {
     formatDate,
 } from "@/Utils/formatters";
 import { HiOutlineSwitchHorizontal } from "react-icons/hi";
-
+import BusFront from "../../../../../public/images/BusFront.c6fc7cc5.svg";
 // Afghan Persian locale with Afghan month names
 const afghanPersianLocale = {
     name: "afghan_persian",
@@ -127,7 +127,7 @@ const AutocompleteInput = ({
     className = "",
     icon: Icon,
     iconClassName = "",
-    parentContainerId = null
+    parentContainerId = null,
 }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [inputValue, setInputValue] = useState(value || "");
@@ -144,7 +144,7 @@ const AutocompleteInput = ({
         if (inputValue === "") {
             setFilteredOptions(options);
         } else {
-            const filtered = options.filter(option =>
+            const filtered = options.filter((option) =>
                 option.toLowerCase().includes(inputValue.toLowerCase())
             );
             setFilteredOptions(filtered);
@@ -154,28 +154,31 @@ const AutocompleteInput = ({
     useEffect(() => {
         const handleClickOutside = (event) => {
             // بررسی اینکه آیا کلیک خارج از کل کامپوننت autocomplete بوده یا نه
-            if (containerRef.current && !containerRef.current.contains(event.target)) {
+            if (
+                containerRef.current &&
+                !containerRef.current.contains(event.target)
+            ) {
                 setIsOpen(false);
             }
         };
 
         const handleEscapeKey = (event) => {
-            if (event.key === 'Escape') {
+            if (event.key === "Escape") {
                 setIsOpen(false);
                 inputRef.current?.blur();
             }
         };
 
         if (isOpen) {
-            document.addEventListener('mousedown', handleClickOutside);
-            document.addEventListener('touchstart', handleClickOutside);
-            document.addEventListener('keydown', handleEscapeKey);
+            document.addEventListener("mousedown", handleClickOutside);
+            document.addEventListener("touchstart", handleClickOutside);
+            document.addEventListener("keydown", handleEscapeKey);
         }
 
         return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
-            document.removeEventListener('touchstart', handleClickOutside);
-            document.removeEventListener('keydown', handleEscapeKey);
+            document.removeEventListener("mousedown", handleClickOutside);
+            document.removeEventListener("touchstart", handleClickOutside);
+            document.removeEventListener("keydown", handleEscapeKey);
         };
     }, [isOpen]);
 
@@ -209,10 +212,13 @@ const AutocompleteInput = ({
                     }
                 };
 
-                parentContainer.addEventListener('click', handleParentClick);
+                parentContainer.addEventListener("click", handleParentClick);
 
                 return () => {
-                    parentContainer.removeEventListener('click', handleParentClick);
+                    parentContainer.removeEventListener(
+                        "click",
+                        handleParentClick
+                    );
                 };
             }
         }
@@ -232,7 +238,9 @@ const AutocompleteInput = ({
                     autoComplete="off"
                 />
                 {Icon && (
-                    <Icon className={`absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none ${iconClassName}`} />
+                    <Icon
+                        className={`absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none ${iconClassName}`}
+                    />
                 )}
             </div>
 
@@ -267,15 +275,21 @@ const AutocompleteInput = ({
 };
 
 // DatePicker Container Component
-const DatePickerContainer = ({ searchForm, setSearchForm, afghanPersianLocale }) => {
+const DatePickerContainer = ({
+    searchForm,
+    setSearchForm,
+    afghanPersianLocale,
+}) => {
     const datePickerRef = useRef(null);
 
     useEffect(() => {
-        const parentContainer = document.getElementById('AutocompleteInputParent-3');
+        const parentContainer = document.getElementById(
+            "AutocompleteInputParent-3"
+        );
         if (parentContainer) {
             const handleParentClick = (event) => {
                 // Check if click is not on the DatePicker input itself
-                const datePickerInput = parentContainer.querySelector('input');
+                const datePickerInput = parentContainer.querySelector("input");
                 if (!datePickerInput?.contains(event.target)) {
                     // Trigger DatePicker opening by focusing on input
                     if (datePickerInput) {
@@ -285,16 +299,19 @@ const DatePickerContainer = ({ searchForm, setSearchForm, afghanPersianLocale })
                 }
             };
 
-            parentContainer.addEventListener('click', handleParentClick);
+            parentContainer.addEventListener("click", handleParentClick);
 
             return () => {
-                parentContainer.removeEventListener('click', handleParentClick);
+                parentContainer.removeEventListener("click", handleParentClick);
             };
         }
     }, []);
 
     return (
-        <div id="AutocompleteInputParent-3" className="flex relative items-center p-2 px-4 bg-gray-50 hover:bg-gray-100 rounded-xl cursor-pointer">
+        <div
+            id="AutocompleteInputParent-3"
+            className="flex relative items-center p-2 px-4 bg-gray-50 hover:bg-gray-100 rounded-xl cursor-pointer"
+        >
             <Label
                 htmlFor="departure_date"
                 className="text-sm font-semibold text-gray-700 flex items-center cursor-pointer"
@@ -308,8 +325,14 @@ const DatePickerContainer = ({ searchForm, setSearchForm, afghanPersianLocale })
                     value={searchForm.departure_date}
                     onChange={(date) => {
                         if (date) {
-                            const manualFormat = `${date.year}/${date.month.index + 1}/${date.day}`;
-                            console.log("📅 DatePicker selected Persian:", manualFormat, date.month.index);
+                            const manualFormat = `${date.year}/${
+                                date.month.index + 1
+                            }/${date.day}`;
+                            console.log(
+                                "📅 DatePicker selected Persian:",
+                                manualFormat,
+                                date.month.index
+                            );
                         }
                         setSearchForm({
                             ...searchForm,
@@ -328,7 +351,7 @@ const DatePickerContainer = ({ searchForm, setSearchForm, afghanPersianLocale })
                     showOtherDays={true}
                     highlightToday={true}
                     minDate={new Date()}
-                    style={{ zIndex: 99999, width: '100%' }}
+                    style={{ zIndex: 99999, width: "100%" }}
                 />
             </div>
         </div>
@@ -336,7 +359,13 @@ const DatePickerContainer = ({ searchForm, setSearchForm, afghanPersianLocale })
 };
 
 // Slider Date Picker Component
-const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loading = false, getPersianMonthName }) => {
+const SliderDatePicker = ({
+    selectedDate,
+    onDateSelect,
+    availableTrips = [],
+    loading = false,
+    getPersianMonthName,
+}) => {
     const sliderRef = useRef(null);
 
     // Generate dates starting from today, extending 30 days (always from today forward)
@@ -349,32 +378,47 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
 
         console.log("🔥 Today in SliderDatePicker:", {
             gregorian: today.format("YYYY-MM-DD"),
-            persian: `${todayPersian.year}/${todayPersian.month.index + 1}/${todayPersian.day}`,
+            persian: `${todayPersian.year}/${todayPersian.month.index + 1}/${
+                todayPersian.day
+            }`,
             monthIndex: todayPersian.month.index,
-            monthName: getPersianMonthName(todayPersian.month.index)
+            monthName: getPersianMonthName(todayPersian.month.index),
         });
 
         // ALWAYS start from today (no going back to past dates)
         const startGregorianDate = new DateObject();
         console.log("🚀 Starting from today (fixed):", {
             today: startGregorianDate.format("YYYY-MM-DD"),
-            calendar: startGregorianDate.calendar?.name
+            calendar: startGregorianDate.calendar?.name,
         });
 
         // Generate 30 days starting from the Gregorian start date
         for (let i = 0; i < 30; i++) {
             // Add days to the Gregorian start date
-            const gregorianDate = new DateObject(startGregorianDate).add(i, "days");
+            const gregorianDate = new DateObject(startGregorianDate).add(
+                i,
+                "days"
+            );
 
             // CRITICAL FIX: Create a separate Persian date object to avoid contamination
-            const persianDate = new DateObject(gregorianDate).convert(persian, afghanPersianLocale);
+            const persianDate = new DateObject(gregorianDate).convert(
+                persian,
+                afghanPersianLocale
+            );
 
             // Ensure gregorianDate stays pure Gregorian - create a fresh copy
-            const pureGregorianDate = new DateObject(gregorianDate.format("YYYY-MM-DD"), { calendar: gregorian });
+            const pureGregorianDate = new DateObject(
+                gregorianDate.format("YYYY-MM-DD"),
+                { calendar: gregorian }
+            );
 
             // Check if this is today using manual format
-            const persianManualFormat = `${persianDate.year}/${persianDate.month.index + 1}/${persianDate.day}`;
-            const todayManualFormat = `${todayPersian.year}/${todayPersian.month.index + 1}/${todayPersian.day}`;
+            const persianManualFormat = `${persianDate.year}/${
+                persianDate.month.index + 1
+            }/${persianDate.day}`;
+            const todayManualFormat = `${todayPersian.year}/${
+                todayPersian.month.index + 1
+            }/${todayPersian.day}`;
             const isToday = persianManualFormat === todayManualFormat;
 
             // Debug the date creation process for first few dates
@@ -382,10 +426,14 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
                 console.log(`🔧 ULTIMATE FIX [${i}]:`, {
                     startGregorian: selectedDate || "today",
                     gregorianAfterAdd: pureGregorianDate.format("YYYY-MM-DD"),
-                    convertedPersian: `${persianDate.year}/${persianDate.month.index + 1}/${persianDate.day}`,
-                    fullDateFinal: convertToEnglishNumerals(pureGregorianDate.format("YYYY-MM-DD")),
+                    convertedPersian: `${persianDate.year}/${
+                        persianDate.month.index + 1
+                    }/${persianDate.day}`,
+                    fullDateFinal: convertToEnglishNumerals(
+                        pureGregorianDate.format("YYYY-MM-DD")
+                    ),
                     pureGregorianCalendar: pureGregorianDate.calendar?.name,
-                    persianCalendar: persianDate.calendar?.name
+                    persianCalendar: persianDate.calendar?.name,
                 });
             }
 
@@ -395,8 +443,10 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
                 dayName: getPersianDayName(persianDate.weekDay.index),
                 dayNumber: persianDate.day,
                 monthName: getPersianMonthName(persianDate.month.index),
-                fullDate: convertToEnglishNumerals(pureGregorianDate.format("YYYY-MM-DD")), // Pure Gregorian
-                isToday: isToday
+                fullDate: convertToEnglishNumerals(
+                    pureGregorianDate.format("YYYY-MM-DD")
+                ), // Pure Gregorian
+                isToday: isToday,
             });
         }
 
@@ -405,15 +455,25 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
 
     // Helper function to get Persian day names
     const getPersianDayName = (dayIndex) => {
-        const days = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنج‌شنبه', 'جمعه'];
+        const days = [
+            "شنبه",
+            "یکشنبه",
+            "دوشنبه",
+            "سه‌شنبه",
+            "چهارشنبه",
+            "پنج‌شنبه",
+            "جمعه",
+        ];
         return days[dayIndex];
     };
 
     // Check if date has available trips
     const hasTripsOnDate = (dateString) => {
         const normalizedDateString = convertToEnglishNumerals(dateString);
-        return availableTrips.some(trip =>
-            convertToEnglishNumerals(trip.departure_date) === normalizedDateString
+        return availableTrips.some(
+            (trip) =>
+                convertToEnglishNumerals(trip.departure_date) ===
+                normalizedDateString
         );
     };
 
@@ -423,9 +483,12 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
     useEffect(() => {
         if (selectedDate && sliderRef.current && dates.length > 0) {
             // CRITICAL FIX: Use normalized dates for finding index
-            const normalizedSelectedDate = convertToEnglishNumerals(selectedDate);
-            const selectedIndex = dates.findIndex(date =>
-                convertToEnglishNumerals(date.fullDate) === normalizedSelectedDate
+            const normalizedSelectedDate =
+                convertToEnglishNumerals(selectedDate);
+            const selectedIndex = dates.findIndex(
+                (date) =>
+                    convertToEnglishNumerals(date.fullDate) ===
+                    normalizedSelectedDate
             );
 
             console.log("🚀 Auto-scroll debug (using scrollIntoView):", {
@@ -433,7 +496,7 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
                 normalizedSelectedDate: normalizedSelectedDate,
                 selectedIndex: selectedIndex,
                 datesLength: dates.length,
-                firstDateFullDate: dates[0]?.fullDate
+                firstDateFullDate: dates[0]?.fullDate,
             });
 
             // scrollIntoView will handle centering automatically via ref callback
@@ -444,19 +507,22 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
     const scrollLeft = () => {
         if (sliderRef.current) {
             // In RTL, scrolling left means positive scrollLeft
-            sliderRef.current.scrollBy({ left: 200, behavior: 'smooth' });
+            sliderRef.current.scrollBy({ left: 200, behavior: "smooth" });
         }
     };
 
     const scrollRight = () => {
         if (sliderRef.current) {
             // In RTL, scrolling right means negative scrollLeft
-            sliderRef.current.scrollBy({ left: -200, behavior: 'smooth' });
+            sliderRef.current.scrollBy({ left: -200, behavior: "smooth" });
         }
     };
 
     return (
-        <div className="relative bg-white rounded-2xl shadow-lg border border-gray-100 p-4 mb-6" dir="rtl">
+        <div
+            className="relative bg-white rounded-2xl shadow-lg border border-gray-100 p-4 mb-6"
+            dir="rtl"
+        >
             <style>{`
                 .hide-scrollbar::-webkit-scrollbar {
                     display: none;
@@ -484,17 +550,22 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
                     ref={sliderRef}
                     className="flex-1 overflow-x-auto scroll-smooth hide-scrollbar"
                     style={{
-                        scrollbarWidth: 'none',
-                        msOverflowStyle: 'none',
-                        direction: 'rtl'
+                        scrollbarWidth: "none",
+                        msOverflowStyle: "none",
+                        direction: "rtl",
                     }}
                 >
                     <div className="flex gap-3 pb-2">
                         {dates.map((date, index) => {
                             // CRITICAL FIX: Normalize both dates for comparison
-                            const normalizedSelectedDate = selectedDate ? convertToEnglishNumerals(selectedDate) : null;
-                            const normalizedDateFullDate = convertToEnglishNumerals(date.fullDate);
-                            const isSelected = normalizedSelectedDate === normalizedDateFullDate;
+                            const normalizedSelectedDate = selectedDate
+                                ? convertToEnglishNumerals(selectedDate)
+                                : null;
+                            const normalizedDateFullDate =
+                                convertToEnglishNumerals(date.fullDate);
+                            const isSelected =
+                                normalizedSelectedDate ===
+                                normalizedDateFullDate;
                             const hasTrips = hasTripsOnDate(date.fullDate);
                             const isOutOfRange = date.isOutOfRange;
 
@@ -502,59 +573,82 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
                             if (index < 5) {
                                 console.log(`🎯 Selection debug [${index}]:`, {
                                     selectedDate: selectedDate,
-                                    normalizedSelectedDate: normalizedSelectedDate,
+                                    normalizedSelectedDate:
+                                        normalizedSelectedDate,
                                     dateFullDate: date.fullDate,
-                                    normalizedDateFullDate: normalizedDateFullDate,
+                                    normalizedDateFullDate:
+                                        normalizedDateFullDate,
                                     isSelected: isSelected,
-                                    persianDisplay: `${date.persian.year}/${date.persian.month.index + 1}/${date.persian.day}`
+                                    persianDisplay: `${date.persian.year}/${
+                                        date.persian.month.index + 1
+                                    }/${date.persian.day}`,
                                 });
                             }
 
                             return (
                                 <div
                                     key={index}
-                                    ref={isSelected ? (el) => {
-                                        // Auto-scroll to center selected item using scrollIntoView
-                                        if (el && selectedDate) {
-                                            console.log("🎯 scrollIntoView triggered for selected date:", {
-                                                selectedDate,
-                                                dateFullDate: date.fullDate,
-                                                index
-                                            });
+                                    ref={
+                                        isSelected
+                                            ? (el) => {
+                                                  // Auto-scroll to center selected item using scrollIntoView
+                                                  if (el && selectedDate) {
+                                                      console.log(
+                                                          "🎯 scrollIntoView triggered for selected date:",
+                                                          {
+                                                              selectedDate,
+                                                              dateFullDate:
+                                                                  date.fullDate,
+                                                              index,
+                                                          }
+                                                      );
 
-                                            // Use requestAnimationFrame to ensure element is fully rendered
-                                            requestAnimationFrame(() => {
-                                                setTimeout(() => {
-                                                    el.scrollIntoView({
-                                                        behavior: 'smooth',
-                                                        block: 'nearest',
-                                                        inline: 'center'
-                                                    });
+                                                      // Use requestAnimationFrame to ensure element is fully rendered
+                                                      requestAnimationFrame(
+                                                          () => {
+                                                              setTimeout(() => {
+                                                                  el.scrollIntoView(
+                                                                      {
+                                                                          behavior:
+                                                                              "smooth",
+                                                                          block: "nearest",
+                                                                          inline: "center",
+                                                                      }
+                                                                  );
 
-                                                    console.log("✅ scrollIntoView executed for date:", date.fullDate);
-                                                }, 150);
-                                            });
-                                        }
-                                    } : null}
+                                                                  console.log(
+                                                                      "✅ scrollIntoView executed for date:",
+                                                                      date.fullDate
+                                                                  );
+                                                              }, 150);
+                                                          }
+                                                      );
+                                                  }
+                                              }
+                                            : null
+                                    }
                                     onClick={() => {
                                         // Simply select the date - scrollIntoView will handle centering
-                                        console.log("🎯 Date clicked, will center via scrollIntoView:", {
-                                            clickedIndex: index,
-                                            clickedDate: date.fullDate
-                                        });
+                                        console.log(
+                                            "🎯 Date clicked, will center via scrollIntoView:",
+                                            {
+                                                clickedIndex: index,
+                                                clickedDate: date.fullDate,
+                                            }
+                                        );
 
                                         onDateSelect(date.fullDate);
                                     }}
                                     className={`flex-shrink-0 cursor-pointer rounded-xl p-4 text-center min-w-[100px] transition-all duration-200 ${
                                         isSelected
                                             ? isOutOfRange
-                                                ? 'bg-purple-600 text-white shadow-lg transform border-2 border-purple-400'
-                                                : 'bg-blue-600 text-white shadow-lg transform'
+                                                ? "bg-purple-600 text-white shadow-lg transform border-2 border-purple-400"
+                                                : "bg-blue-600 text-white shadow-lg transform"
                                             : hasTrips
-                                                ? isOutOfRange
-                                                    ? 'bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200'
-                                                    : 'bg-gray-50 hover:bg-gray-100 text-gray-800'
-                                                : 'bg-gray-50 text-gray-400 cursor-not-allowed opacity-60'
+                                            ? isOutOfRange
+                                                ? "bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200"
+                                                : "bg-gray-50 hover:bg-gray-100 text-gray-800"
+                                            : "bg-gray-50 text-gray-400 cursor-not-allowed opacity-60"
                                     }`}
                                 >
                                     <div className="text-sm font-medium mb-1">
@@ -566,11 +660,15 @@ const SliderDatePicker = ({ selectedDate, onDateSelect, availableTrips = [], loa
                                     <div className="text-sm">
                                         {date.monthName}
                                         {date.isToday && (
-                                            <div className="text-xs mt-1 opacity-75">امروز</div>
+                                            <div className="text-xs mt-1 opacity-75">
+                                                امروز
+                                            </div>
                                         )}
                                         {date.isOutOfRange && (
                                             <div className="text-xs mt-1 opacity-75">
-                                                {isSelected ? "انتخاب شده" : "جستجو شده"}
+                                                {isSelected
+                                                    ? "انتخاب شده"
+                                                    : "جستجو شده"}
                                             </div>
                                         )}
                                     </div>
@@ -662,8 +760,12 @@ export default function CreateBooking({
     useEffect(() => {
         if (hasSearched && !filterForm.origin && !filterForm.destination) {
             // Only initialize if filter form is empty
-            const origin = searchForm.origin || selectedTrip?.route?.origin || "";
-            const destination = searchForm.destination || selectedTrip?.route?.destination || "";
+            const origin =
+                searchForm.origin || selectedTrip?.route?.origin || "";
+            const destination =
+                searchForm.destination ||
+                selectedTrip?.route?.destination ||
+                "";
             const departure_date = searchForm.departure_date || null;
 
             setFilterForm({
@@ -675,16 +777,20 @@ export default function CreateBooking({
             // Set selectedFilterDate from search date
             if (departure_date) {
                 try {
-                    const gregorianDate = departure_date.convert(gregorian).format("YYYY-MM-DD");
+                    const gregorianDate = departure_date
+                        .convert(gregorian)
+                        .format("YYYY-MM-DD");
                     const englishDate = convertToEnglishNumerals(gregorianDate);
                     setSelectedFilterDate(englishDate);
                 } catch (error) {
-                    console.error("❌ Error setting initial selectedFilterDate:", error);
+                    console.error(
+                        "❌ Error setting initial selectedFilterDate:",
+                        error
+                    );
                 }
             }
         }
     }, [hasSearched]); // Only depend on hasSearched
-
 
     // Passenger form state
     // Supervisor/Group leader information
@@ -707,37 +813,59 @@ export default function CreateBooking({
 
     // Helper function to get Afghan Persian month names
     const getPersianMonthName = (monthIndex) => {
-        const months = ['حمل', 'ثور', 'جوزا', 'سرطان', 'اسد', 'سنبله', 'میزان', 'عقرب', 'قوس', 'جدی', 'دلو', 'حوت'];
+        const months = [
+            "حمل",
+            "ثور",
+            "جوزا",
+            "سرطان",
+            "اسد",
+            "سنبله",
+            "میزان",
+            "عقرب",
+            "قوس",
+            "جدی",
+            "دلو",
+            "حوت",
+        ];
         // monthIndex starts from 0: 0=حمل, 1=ثور, ..., 7=عقرب
         return months[monthIndex];
     };
 
     // Extract unique cities from routes for autocomplete
-    const originCities = [...new Set(routes.map(route => route.origin))].sort();
-    const destinationCities = [...new Set(routes.map(route => route.destination))].sort();
+    const originCities = [
+        ...new Set(routes.map((route) => route.origin)),
+    ].sort();
+    const destinationCities = [
+        ...new Set(routes.map((route) => route.destination)),
+    ].sort();
 
     // Filter control functions
     const handleSwapOriginDestination = () => {
         const newOrigin = filterForm.destination;
         const newDestination = filterForm.origin;
 
-        setFilterForm(prev => ({
+        setFilterForm((prev) => ({
             ...prev,
             origin: newOrigin,
             destination: newDestination,
         }));
 
         console.log("🔄 Swapping origin/destination:", {
-            from: { origin: filterForm.origin, destination: filterForm.destination },
+            from: {
+                origin: filterForm.origin,
+                destination: filterForm.destination,
+            },
             to: { origin: newOrigin, destination: newDestination },
             currentSelectedDate: selectedFilterDate,
-            filterFormDate: filterForm.departure_date ? filterForm.departure_date.format("YYYY/MM/DD") : null
+            filterFormDate: filterForm.departure_date
+                ? filterForm.departure_date.format("YYYY/MM/DD")
+                : null,
         });
     };
 
     const handleFilterApply = async () => {
         // Update searchForm state for UI consistency
-        setSearchForm(prev => ({
+        setSearchForm((prev) => ({
             ...prev,
             origin: filterForm.origin,
             destination: filterForm.destination,
@@ -745,15 +873,24 @@ export default function CreateBooking({
         }));
 
         // Use filter values directly for search to avoid state delay issues
-        if (filterForm.origin && filterForm.destination && filterForm.departure_date) {
+        if (
+            filterForm.origin &&
+            filterForm.destination &&
+            filterForm.departure_date
+        ) {
             setLoading(true);
             setErrors({});
 
             try {
-                
                 // Create search data using filter form values directly
-                const gregorianDate = filterForm.departure_date ? filterForm.departure_date.convert(gregorian).format("YYYY-MM-DD") : null;
-                const englishDate = gregorianDate ? convertToEnglishNumerals(gregorianDate) : null;
+                const gregorianDate = filterForm.departure_date
+                    ? filterForm.departure_date
+                          .convert(gregorian)
+                          .format("YYYY-MM-DD")
+                    : null;
+                const englishDate = gregorianDate
+                    ? convertToEnglishNumerals(gregorianDate)
+                    : null;
 
                 const searchData = {
                     origin: filterForm.origin,
@@ -767,7 +904,6 @@ export default function CreateBooking({
                     amenities: searchForm.amenities,
                     company: searchForm.company,
                 };
-
 
                 const response = await fetch("/agency/bookings/search-trips", {
                     method: "POST",
@@ -798,7 +934,10 @@ export default function CreateBooking({
                     }
 
                     if (responseTrips.length === 0) {
-                        setErrors({ general: "هیچ سفری برای معیارهای انتخاب شده یافت نشد." });
+                        setErrors({
+                            general:
+                                "هیچ سفری برای معیارهای انتخاب شده یافت نشد.",
+                        });
                     } else {
                         setErrors({}); // Clear errors on success
                     }
@@ -832,8 +971,8 @@ export default function CreateBooking({
     const getAvailableDestinations = (selectedOrigin) => {
         if (!selectedOrigin) return destinationCities;
         const availableDestinations = routes
-            .filter(route => route.origin === selectedOrigin)
-            .map(route => route.destination);
+            .filter((route) => route.origin === selectedOrigin)
+            .map((route) => route.destination);
         return [...new Set(availableDestinations)].sort();
     };
 
@@ -924,7 +1063,6 @@ export default function CreateBooking({
         setLoading(true);
 
         try {
-            
             // Convert Persian date to Gregorian date for the API
             let gregorianDate = "";
             if (searchForm.departure_date) {
@@ -939,7 +1077,9 @@ export default function CreateBooking({
                         day: persianDate.day,
                         calendar: persianDate.calendar?.name,
                         locale: persianDate.locale?.name,
-                        manualFormat: `${persianDate.year}/${persianDate.month.index + 1}/${persianDate.day}`
+                        manualFormat: `${persianDate.year}/${
+                            persianDate.month.index + 1
+                        }/${persianDate.day}`,
                     });
 
                     // Convert Persian date to Gregorian
@@ -950,7 +1090,12 @@ export default function CreateBooking({
                     gregorianDate = convertToEnglishNumerals(gregorianDate);
 
                     // Create manual Persian format to avoid formatting issues
-                    const manualPersianFormat = `${persianDate.year}/${String(persianDate.month.index + 1).padStart(2, '0')}/${String(persianDate.day).padStart(2, '0')}`;
+                    const manualPersianFormat = `${persianDate.year}/${String(
+                        persianDate.month.index + 1
+                    ).padStart(2, "0")}/${String(persianDate.day).padStart(
+                        2,
+                        "0"
+                    )}`;
 
                     console.log("✅ Final conversion:", {
                         persianInput: manualPersianFormat,
@@ -960,7 +1105,7 @@ export default function CreateBooking({
                         persianMonth: persianDate.month.index + 1,
                         gregorianMonth: gregorianDateObj.month.index + 1,
                         formatTest: persianDate.format("YYYY/MM/DD"),
-                        manualTest: manualPersianFormat
+                        manualTest: manualPersianFormat,
                     });
 
                     // Validate the converted date
@@ -1017,12 +1162,22 @@ export default function CreateBooking({
                 if (response.status === 422) {
                     try {
                         const errorData = await response.json();
-                        console.error("🚨 Main Search Validation errors (422):", errorData);
-                        console.error("🚨 Main Search Sent data:", formattedSearchForm);
-                        throw new Error(`Validation error: ${JSON.stringify(errorData)}`);
+                        console.error(
+                            "🚨 Main Search Validation errors (422):",
+                            errorData
+                        );
+                        console.error(
+                            "🚨 Main Search Sent data:",
+                            formattedSearchForm
+                        );
+                        throw new Error(
+                            `Validation error: ${JSON.stringify(errorData)}`
+                        );
                     } catch (parseError) {
                         console.error("🚨 Could not parse error response");
-                        throw new Error(`HTTP error! status: ${response.status}`);
+                        throw new Error(
+                            `HTTP error! status: ${response.status}`
+                        );
                     }
                 } else {
                     throw new Error(`HTTP error! status: ${response.status}`);
@@ -1039,16 +1194,38 @@ export default function CreateBooking({
                 if (searchForm.departure_date) {
                     try {
                         // We already have the Gregorian date that was sent to backend
-                        const formattedDate = convertToEnglishNumerals(gregorianDate);
+                        const formattedDate =
+                            convertToEnglishNumerals(gregorianDate);
 
                         const persianDateObj = searchForm.departure_date;
-                        const manualPersianDisplay = `${persianDateObj.year}/${persianDateObj.month.index + 1}/${persianDateObj.day}`;
+                        const manualPersianDisplay = `${persianDateObj.year}/${
+                            persianDateObj.month.index + 1
+                        }/${persianDateObj.day}`;
 
-                        console.log("📅 Setting slider with Gregorian date:", formattedDate);
-                        console.log("📅 Original Persian from DatePicker:", manualPersianDisplay);
+                        console.log(
+                            "📅 Setting slider with Gregorian date:",
+                            formattedDate
+                        );
+                        console.log(
+                            "📅 Original Persian from DatePicker:",
+                            manualPersianDisplay
+                        );
                         // Define getPersianMonthName inline since it's causing scope issues
                         const getMonthName = (monthIndex) => {
-                            const months = ['حمل', 'ثور', 'جوزا', 'سرطان', 'اسد', 'سنبله', 'میزان', 'عقرب', 'قوس', 'جدی', 'دلو', 'حوت'];
+                            const months = [
+                                "حمل",
+                                "ثور",
+                                "جوزا",
+                                "سرطان",
+                                "اسد",
+                                "سنبله",
+                                "میزان",
+                                "عقرب",
+                                "قوس",
+                                "جدی",
+                                "دلو",
+                                "حوت",
+                            ];
                             return months[monthIndex];
                         };
 
@@ -1056,7 +1233,7 @@ export default function CreateBooking({
                             formatted: persianDateObj.format("YYYY/MM/DD"),
                             manual: manualPersianDisplay,
                             monthIndex: persianDateObj.month.index,
-                            monthName: getMonthName(persianDateObj.month.index)
+                            monthName: getMonthName(persianDateObj.month.index),
                         });
 
                         setSelectedFilterDate(formattedDate);
@@ -1115,11 +1292,11 @@ export default function CreateBooking({
 
     const handleSeatSelect = (seat) => {
         if (seat.status === "free" || seat.status === "available") {
-            setSelectedSeats(prevSeats => {
-                const isSelected = prevSeats.find(s => s.id === seat.id);
+            setSelectedSeats((prevSeats) => {
+                const isSelected = prevSeats.find((s) => s.id === seat.id);
                 if (isSelected) {
                     // Remove seat if already selected
-                    return prevSeats.filter(s => s.id !== seat.id);
+                    return prevSeats.filter((s) => s.id !== seat.id);
                 } else {
                     // Add seat to selection
                     return [...prevSeats, seat];
@@ -1134,8 +1311,12 @@ export default function CreateBooking({
     const handleSupervisorFormSubmit = (e) => {
         e.preventDefault();
         // Validate required fields
-        if (!supervisorForm.supervisor_name || !supervisorForm.supervisor_phone ||
-            !supervisorForm.supervisor_national_id || !supervisorForm.supervisor_gender) {
+        if (
+            !supervisorForm.supervisor_name ||
+            !supervisorForm.supervisor_phone ||
+            !supervisorForm.supervisor_national_id ||
+            !supervisorForm.supervisor_gender
+        ) {
             alert("لطفاً تمام فیلدهای اجباری را تکمیل کنید");
             return;
         }
@@ -1170,9 +1351,13 @@ export default function CreateBooking({
             }
 
             // Generate a group booking ID for multiple seats
-            const groupBookingId = selectedSeats.length > 1 ?
-                `GRP-${Date.now()}-${Math.random().toString(36).substr(2, 9).toUpperCase()}` :
-                null;
+            const groupBookingId =
+                selectedSeats.length > 1
+                    ? `GRP-${Date.now()}-${Math.random()
+                          .toString(36)
+                          .substr(2, 9)
+                          .toUpperCase()}`
+                    : null;
 
             // Create SINGLE booking request with multiple seats (FIXED BUG)
             const requestData = {
@@ -1185,22 +1370,27 @@ export default function CreateBooking({
                 passenger_address: supervisorForm.supervisor_address,
                 emergency_contact_name: supervisorForm.emergency_contact_name,
                 emergency_contact_phone: supervisorForm.emergency_contact_phone,
-                booking_type: selectedSeats.length > 1 ? 'group' : supervisorForm.booking_type,
+                booking_type:
+                    selectedSeats.length > 1
+                        ? "group"
+                        : supervisorForm.booking_type,
                 special_requirements: supervisorForm.special_requirements,
                 payment_method: supervisorForm.payment_method,
                 discount_amount: supervisorForm.discount_amount,
                 tax_amount: supervisorForm.tax_amount,
                 trip_id: selectedTrip.id,
                 // Send ALL selected seats in a single request
-                selected_seats: selectedSeats.map(seat => ({
+                selected_seats: selectedSeats.map((seat) => ({
                     seat_id: seat.id,
-                    seat_number: seat.seat_number
+                    seat_number: seat.seat_number,
                 })),
                 group_booking_id: groupBookingId,
                 group_size: selectedSeats.length,
             };
 
-            console.log(`Creating booking for ${selectedSeats.length} seats...`);
+            console.log(
+                `Creating booking for ${selectedSeats.length} seats...`
+            );
 
             // Send SINGLE request instead of multiple requests
             const response = await fetch("/agency/bookings/batch", {
@@ -1214,20 +1404,23 @@ export default function CreateBooking({
             if (!response.ok) {
                 const responseText = await response.text();
                 throw new Error(`HTTP ${response.status}: ${responseText}`);
-// ...
+                // ...
             }
 
             const contentType = response.headers.get("content-type");
             if (!contentType || !contentType.includes("application/json")) {
                 const responseText = await response.text();
-                throw new Error("Server returned non-JSON response: " + responseText.substring(0, 200));
+                throw new Error(
+                    "Server returned non-JSON response: " +
+                        responseText.substring(0, 200)
+                );
             }
 
             const result = await response.json();
 
             if (!result.success) {
                 console.error("Booking failed:", result);
-                throw new Error(result.message || 'خطا در ایجاد بلیت');
+                throw new Error(result.message || "خطا در ایجاد بلیت");
             }
 
             console.log("Booking created successfully:", result);
@@ -1237,11 +1430,15 @@ export default function CreateBooking({
                 router.get(`/agency/bookings/${result.data.booking_id}`);
             } else {
                 // For group bookings, redirect to bookings list with success message
-                router.get('/agency/bookings', {}, {
-                    onSuccess: () => {
-                        // Success message will be handled by the next page
+                router.get(
+                    "/agency/bookings",
+                    {},
+                    {
+                        onSuccess: () => {
+                            // Success message will be handled by the next page
+                        },
                     }
-                });
+                );
             }
         } catch (error) {
             console.error("Error creating bookings:", error);
@@ -1300,7 +1497,6 @@ export default function CreateBooking({
         }
     };
 
-
     const getOccupancyColor = (percentage) => {
         if (percentage < 50) return "text-green-600 bg-green-50";
         if (percentage < 80) return "text-yellow-600 bg-yellow-50";
@@ -1331,55 +1527,65 @@ export default function CreateBooking({
             setDateFilterMessage(null); // Clear previous messages
 
             // CRITICAL FIX: selectedDate is already Gregorian, use it directly
-            console.log("🔍 Input selectedDate (should be Gregorian):", selectedDate);
+            console.log(
+                "🔍 Input selectedDate (should be Gregorian):",
+                selectedDate
+            );
 
             // Create Gregorian DateObject to ensure proper calendar
-            const gregorianDateObj = new DateObject(selectedDate, { calendar: gregorian });
+            const gregorianDateObj = new DateObject(selectedDate, {
+                calendar: gregorian,
+            });
             console.log("🔍 Gregorian DateObject created:", {
                 formatted: gregorianDateObj.format("YYYY-MM-DD"),
                 calendar: gregorianDateObj.calendar?.name,
                 year: gregorianDateObj.year,
                 month: gregorianDateObj.month.index + 1,
-                day: gregorianDateObj.day
+                day: gregorianDateObj.day,
             });
 
             // Convert to Persian for UI state only
-            const persianDateObj = gregorianDateObj.convert(persian, afghanPersianLocale);
+            const persianDateObj = gregorianDateObj.convert(
+                persian,
+                afghanPersianLocale
+            );
             console.log("🔍 Persian conversion for UI:", {
                 year: persianDateObj.year,
                 month: persianDateObj.month.index + 1,
                 day: persianDateObj.day,
-                calendar: persianDateObj.calendar?.name
+                calendar: persianDateObj.calendar?.name,
             });
 
             // Update searchForm with Persian date for UI consistency
             const updatedSearchForm = {
                 ...searchForm,
-                departure_date: persianDateObj
+                departure_date: persianDateObj,
             };
 
             console.log("🔄 Date filter - fetching new trips for:", {
                 selectedDate: selectedDate,
-                persianDate: `${persianDateObj.year}/${persianDateObj.month.index + 1}/${persianDateObj.day}`,
+                persianDate: `${persianDateObj.year}/${
+                    persianDateObj.month.index + 1
+                }/${persianDateObj.day}`,
                 origin: searchForm.origin,
-                destination: searchForm.destination
+                destination: searchForm.destination,
             });
 
             // Use same search logic as handleSearch but without UI state changes
-            
+
             // CRITICAL FIX: Use selectedDate directly (it's already Gregorian) instead of converting
             const gregorianDate = convertToEnglishNumerals(selectedDate);
             console.log("🎯 Final Gregorian date for API:", {
                 originalSelectedDate: selectedDate,
                 processedGregorianDate: gregorianDate,
-                type: typeof gregorianDate
+                type: typeof gregorianDate,
             });
 
             // Validate required fields before sending
             if (!searchForm.origin || !searchForm.destination) {
                 console.error("🚨 Missing origin or destination:", {
                     origin: searchForm.origin,
-                    destination: searchForm.destination
+                    destination: searchForm.destination,
                 });
                 throw new Error("مبدا و مقصد الزامی است");
             }
@@ -1399,7 +1605,7 @@ export default function CreateBooking({
             if (selectedDateObj < today) {
                 console.error("🚨 Date is in the past:", {
                     selectedDate: gregorianDate,
-                    today: today.toISOString().split('T')[0]
+                    today: today.toISOString().split("T")[0],
                 });
                 throw new Error("تاریخ انتخابی نمی‌تواند در گذشته باشد");
             }
@@ -1409,13 +1615,13 @@ export default function CreateBooking({
                 destination: String(searchForm.destination).trim(),
                 departure_date: gregorianDate,
                 passengers: parseInt(searchForm.passengers) || 1,
-                trip_type: searchForm.trip_type || 'one_way'
+                trip_type: searchForm.trip_type || "one_way",
             };
 
             console.log("🎯 Sending Date Filter API request with:", {
                 originalDate: selectedDate,
                 gregorianDate,
-                searchFormState: searchForm
+                searchFormState: searchForm,
             });
 
             const response = await fetch("/agency/bookings/search-trips", {
@@ -1432,12 +1638,22 @@ export default function CreateBooking({
                 if (response.status === 422) {
                     try {
                         const errorData = await response.json();
-                        console.error("🚨 Date Filter Validation errors (422):", errorData);
-                        console.error("🚨 Date Filter Sent data:", formattedSearchForm);
-                        throw new Error(`Validation error: ${JSON.stringify(errorData)}`);
+                        console.error(
+                            "🚨 Date Filter Validation errors (422):",
+                            errorData
+                        );
+                        console.error(
+                            "🚨 Date Filter Sent data:",
+                            formattedSearchForm
+                        );
+                        throw new Error(
+                            `Validation error: ${JSON.stringify(errorData)}`
+                        );
                     } catch (parseError) {
                         console.error("🚨 Could not parse error response");
-                        throw new Error(`HTTP error! status: ${response.status}`);
+                        throw new Error(
+                            `HTTP error! status: ${response.status}`
+                        );
                     }
                 } else {
                     throw new Error(`HTTP error! status: ${response.status}`);
@@ -1452,15 +1668,26 @@ export default function CreateBooking({
                     setAllTrips(data.data);
                     setDateFilterMessage(null); // Clear message on success
 
-                    console.log("✅ Date filter success - new trips loaded:", data.data.length);
+                    console.log(
+                        "✅ Date filter success - new trips loaded:",
+                        data.data.length
+                    );
                 } else {
                     // Clear trips if no data found for selected date
                     setTrips([]);
                     setAllTrips([]);
 
-                    const persianDateString = `${persianDateObj.day} ${getPersianMonthName(persianDateObj.month.index)} ${persianDateObj.year}`;
-                    setDateFilterMessage(`برای تاریخ ${persianDateString} سفری یافت نشد.`);
-                    console.log("🔍 No trips found for selected date, cleared trip list");
+                    const persianDateString = `${
+                        persianDateObj.day
+                    } ${getPersianMonthName(persianDateObj.month.index)} ${
+                        persianDateObj.year
+                    }`;
+                    setDateFilterMessage(
+                        `برای تاریخ ${persianDateString} سفری یافت نشد.`
+                    );
+                    console.log(
+                        "🔍 No trips found for selected date, cleared trip list"
+                    );
                 }
 
                 // Update the searchForm.departure_date for consistency in both cases
@@ -1480,12 +1707,15 @@ export default function CreateBooking({
 
             let errorMessage = "خطا در جستجو.";
 
-            if (error.message.includes("تاریخ انتخابی نمی‌تواند در گذشته باشد")) {
+            if (
+                error.message.includes("تاریخ انتخابی نمی‌تواند در گذشته باشد")
+            ) {
                 errorMessage = "تاریخ انتخابی نمی‌تواند در گذشته باشد.";
             } else if (error.message.includes("مبدا و مقصد الزامی است")) {
                 errorMessage = "لطفاً ابتدا جستجوی اولیه را انجام دهید.";
             } else if (error.message.includes("Validation error")) {
-                errorMessage = "خطا در اعتبارسنجی تاریخ. لطفاً تاریخ معتبری انتخاب کنید.";
+                errorMessage =
+                    "خطا در اعتبارسنجی تاریخ. لطفاً تاریخ معتبری انتخاب کنید.";
             }
 
             setDateFilterMessage(errorMessage);
@@ -1494,7 +1724,6 @@ export default function CreateBooking({
             setDateFilterLoading(false);
         }
     };
-
 
     // Check if all required fields are filled
     const isSearchFormValid = () => {
@@ -1543,19 +1772,25 @@ export default function CreateBooking({
                                             <Filter className="h-5 w-5 text-blue-600" />
                                         </div>
                                         <div className="text-right">
-                                            <div className="text-sm font-semibold text-gray-900">فیلتر سفرها</div>
-                                            <div className="text-xs text-gray-600">جستجو با مبدا، مقصد و تاریخ</div>
+                                            <div className="text-sm font-semibold text-gray-900">
+                                                فیلتر سفرها
+                                            </div>
+                                            <div className="text-xs text-gray-600">
+                                                جستجو با مبدا، مقصد و تاریخ
+                                            </div>
                                         </div>
                                     </button>
                                 </div>
                             )}
 
                             {/* Advanced Filters */}
-                            <div className={`transition-all duration-700 ease-in-out overflow-hidden ${
-                                showFilters
-                                    ? 'max-h-screen opacity-100 mb-6 transform scale-100'
-                                    : 'max-h-0 opacity-0 mb-0 transform scale-95'
-                            }`}>
+                            <div
+                                className={`transition-all duration-700 ease-in-out overflow-hidden ${
+                                    showFilters
+                                        ? "max-h-screen opacity-100 mb-6 transform scale-100"
+                                        : "max-h-0 opacity-0 mb-0 transform scale-95"
+                                }`}
+                            >
                                 <div className="bg-gradient-to-br from-gray-50 to-blue-50 rounded-2xl border border-gray-200 shadow-lg overflow-hidden transform transition-all duration-500">
                                     {/* Filter Header */}
                                     <div className="bg-white px-6 py-4 border-b border-gray-100">
@@ -1565,52 +1800,93 @@ export default function CreateBooking({
                                                     <Filter className="h-5 w-5 text-blue-600" />
                                                 </div>
                                                 <div>
-                                                    <h3 className="text-lg font-semibold text-gray-900">فیلتر سفرها</h3>
-                                                    <p className="text-sm text-gray-600">انتخاب مبدا، مقصد و تاریخ سفر</p>
+                                                    <h3 className="text-lg font-semibold text-gray-900">
+                                                        فیلتر سفرها
+                                                    </h3>
+                                                    <p className="text-sm text-gray-600">
+                                                        انتخاب مبدا، مقصد و
+                                                        تاریخ سفر
+                                                    </p>
                                                 </div>
                                             </div>
                                             <button
-                                                onClick={() => setShowFilters(!showFilters)}
+                                                onClick={() =>
+                                                    setShowFilters(!showFilters)
+                                                }
                                                 className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                                                title={showFilters ? 'بستن فیلترها' : 'باز کردن فیلترها'}
+                                                title={
+                                                    showFilters
+                                                        ? "بستن فیلترها"
+                                                        : "باز کردن فیلترها"
+                                                }
                                             >
-                                                <ChevronLeft className={`h-4 w-4 transition-transform duration-300 ${showFilters ? 'rotate-90' : 'rotate-0'}`} />
+                                                <ChevronLeft
+                                                    className={`h-4 w-4 transition-transform duration-300 ${
+                                                        showFilters
+                                                            ? "rotate-90"
+                                                            : "rotate-0"
+                                                    }`}
+                                                />
                                             </button>
                                         </div>
                                     </div>
 
                                     {/* Filter Content */}
-                                    <div className={`p-6 transition-all duration-500 delay-200 ${
-                                        showFilters
-                                            ? 'opacity-100 transform translate-y-0 scale-100'
-                                            : 'opacity-0 transform -translate-y-8 scale-95'
-                                    }`}>
+                                    <div
+                                        className={`p-6 transition-all duration-500 delay-200 ${
+                                            showFilters
+                                                ? "opacity-100 transform translate-y-0 scale-100"
+                                                : "opacity-0 transform -translate-y-8 scale-95"
+                                        }`}
+                                    >
                                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                             {/* Origin Field */}
-                                            <div className={`space-y-2 transition-all duration-500 delay-300 ${
-                                                showFilters
-                                                    ? 'opacity-100 transform translate-y-0'
-                                                    : 'opacity-0 transform translate-y-4'
-                                            }`}>
+                                            <div
+                                                className={`space-y-2 transition-all duration-500 delay-300 ${
+                                                    showFilters
+                                                        ? "opacity-100 transform translate-y-0"
+                                                        : "opacity-0 transform translate-y-4"
+                                                }`}
+                                            >
                                                 <label className="block text-sm font-medium text-gray-700 mb-2">
                                                     مبدا
                                                 </label>
                                                 <div className="relative">
                                                     <select
-                                                        value={filterForm.origin}
-                                                        onChange={(e) => setFilterForm(prev => ({
-                                                            ...prev,
-                                                            origin: e.target.value,
-                                                            destination: e.target.value !== prev.origin ? "" : prev.destination // Reset destination when origin changes
-                                                        }))}
+                                                        value={
+                                                            filterForm.origin
+                                                        }
+                                                        onChange={(e) =>
+                                                            setFilterForm(
+                                                                (prev) => ({
+                                                                    ...prev,
+                                                                    origin: e
+                                                                        .target
+                                                                        .value,
+                                                                    destination:
+                                                                        e.target
+                                                                            .value !==
+                                                                        prev.origin
+                                                                            ? ""
+                                                                            : prev.destination, // Reset destination when origin changes
+                                                                })
+                                                            )
+                                                        }
                                                         className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer"
                                                     >
-                                                        <option value="">انتخاب مبدا</option>
-                                                        {originCities.map((city) => (
-                                                            <option key={city} value={city}>
-                                                                {city}
-                                                            </option>
-                                                        ))}
+                                                        <option value="">
+                                                            انتخاب مبدا
+                                                        </option>
+                                                        {originCities.map(
+                                                            (city) => (
+                                                                <option
+                                                                    key={city}
+                                                                    value={city}
+                                                                >
+                                                                    {city}
+                                                                </option>
+                                                            )
+                                                        )}
                                                     </select>
                                                     <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                                                         <MapPin className="h-4 w-4 text-gray-400" />
@@ -1619,13 +1895,17 @@ export default function CreateBooking({
                                             </div>
 
                                             {/* Swap Button */}
-                                            <div className={`flex items-end justify-center transition-all duration-500 delay-400 ${
-                                                showFilters
-                                                    ? 'opacity-100 transform translate-y-0'
-                                                    : 'opacity-0 transform translate-y-4'
-                                            }`}>
+                                            <div
+                                                className={`flex items-end justify-center transition-all duration-500 delay-400 ${
+                                                    showFilters
+                                                        ? "opacity-100 transform translate-y-0"
+                                                        : "opacity-0 transform translate-y-4"
+                                                }`}
+                                            >
                                                 <button
-                                                    onClick={handleSwapOriginDestination}
+                                                    onClick={
+                                                        handleSwapOriginDestination
+                                                    }
                                                     className="p-3 bg-blue-100 text-blue-600 hover:bg-blue-200 rounded-xl transition-all duration-200 hover:scale-105"
                                                     title="تعویض مبدا و مقصد"
                                                 >
@@ -1634,23 +1914,43 @@ export default function CreateBooking({
                                             </div>
 
                                             {/* Destination Field */}
-                                            <div className={`space-y-2 transition-all duration-500 delay-500 ${
-                                                showFilters
-                                                    ? 'opacity-100 transform translate-y-0'
-                                                    : 'opacity-0 transform translate-y-4'
-                                            }`}>
+                                            <div
+                                                className={`space-y-2 transition-all duration-500 delay-500 ${
+                                                    showFilters
+                                                        ? "opacity-100 transform translate-y-0"
+                                                        : "opacity-0 transform translate-y-4"
+                                                }`}
+                                            >
                                                 <label className="block text-sm font-medium text-gray-700 mb-2">
                                                     مقصد
                                                 </label>
                                                 <div className="relative">
                                                     <select
-                                                        value={filterForm.destination}
-                                                        onChange={(e) => setFilterForm(prev => ({...prev, destination: e.target.value}))}
+                                                        value={
+                                                            filterForm.destination
+                                                        }
+                                                        onChange={(e) =>
+                                                            setFilterForm(
+                                                                (prev) => ({
+                                                                    ...prev,
+                                                                    destination:
+                                                                        e.target
+                                                                            .value,
+                                                                })
+                                                            )
+                                                        }
                                                         className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer"
                                                     >
-                                                        <option value="">انتخاب مقصد</option>
-                                                        {getAvailableDestinations(filterForm.origin).map((city) => (
-                                                            <option key={city} value={city}>
+                                                        <option value="">
+                                                            انتخاب مقصد
+                                                        </option>
+                                                        {getAvailableDestinations(
+                                                            filterForm.origin
+                                                        ).map((city) => (
+                                                            <option
+                                                                key={city}
+                                                                value={city}
+                                                            >
                                                                 {city}
                                                             </option>
                                                         ))}
@@ -1663,32 +1963,54 @@ export default function CreateBooking({
                                         </div>
 
                                         {/* Date Selection */}
-                                        <div className={`mt-6 transition-all duration-500 delay-600 ${
-                                            showFilters
-                                                ? 'opacity-100 transform translate-y-0'
-                                                : 'opacity-0 transform translate-y-4'
-                                        }`}>
+                                        <div
+                                            className={`mt-6 transition-all duration-500 delay-600 ${
+                                                showFilters
+                                                    ? "opacity-100 transform translate-y-0"
+                                                    : "opacity-0 transform translate-y-4"
+                                            }`}
+                                        >
                                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                                 تاریخ سفر
                                             </label>
                                             <div className="relative group">
                                                 <DatePicker
                                                     portal
-                                                    value={filterForm.departure_date}
+                                                    value={
+                                                        filterForm.departure_date
+                                                    }
                                                     onChange={(date) => {
-                                                        setFilterForm(prev => ({
-                                                            ...prev,
-                                                            departure_date: date
-                                                        }));
+                                                        setFilterForm(
+                                                            (prev) => ({
+                                                                ...prev,
+                                                                departure_date:
+                                                                    date,
+                                                            })
+                                                        );
 
                                                         // Update selectedFilterDate to sync with slider
                                                         if (date) {
                                                             try {
-                                                                const gregorianDate = date.convert(gregorian).format("YYYY-MM-DD");
-                                                                const englishDate = convertToEnglishNumerals(gregorianDate);
-                                                                setSelectedFilterDate(englishDate);
+                                                                const gregorianDate =
+                                                                    date
+                                                                        .convert(
+                                                                            gregorian
+                                                                        )
+                                                                        .format(
+                                                                            "YYYY-MM-DD"
+                                                                        );
+                                                                const englishDate =
+                                                                    convertToEnglishNumerals(
+                                                                        gregorianDate
+                                                                    );
+                                                                setSelectedFilterDate(
+                                                                    englishDate
+                                                                );
                                                             } catch (error) {
-                                                                console.error("Error updating selectedFilterDate:", error);
+                                                                console.error(
+                                                                    "Error updating selectedFilterDate:",
+                                                                    error
+                                                                );
                                                             }
                                                         }
                                                     }}
@@ -1715,11 +2037,13 @@ export default function CreateBooking({
                                         </div>
 
                                         {/* Filter Actions */}
-                                        <div className={`flex items-center justify-between mt-6 pt-6 border-t border-gray-200 transition-all duration-500 delay-700 ${
-                                            showFilters
-                                                ? 'opacity-100 transform translate-y-0'
-                                                : 'opacity-0 transform translate-y-4'
-                                        }`}>
+                                        <div
+                                            className={`flex items-center justify-between mt-6 pt-6 border-t border-gray-200 transition-all duration-500 delay-700 ${
+                                                showFilters
+                                                    ? "opacity-100 transform translate-y-0"
+                                                    : "opacity-0 transform translate-y-4"
+                                            }`}
+                                        >
                                             <div className="flex items-center space-x-4 space-x-reverse">
                                                 <button
                                                     onClick={handleFilterReset}
@@ -1733,7 +2057,12 @@ export default function CreateBooking({
                                             <div className="flex items-center space-x-4 space-x-reverse">
                                                 <button
                                                     onClick={handleFilterApply}
-                                                    disabled={!filterForm.origin || !filterForm.destination || !filterForm.departure_date || loading}
+                                                    disabled={
+                                                        !filterForm.origin ||
+                                                        !filterForm.destination ||
+                                                        !filterForm.departure_date ||
+                                                        loading
+                                                    }
                                                     className="inline-flex items-center px-6 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed rounded-lg transition-colors duration-200"
                                                 >
                                                     {loading ? (
@@ -1754,7 +2083,6 @@ export default function CreateBooking({
                                 </div>
                             </div>
                         </div>
-
                     </div>
                 )}
                 {/* Header */}
@@ -1767,7 +2095,7 @@ export default function CreateBooking({
                             جستجوی سفر
                         </h1>
                     </div>
-                ) }
+                )}
 
                 {/* Search Form - Hide when results are shown */}
                 {!hasSearched && (
@@ -1782,7 +2110,10 @@ export default function CreateBooking({
                             <form onSubmit={handleSearch} className="space-y-8">
                                 {/* Basic Search */}
                                 <div className="flex flex-col gap-6 max-w-sm mx-auto">
-                                    <div id="AutocompleteInputParent-1" className="flex relative items-center p-2 px-4 bg-gray-50 hover:bg-gray-100 rounded-xl cursor-pointer">
+                                    <div
+                                        id="AutocompleteInputParent-1"
+                                        className="flex relative items-center p-2 px-4 bg-gray-50 hover:bg-gray-100 rounded-xl cursor-pointer"
+                                    >
                                         <Label
                                             htmlFor="origin"
                                             className="text-sm font-semibold text-gray-700 flex items-center cursor-pointer"
@@ -1806,7 +2137,10 @@ export default function CreateBooking({
                                         <LucideArrowDownNarrowWide className="w-10 h-10 ml-2 text-blue-500" />
                                     </div>
 
-                                    <div id="AutocompleteInputParent-2" className="flex relative items-center p-2 px-4 bg-gray-50 hover:bg-gray-100 rounded-xl cursor-pointer">
+                                    <div
+                                        id="AutocompleteInputParent-2"
+                                        className="flex relative items-center p-2 px-4 bg-gray-50 hover:bg-gray-100 rounded-xl cursor-pointer"
+                                    >
                                         <Label
                                             htmlFor="destination"
                                             className="text-sm font-semibold text-gray-700 flex items-center cursor-pointer"
@@ -1821,7 +2155,9 @@ export default function CreateBooking({
                                                     destination: value,
                                                 })
                                             }
-                                            options={getAvailableDestinations(searchForm.origin)}
+                                            options={getAvailableDestinations(
+                                                searchForm.origin
+                                            )}
                                             placeholder={"مقصد پایان سفر"}
                                             className="h-16 w-full bg-transparent text-right"
                                             parentContainerId="AutocompleteInputParent-2"
@@ -1832,7 +2168,9 @@ export default function CreateBooking({
                                     <DatePickerContainer
                                         searchForm={searchForm}
                                         setSearchForm={setSearchForm}
-                                        afghanPersianLocale={afghanPersianLocale}
+                                        afghanPersianLocale={
+                                            afghanPersianLocale
+                                        }
                                     />
                                 </div>
 
@@ -1840,7 +2178,9 @@ export default function CreateBooking({
                                 <div className="flex justify-center py-6">
                                     <Button
                                         type="submit"
-                                        disabled={loading || !isSearchFormValid()}
+                                        disabled={
+                                            loading || !isSearchFormValid()
+                                        }
                                         className={`px-12 py-4 font-semibold rounded-xl shadow-lg transition-all duration-300 transform hover:scale-105 ${
                                             isSearchFormValid() && !loading
                                                 ? "bg-gradient-to-r from-sky-400 to-sky-600 hover:from-sky-600 hover:to-sky-700 text-white hover:shadow-xl"
@@ -1920,129 +2260,160 @@ export default function CreateBooking({
                             {Array.isArray(trips) && trips.length > 0 ? (
                                 <div className="space-y-6">
                                     {trips.map((trip) => (
-                                    <div
-                                        key={trip.id}
-                                        className="border-2 border-gray-100 rounded-2xl p-6 hover:shadow-lg transition-all duration-300 bg-white"
-                                    >
-                                        <div className="flex justify-between items-start">
-                                            <div className="flex-1">
-                                                <div className="flex items-center space-x-4 mb-4">
-                                                    <div className="flex items-center space-x-2 space-x-reverse">
-                                                        <MapPin className="w-5 h-5 text-blue-500" />
-                                                        <span className="font-semibold text-lg">
-                                                            {trip.route?.origin}{" "}
-                                                            -{" "}
-                                                            {
-                                                                trip.route
-                                                                    ?.destination
-                                                            }
-                                                        </span>
-                                                    </div>
-                                                    <ArrowLeft className="w-4 h-4 text-gray-400" />
-                                                    <div className="flex items-center space-x-2 space-x-reverse">
-                                                        <Clock className="w-5 h-5 text-green-500" />
-                                                        <span className="font-medium">
-                                                            {formatTime(
-                                                                trip.departure_time
-                                                            )}
-                                                        </span>
-                                                    </div>
-                                                </div>
-
-                                                {/* Departure Date - Prominently Displayed */}
-                                                <div className="flex items-center space-x-2 space-x-reverse mb-4">
-                                                    <Calendar className="w-5 h-5 text-purple-500" />
-                                                    <span className="text-sm text-gray-600">
-                                                        تاریخ حرکت:
-                                                    </span>
-                                                    <span className="font-semibold text-lg text-purple-600">
-                                                        {formatDate(
-                                                            trip.departure_date
-                                                        )}
-                                                    </span>
-                                                </div>
-
-                                                <div className="grid grid-cols-1 gap-4 mb-4">
-                                                    <div className="flex items-center space-x-2 space-x-reverse">
-                                                        <div className="flex-shrink-0">
-                                                            {trip.company?.logo ? (
-                                                                <div className="w-10 h-10 rounded-lg overflow-hidden border border-gray-200 shadow-sm bg-white">
-                                                                    <img 
-                                                                        src={trip.company.logo.startsWith('http') || trip.company.logo.startsWith('/storage/') || trip.company.logo.startsWith('/') ? trip.company.logo : `/storage/${trip.company.logo}`}
-                                                                        alt={trip.company.name}
-                                                                        className="w-full h-full object-cover"
-                                                                        onError={(e) => {
-                                                                            e.target.style.display = 'none';
-                                                                            e.target.parentNode.innerHTML = '<div class="w-full h-full bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center"><svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg></div>';
-                                                                        }}
-                                                                    />
-                                                                </div>
-                                                            ) : (
-                                                                <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center">
-                                                                    <Bus className="w-5 h-5 text-white" />
-                                                                </div>
-                                                            )}
+                                        <div
+                                            key={trip.id}
+                                            className="border-2 border-gray-100 rounded-2xl p-6 hover:shadow-lg transition-all duration-300 bg-white"
+                                        >
+                                            <div className="flex justify-between items-start">
+                                                <div className="flex-1">
+                                                    <div className="flex items-center space-x-4 mb-4">
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                                            <MapPin className="w-5 h-5 text-blue-500" />
+                                                            <span className="font-semibold text-lg">
+                                                                {
+                                                                    trip.route
+                                                                        ?.origin
+                                                                }{" "}
+                                                                -{" "}
+                                                                {
+                                                                    trip.route
+                                                                        ?.destination
+                                                                }
+                                                            </span>
                                                         </div>
-                                                        
-                                                        <span className="font-medium">
-                                                            {trip.company?.name}
-                                                        </span>
+                                                        <ArrowLeft className="w-4 h-4 text-gray-400" />
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                                            <Clock className="w-5 h-5 text-green-500" />
+                                                            <span className="font-medium">
+                                                                {formatTime(
+                                                                    trip.departure_time
+                                                                )}
+                                                            </span>
+                                                        </div>
                                                     </div>
-                                                    <div className="flex items-center space-x-2 space-x-reverse">
-                                                        <Star className="w-4 h-4 text-yellow-500" />
-                                                        <span className="text-sm text-gray-600">
-                                                            نوع:
-                                                        </span>
-                                                        <span className="font-medium">
-                                                            {trip.bus_type}
-                                                        </span>
-                                                    </div>
-                                                </div>
 
-                                                <div className="flex items-center space-x-4">
-                                                    <div className="flex items-center space-x-2 space-x-reverse">
-                                                        <Users className="w-4 h-4 text-gray-500" />
-                                                        <span className="text-sm">
-                                                            {formatNumber(
-                                                                trip.available_seats
-                                                            )}{" "}
-                                                            صندلی خالی از{" "}
-                                                            {formatNumber(
-                                                                trip.total_seats
+                                                    {/* Departure Date - Prominently Displayed */}
+                                                    <div className="flex items-center space-x-2 space-x-reverse mb-4">
+                                                        <Calendar className="w-5 h-5 text-purple-500" />
+                                                        <span className="text-sm text-gray-600">
+                                                            تاریخ حرکت:
+                                                        </span>
+                                                        <span className="font-semibold text-lg text-purple-600">
+                                                            {formatDate(
+                                                                trip.departure_date
                                                             )}
                                                         </span>
                                                     </div>
-                                                    <div
-                                                        className={`text-sm font-medium px-3 py-1 rounded-full ${getOccupancyColor(
-                                                            trip.occupancy_percentage
-                                                        )}`}
-                                                    >
-                                                        {formatNumber(
-                                                            trip.occupancy_percentage.toFixed(
-                                                                1
-                                                            )
-                                                        )}
-                                                        % اشغال
+
+                                                    <div className="grid grid-cols-1 gap-4 mb-4">
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                                            <div className="flex-shrink-0">
+                                                                {trip.company
+                                                                    ?.logo ? (
+                                                                    <div className="w-10 h-10 rounded-lg overflow-hidden border border-gray-200 shadow-sm bg-white">
+                                                                        <img
+                                                                            src={
+                                                                                trip.company.logo.startsWith(
+                                                                                    "http"
+                                                                                ) ||
+                                                                                trip.company.logo.startsWith(
+                                                                                    "/storage/"
+                                                                                ) ||
+                                                                                trip.company.logo.startsWith(
+                                                                                    "/"
+                                                                                )
+                                                                                    ? trip
+                                                                                          .company
+                                                                                          .logo
+                                                                                    : `/storage/${trip.company.logo}`
+                                                                            }
+                                                                            alt={
+                                                                                trip
+                                                                                    .company
+                                                                                    .name
+                                                                            }
+                                                                            className="w-full h-full object-cover"
+                                                                            onError={(
+                                                                                e
+                                                                            ) => {
+                                                                                e.target.style.display =
+                                                                                    "none";
+                                                                                e.target.parentNode.innerHTML =
+                                                                                    '<div class="w-full h-full bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center"><svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg></div>';
+                                                                            }}
+                                                                        />
+                                                                    </div>
+                                                                ) : (
+                                                                    <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center">
+                                                                        <Bus className="w-5 h-5 text-white" />
+                                                                    </div>
+                                                                )}
+                                                            </div>
+
+                                                            <span className="font-medium">
+                                                                {
+                                                                    trip.company
+                                                                        ?.name
+                                                                }
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                                            <Star className="w-4 h-4 text-yellow-500" />
+                                                            <span className="text-sm text-gray-600">
+                                                                نوع:
+                                                            </span>
+                                                            <span className="font-medium">
+                                                                {trip.bus_type}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex items-center space-x-4">
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                                            <Users className="w-4 h-4 text-gray-500" />
+                                                            <span className="text-sm">
+                                                                {formatNumber(
+                                                                    trip.available_seats
+                                                                )}{" "}
+                                                                صندلی خالی از{" "}
+                                                                {formatNumber(
+                                                                    trip.total_seats
+                                                                )}
+                                                            </span>
+                                                        </div>
+                                                        <div
+                                                            className={`text-sm font-medium px-3 py-1 rounded-full ${getOccupancyColor(
+                                                                trip.occupancy_percentage
+                                                            )}`}
+                                                        >
+                                                            {formatNumber(
+                                                                trip.occupancy_percentage.toFixed(
+                                                                    1
+                                                                )
+                                                            )}
+                                                            % اشغال
+                                                        </div>
                                                     </div>
                                                 </div>
-                                            </div>
 
-                                            <div className="text-right ml-6">
-                                                <div className="text-3xl font-bold text-gray-900 mb-2">
-                                                    {formatCurrency(
-                                                        trip.base_price
-                                                    )}
+                                                <div className="text-right ml-6">
+                                                    <div className="text-3xl font-bold text-gray-900 mb-2">
+                                                        {formatCurrency(
+                                                            trip.base_price
+                                                        )}
+                                                    </div>
+                                                    <Button
+                                                        onClick={() =>
+                                                            handleTripSelect(
+                                                                trip
+                                                            )
+                                                        }
+                                                        className="w-full bg-gradient-to-r from-sky-400 to-sky-600 hover:from-sky-600 hover:to-sky-700 text-white font-semibold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105"
+                                                    >
+                                                        انتخاب سفر
+                                                    </Button>
                                                 </div>
-                                                <Button
-                                                    onClick={() =>
-                                                        handleTripSelect(trip)
-                                                    }
-                                                    className="w-full bg-gradient-to-r from-sky-400 to-sky-600 hover:from-sky-600 hover:to-sky-700 text-white font-semibold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105"
-                                                >
-                                                    انتخاب سفر
-                                                </Button>
                                             </div>
-                                        </div>
                                         </div>
                                     ))}
                                 </div>
@@ -2055,17 +2426,18 @@ export default function CreateBooking({
                                         سفری یافت نشد
                                     </h3>
                                     <p className="text-gray-600 mb-6">
-                                        برای تاریخ و مسیر انتخاب شده سفری موجود نیست.
+                                        برای تاریخ و مسیر انتخاب شده سفری موجود
+                                        نیست.
                                     </p>
                                     <p className="text-sm text-gray-500">
-                                        تاریخ دیگری انتخاب کنید یا جستجوی جدیدی انجام دهید.
+                                        تاریخ دیگری انتخاب کنید یا جستجوی جدیدی
+                                        انجام دهید.
                                     </p>
                                 </div>
                             )}
                         </CardContent>
                     </Card>
                 )}
-
             </div>
         </div>
     );
@@ -2104,23 +2476,34 @@ export default function CreateBooking({
                     </div>
 
                     <div className="flex items-center space-x-2 space-x-reverse">
-                       {
-                        selectedTrip.company?.logo ? (
+                        {selectedTrip.company?.logo ? (
                             <div className="w-10 h-10 rounded-lg overflow-hidden border border-gray-200 shadow-sm bg-white">
-                                <img 
-                                    src={selectedTrip.company.logo.startsWith('http') || selectedTrip.company.logo.startsWith('/storage/') || selectedTrip.company.logo.startsWith('/') ? selectedTrip.company.logo : `/storage/${selectedTrip.company.logo}`}
+                                <img
+                                    src={
+                                        selectedTrip.company.logo.startsWith(
+                                            "http"
+                                        ) ||
+                                        selectedTrip.company.logo.startsWith(
+                                            "/storage/"
+                                        ) ||
+                                        selectedTrip.company.logo.startsWith(
+                                            "/"
+                                        )
+                                            ? selectedTrip.company.logo
+                                            : `/storage/${selectedTrip.company.logo}`
+                                    }
                                     alt={selectedTrip.company.name}
                                     className="w-full h-full object-cover"
                                     onError={(e) => {
-                                        e.target.style.display = 'none';
-                                        e.target.parentNode.innerHTML = '<div class="w-full h-full bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center"><svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg></div>';
+                                        e.target.style.display = "none";
+                                        e.target.parentNode.innerHTML =
+                                            '<div class="w-full h-full bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center"><svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg></div>';
                                     }}
                                 />
                             </div>
                         ) : (
                             <Bus className="w-4 h-4 text-gray-500" />
-                        )
-                       }  
+                        )}
                         <span>
                             {selectedTrip.company?.name} -{" "}
                             {selectedTrip.bus_type}
@@ -2148,7 +2531,10 @@ export default function CreateBooking({
                                 </div>
                                 <div className="flex flex-wrap gap-1">
                                     {selectedSeats.map((seat) => (
-                                        <span key={seat.id} className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs">
+                                        <span
+                                            key={seat.id}
+                                            className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs"
+                                        >
                                             {seat.seat_number}
                                         </span>
                                     ))}
@@ -2160,10 +2546,16 @@ export default function CreateBooking({
                             <span>
                                 {formatCurrency(
                                     selectedSeats.length > 0
-                                        ? selectedSeats.reduce((total, seat) => {
-                                            const seatPrice = seat.price || selectedTrip?.base_price || 0;
-                                            return total + seatPrice;
-                                        }, 0)
+                                        ? selectedSeats.reduce(
+                                              (total, seat) => {
+                                                  const seatPrice =
+                                                      seat.price ||
+                                                      selectedTrip?.base_price ||
+                                                      0;
+                                                  return total + seatPrice;
+                                              },
+                                              0
+                                          )
                                         : selectedTrip.base_price
                                 )}
                             </span>
@@ -2220,40 +2612,72 @@ export default function CreateBooking({
                                     {selectedSeats.length > 0 && (
                                         <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
                                             <div className="space-y-3">
-                                            <div className="flex items-center justify-center space-x-2 space-x-reverse">
+                                                <div className="flex items-center justify-center space-x-2 space-x-reverse">
                                                     <CheckCircle className="w-5 h-5 text-blue-600" />
                                                     <span className="text-sm font-semibold text-blue-800">
-                                                        صندلی‌های انتخاب شده ({selectedSeats.length})
-                                                </span>
+                                                        صندلی‌های انتخاب شده (
+                                                        {selectedSeats.length})
+                                                    </span>
                                                 </div>
                                                 <div className="flex flex-wrap justify-center gap-2">
-                                                    {selectedSeats.map((seat) => (
-                                                        <span key={seat.id} className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-sm">
-                                                            {seat.seat_number}
-                                                        </span>
-                                                    ))}
+                                                    {selectedSeats.map(
+                                                        (seat) => (
+                                                            <span
+                                                                key={seat.id}
+                                                                className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-sm"
+                                                            >
+                                                                {
+                                                                    seat.seat_number
+                                                                }
+                                                            </span>
+                                                        )
+                                                    )}
                                                 </div>
                                                 <div className="text-center">
                                                     <span className="text-lg font-bold text-green-700">
-                                                        مبلغ کل: {formatCurrency(
-                                                            selectedSeats.reduce((total, seat) => {
-                                                                const seatPrice = seat.price || selectedTrip?.base_price || 0;
-                                                                return total + seatPrice;
-                                                            }, 0)
-                                                        )} افغانی
+                                                        مبلغ کل:{" "}
+                                                        {formatCurrency(
+                                                            selectedSeats.reduce(
+                                                                (
+                                                                    total,
+                                                                    seat
+                                                                ) => {
+                                                                    const seatPrice =
+                                                                        seat.price ||
+                                                                        selectedTrip?.base_price ||
+                                                                        0;
+                                                                    return (
+                                                                        total +
+                                                                        seatPrice
+                                                                    );
+                                                                },
+                                                                0
+                                                            )
+                                                        )}{" "}
+                                                        افغانی
                                                     </span>
                                                 </div>
                                             </div>
                                         </div>
                                     )}
+                                    <div className="flex flex-row-reverse mt-4">
+                                        {/* bus front  */}
+                                        <div>
+                                            <img
+                                                src={BusFront}
+                                                alt="Bus Front"
+                                                className="w-full h-full object-cover"
+                                            />
+                                        </div>
+                                        <SeatMap
+                                            seatList={seats}
+                                            onSelectSeat={handleSeatSelect}
+                                            selectedSeats={selectedSeats}
+                                            className="min-h-[200px]"
+                                            busType={Array.isArray(seats) && seats.length >= 40 ? 'standard' : 'vip'}
+                                        />
+                                    </div>
                                 </div>
-
-                                <SeatMap
-                                    seatList={seats}
-                                    onSelectSeat={handleSeatSelect}
-                                    selectedSeats={selectedSeats}
-                                    className="min-h-[200px]"
-                                />
 
                                 <div className="mt-6 flex justify-center space-x-6 space-x-reverse">
                                     <div className="flex items-center space-x-2 space-x-reverse">
@@ -2269,12 +2693,6 @@ export default function CreateBooking({
                                         </span>
                                     </div>
                                     <div className="flex items-center space-x-2 space-x-reverse">
-                                        <div className="w-4 h-4 bg-red-100 border-2 border-red-300 rounded"></div>
-                                        <span className="text-sm text-gray-600">
-                                            اشغال شده
-                                        </span>
-                                    </div>
-                                    <div className="flex items-center space-x-2 space-x-reverse">
                                         <div className="w-4 h-4 bg-gray-100 border-2 border-gray-300 rounded"></div>
                                         <span className="text-sm text-gray-600">
                                             مسدود شده
@@ -2283,7 +2701,7 @@ export default function CreateBooking({
                                     <div className="flex items-center space-x-2 space-x-reverse">
                                         <div className="w-4 h-4 bg-purple-100 border-2 border-purple-300 rounded"></div>
                                         <span className="text-sm text-gray-600">
-                                            وی آی پی
+                                            VIP
                                         </span>
                                     </div>
                                     <div className="flex items-center space-x-2 space-x-reverse">
@@ -2303,11 +2721,13 @@ export default function CreateBooking({
                                     disabled={selectedSeats.length === 0}
                                     className={`px-10 py-4 rounded-xl font-semibold text-lg transition-all duration-200 flex items-center space-x-2 space-x-reverse ${
                                         selectedSeats.length === 0
-                                            ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                            : 'bg-gradient-to-r from-sky-500 to-sky-600 text-white hover:from-sky-600 hover:to-sky-700 hover:scale-105 shadow-lg'
+                                            ? "bg-gray-100 text-gray-400 cursor-not-allowed"
+                                            : "bg-gradient-to-r from-sky-500 to-sky-600 text-white hover:from-sky-600 hover:to-sky-700 hover:scale-105 shadow-lg"
                                     }`}
                                 >
-                                    <span>ادامه ({selectedSeats.length} مسافر)</span>
+                                    <span>
+                                        ادامه ({selectedSeats.length} مسافر)
+                                    </span>
                                     <span className="text-xl">←</span>
                                 </button>
                             </div>
@@ -2411,7 +2831,10 @@ export default function CreateBooking({
                                     {selectedSeats.length > 0 ? (
                                         <div className="flex flex-wrap gap-1">
                                             {selectedSeats.map((seat) => (
-                                                <span key={seat.id} className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-sm">
+                                                <span
+                                                    key={seat.id}
+                                                    className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-sm"
+                                                >
                                                     {seat.seat_number}
                                                 </span>
                                             ))}
@@ -2425,7 +2848,9 @@ export default function CreateBooking({
                                 <span className="font-semibold text-gray-600">
                                     تعداد مسافرین:
                                 </span>
-                                <span className="mr-2">{selectedSeats.length} نفر</span>
+                                <span className="mr-2">
+                                    {selectedSeats.length} نفر
+                                </span>
                             </div>
                             <div>
                                 <span className="font-semibold text-gray-600">
@@ -2458,7 +2883,8 @@ export default function CreateBooking({
                                     شماره تماس:
                                 </span>
                                 <span className="mr-2">
-                                    {supervisorForm.supervisor_phone || "نامشخص"}
+                                    {supervisorForm.supervisor_phone ||
+                                        "نامشخص"}
                                 </span>
                             </div>
                             <div>
@@ -2475,15 +2901,15 @@ export default function CreateBooking({
                                     جنسیت:
                                 </span>
                                 <span className="mr-2">
-                                     {supervisorForm.supervisor_gender === "male"
-                                         ? "مرد"
-                                         : supervisorForm.supervisor_gender ===
-                                           "female"
-                                         ? "زن"
-                                         : supervisorForm.supervisor_gender ===
-                                           "other"
-                                         ? "سایر"
-                                         : "نامشخص"}
+                                    {supervisorForm.supervisor_gender === "male"
+                                        ? "مرد"
+                                        : supervisorForm.supervisor_gender ===
+                                          "female"
+                                        ? "زن"
+                                        : supervisorForm.supervisor_gender ===
+                                          "other"
+                                        ? "سایر"
+                                        : "نامشخص"}
                                 </span>
                             </div>
                             <div>
@@ -2501,7 +2927,8 @@ export default function CreateBooking({
                                     ایمیل:
                                 </span>
                                 <span className="mr-2">
-                                    {supervisorForm.supervisor_email || "نامشخص"}
+                                    {supervisorForm.supervisor_email ||
+                                        "نامشخص"}
                                 </span>
                             </div>
                         </div>
@@ -2515,8 +2942,8 @@ export default function CreateBooking({
                                 </p>
                             </div>
                         )}
-                         {(supervisorForm.emergency_contact_name ||
-                             supervisorForm.emergency_contact_phone) && (
+                        {(supervisorForm.emergency_contact_name ||
+                            supervisorForm.emergency_contact_phone) && (
                             <div className="mt-4 pt-4 border-t border-gray-200">
                                 <h5 className="font-semibold text-gray-600 mb-2">
                                     مخاطب اضطراری:
@@ -2561,7 +2988,9 @@ export default function CreateBooking({
                                 <span className="font-semibold text-gray-600">
                                     قیمت پایه:
                                 </span>
-                                <span>{formatCurrency(totalBasePrice)} افغانی</span>
+                                <span>
+                                    {formatCurrency(totalBasePrice)} افغانی
+                                </span>
                             </div>
                             {discountAmount > 0 && (
                                 <div className="flex justify-between text-green-600">
@@ -2620,8 +3049,8 @@ export default function CreateBooking({
                             disabled={loading}
                             className={`px-10 py-4 rounded-xl font-semibold text-lg transition-all duration-200 flex items-center space-x-2 space-x-reverse ${
                                 loading
-                                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                    : 'bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:from-green-600 hover:to-emerald-700 hover:scale-105 shadow-lg'
+                                    ? "bg-gray-100 text-gray-400 cursor-not-allowed"
+                                    : "bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:from-green-600 hover:to-emerald-700 hover:scale-105 shadow-lg"
                             }`}
                         >
                             {loading ? (
@@ -2654,7 +3083,8 @@ export default function CreateBooking({
                     اطلاعات سرپرست گروه
                 </h3>
                 <p className="text-gray-600">
-                    اطلاعات سرپرست گروه را برای {selectedSeats.length} مسافر وارد کنید
+                    اطلاعات سرپرست گروه را برای {selectedSeats.length} مسافر
+                    وارد کنید
                 </p>
                 <div className="mt-2 text-sm text-blue-600">
                     فیلدهای دارای ستاره (*) اجباری هستند
@@ -2664,15 +3094,19 @@ export default function CreateBooking({
                 {selectedSeats.length > 0 && (
                     <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
                         <div className="space-y-2">
-                        <div className="flex items-center justify-center space-x-2 space-x-reverse">
-                            <CheckCircle className="w-4 h-4 text-blue-600" />
+                            <div className="flex items-center justify-center space-x-2 space-x-reverse">
+                                <CheckCircle className="w-4 h-4 text-blue-600" />
                                 <span className="text-sm font-semibold text-blue-800">
-                                    صندلی‌های انتخاب شده ({selectedSeats.length})
-                            </span>
+                                    صندلی‌های انتخاب شده ({selectedSeats.length}
+                                    )
+                                </span>
                             </div>
                             <div className="flex flex-wrap justify-center gap-1">
                                 {selectedSeats.map((seat) => (
-                                    <span key={seat.id} className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs">
+                                    <span
+                                        key={seat.id}
+                                        className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs"
+                                    >
                                         {seat.seat_number}
                                     </span>
                                 ))}
@@ -2749,7 +3183,7 @@ export default function CreateBooking({
                                 }
                                 required
                                 className="h-12"
-                                placeholder="09xxxxxxxxx"
+                                placeholder="07xxxxxxxxx"
                             />
                             {errors.passenger_phone && (
                                 <p className="text-sm text-red-600 flex items-center">
@@ -2791,11 +3225,11 @@ export default function CreateBooking({
                         <div className="space-y-2">
                             <Label htmlFor="supervisor_gender">جنسیت *</Label>
                             <Select
-                            value={supervisorForm.supervisor_gender}
+                                value={supervisorForm.supervisor_gender}
                                 onValueChange={(value) =>
-                                setSupervisorForm({
-                                    ...supervisorForm,
-                                    supervisor_gender: value,
+                                    setSupervisorForm({
+                                        ...supervisorForm,
+                                        supervisor_gender: value,
                                     })
                                 }
                             >
@@ -2832,13 +3266,15 @@ export default function CreateBooking({
                                     showOtherDays={true}
                                     highlightToday={false}
                                     maxDate={new Date()}
-                                    style={{ zIndex: 99999, width: '100%' }}
+                                    style={{ zIndex: 99999, width: "100%" }}
                                 />
                             </div>
                         </div>
 
                         <div className="space-y-2">
-                            <Label htmlFor="supervisor_email">ایمیل (اختیاری)</Label>
+                            <Label htmlFor="supervisor_email">
+                                ایمیل (اختیاری)
+                            </Label>
                             <Input
                                 id="supervisor_email"
                                 type="email"
@@ -2894,7 +3330,9 @@ export default function CreateBooking({
                                 </Label>
                                 <Input
                                     id="emergency_contact_name"
-                                    value={supervisorForm.emergency_contact_name}
+                                    value={
+                                        supervisorForm.emergency_contact_name
+                                    }
                                     onChange={(e) =>
                                         setSupervisorForm({
                                             ...supervisorForm,
@@ -2927,7 +3365,7 @@ export default function CreateBooking({
                                         })
                                     }
                                     className="h-12"
-                                    placeholder="09xxxxxxxxx"
+                                    placeholder="07xxxxxxxxx"
                                 />
                             </div>
                         </div>
@@ -2942,18 +3380,18 @@ export default function CreateBooking({
                     </h4>
 
                     <div className="space-y-2">
-                         <Label
-                             htmlFor="special_requirements"
-                             className="text-sm font-medium text-gray-700"
-                         >
-                             نیازهای خاص یا درخواست‌های ویژه (اختیاری)
+                        <Label
+                            htmlFor="special_requirements"
+                            className="text-sm font-medium text-gray-700"
+                        >
+                            نیازهای خاص یا درخواست‌های ویژه (اختیاری)
                         </Label>
                         <Textarea
                             id="special_requirements"
-                             value={supervisorForm.special_requirements}
+                            value={supervisorForm.special_requirements}
                             onChange={(e) =>
-                                 setSupervisorForm({
-                                     ...supervisorForm,
+                                setSupervisorForm({
+                                    ...supervisorForm,
                                     special_requirements: e.target.value,
                                 })
                             }
@@ -2985,8 +3423,8 @@ export default function CreateBooking({
                         disabled={loading}
                         className={`px-10 py-4 rounded-xl font-semibold text-lg transition-all duration-200 flex items-center space-x-2 space-x-reverse ${
                             loading
-                                ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                : 'bg-gradient-to-r from-sky-500 to-sky-600 text-white hover:from-sky-600 hover:to-sky-700 hover:scale-105 shadow-lg'
+                                ? "bg-gray-100 text-gray-400 cursor-not-allowed"
+                                : "bg-gradient-to-r from-sky-500 to-sky-600 text-white hover:from-sky-600 hover:to-sky-700 hover:scale-105 shadow-lg"
                         }`}
                     >
                         {loading ? (
@@ -3011,16 +3449,18 @@ export default function CreateBooking({
             <Head title="صدور بلیت" />
 
             {/* Portal-based CSS for Persian Date Picker */}
-            <style dangerouslySetInnerHTML={{
-                __html: `
+            <style
+                dangerouslySetInnerHTML={{
+                    __html: `
                     .rmdp-container {
                         z-index: 99999 !important;
                     }
                     .rmdp-calendar {
                         z-index: 99999 !important;
                     }
-                `
-            }} />
+                `,
+                }}
+            />
 
             <div className="space-y-6">
                 {/* Header */}

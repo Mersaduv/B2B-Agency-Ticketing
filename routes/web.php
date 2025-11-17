@@ -206,8 +206,13 @@ Route::prefix('transport')->middleware(['auth', 'role:transport_admin,transport_
 
     // Trips Management
     Route::get('/trips/upcoming', [App\Http\Controllers\Transport\TripController::class, 'upcoming'])->name('transport.trips.upcoming');
+    Route::get('/trips/cancelled', [App\Http\Controllers\Transport\TripController::class, 'cancelled'])->name('transport.trips.cancelled');
+    Route::get('/trips/cancel', [App\Http\Controllers\Transport\TripController::class, 'showCancelForm'])->name('transport.trips.cancel.form');
     Route::get('/trips/create', [App\Http\Controllers\Transport\TripController::class, 'create'])->name('transport.trips.create');
     Route::post('/trips', [App\Http\Controllers\Transport\TripController::class, 'store'])->name('transport.trips.store');
+    Route::post('/trips/uncancel-exception', [App\Http\Controllers\Transport\TripController::class, 'uncancel'])->name('transport.trips.uncancel-exception');
+    Route::post('/trips/{trip}/cancel', [App\Http\Controllers\Transport\TripController::class, 'cancel'])->name('transport.trips.cancel');
+    Route::post('/trips/{trip}/uncancel', [App\Http\Controllers\Transport\TripController::class, 'uncancel'])->name('transport.trips.uncancel');
     Route::get('/trips/{trip}', [App\Http\Controllers\Transport\TripController::class, 'show'])->name('transport.trips.show');
     Route::get('/trips/{trip}/edit', [App\Http\Controllers\Transport\TripController::class, 'edit'])->name('transport.trips.edit');
     Route::put('/trips/{trip}', [App\Http\Controllers\Transport\TripController::class, 'update'])->name('transport.trips.update');

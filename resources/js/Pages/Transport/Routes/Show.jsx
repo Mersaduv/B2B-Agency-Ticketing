@@ -62,8 +62,8 @@ export default function ShowRoute({ route: routeData }) {
     };
 
     return (
-        <TransportOperatorLayout title={`مسیر: ${routeData.origin_city?.name || routeData.origin} → ${routeData.destination_city?.name || routeData.destination}`}>
-            <Head title={`مسیر: ${routeData.origin_city?.name || routeData.origin} → ${routeData.destination_city?.name || routeData.destination}`} />
+        <TransportOperatorLayout title={`مسیر: ${routeData.origin_city?.name || routeData.origin} ← ${routeData.destination_city?.name || routeData.destination}`}>
+            <Head title={`مسیر: ${routeData.origin_city?.name || routeData.origin} ← ${routeData.destination_city?.name || routeData.destination}`} />
 
             <div className="space-y-6">
                 {/* Header */}
@@ -72,7 +72,7 @@ export default function ShowRoute({ route: routeData }) {
                         <BackButton />
                         <div>
                             <h1 className="text-2xl font-bold text-gray-900">
-                                {routeData.origin_city?.name || routeData.origin} → {routeData.destination_city?.name || routeData.destination}
+                                {routeData.origin_city?.name || routeData.origin} ← {routeData.destination_city?.name || routeData.destination}
                             </h1>
                             <p className="text-gray-600">جزئیات مسیر و سفرهای مرتبط</p>
                         </div>
@@ -279,7 +279,7 @@ export default function ShowRoute({ route: routeData }) {
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 <p className="text-gray-700">
-                                    آیا از حذف مسیر <strong>{routeData.origin_city?.name || routeData.origin} → {routeData.destination_city?.name || routeData.destination}</strong> اطمینان دارید؟
+                                    آیا از حذف مسیر <strong>{routeData.origin_city?.name || routeData.origin} ← {routeData.destination_city?.name || routeData.destination}</strong> اطمینان دارید؟
                                 </p>
 
                                 {routeData.trips && routeData.trips.length > 0 && (

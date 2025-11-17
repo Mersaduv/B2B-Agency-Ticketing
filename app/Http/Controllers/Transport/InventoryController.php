@@ -24,7 +24,7 @@ class InventoryController extends Controller
                     : 0;
 
                 $trip->available_seats_count = $trip->seats->where('status', 'available')->count();
-                $trip->occupied_seats_count = $trip->seats->where('status', 'occupied')->count();
+                $trip->paid_seats_count = $trip->seats->where('status', 'paid')->count();
                 $trip->reserved_seats_count = $trip->seats->where('status', 'reserved')->count();
                 $trip->blocked_seats_count = $trip->seats->where('status', 'blocked')->count();
 

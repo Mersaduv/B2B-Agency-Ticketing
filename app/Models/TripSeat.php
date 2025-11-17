@@ -68,6 +68,11 @@ class TripSeat extends Model
         return $query->where('status', 'booked');
     }
 
+    public function scopePaid($query)
+    {
+        return $query->where('status', 'paid');
+    }
+
     public function scopeBlocked($query)
     {
         return $query->where('status', 'blocked');
@@ -93,6 +98,11 @@ class TripSeat extends Model
     public function isBooked()
     {
         return $this->status === 'booked';
+    }
+
+    public function isPaid()
+    {
+        return $this->status === 'paid';
     }
 
     public function isBlocked()
@@ -148,10 +158,23 @@ class TripSeat extends Model
         }
 
         $this->update([
-            'status' => 'booked',
+            'status' => 'hold',
             'booking_id' => $bookingId,
             'hold_token' => null,
             'hold_expires_at' => null
+        ]);
+
+        return true;
+    }
+
+    public function markAsPaid()
+    {
+        if ($this->status !== 'hold') {
+            return false;
+        }
+
+        $this->update([
+            'status' => 'paid'
         ]);
 
         return true;

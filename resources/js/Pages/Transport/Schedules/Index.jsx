@@ -174,7 +174,7 @@ export default function SchedulesIndex({ schedules }) {
                                                 <div className="flex items-center space-x-2">
                                                     <Route className="w-5 h-5 text-blue-600" />
                                                     <span className="font-semibold text-lg">
-                                                        {schedule.route.origin_city.name} → {schedule.route.destination_city.name}
+                                                        {schedule.route.origin_city.name} ← {schedule.route.destination_city.name}
                                                     </span>
                                                 </div>
                                                 {getStatusBadge(schedule.is_active)}

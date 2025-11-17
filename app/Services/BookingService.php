@@ -240,8 +240,8 @@ class BookingService
             $booking->generatePnrCode();
             $booking->generateQrCode();
 
-            // Occupy the seat
-            $seat->occupy();
+            // Reserve the seat (not occupy, as payment hasn't been made yet)
+            $seat->reserve(auth()->id(), 120); // Reserve for 2 hours
 
             // Update trip availability
             $trip->updateSeatAvailability();
@@ -269,20 +269,20 @@ class BookingService
         return DB::transaction(function () use ($booking, $userId) {
             // Load agency relationship
             $booking->load('agency');
-            
+
             // Process wallet payment if using wallet
             if ($booking->payment_method === 'wallet') {
                 try {
                     // Determine if this is a group booking
                     $isGroupBooking = $booking->group_size > 1 || $booking->booking_type === 'group';
-                    
+
                     // Create appropriate description
                     if ($isGroupBooking) {
                         $description = "پرداخت بلیط گروهی - PNR: {$booking->pnr_code} ({$booking->group_size} صندلی)";
                     } else {
                         $description = "پرداخت بلیط - PNR: {$booking->pnr_code}";
                     }
-                    
+
                     $this->walletService->debit(
                         $booking->agency,
                         $booking->final_amount,
@@ -297,7 +297,7 @@ class BookingService
                             'booking_type' => $booking->booking_type,
                         ]
                     );
-                    
+
                     $booking->update(['payment_status' => 'completed']);
                 } catch (Exception $e) {
                     Log::error('Wallet payment failed during booking confirmation', [
@@ -307,9 +307,42 @@ class BookingService
                     throw new Exception('خطا در پردازش پرداخت: ' . $e->getMessage());
                 }
             }
-            
+
             $booking->confirm();
             $booking->update(['confirmed_by' => $userId]);
+
+            // Mark seats as paid
+            $booking->load(['tripSeat', 'seat']);
+
+            // Mark TripSeat as paid
+            if ($booking->tripSeat) {
+                $booking->tripSeat->markAsPaid();
+            }
+
+            // Mark Seat model as paid
+            if ($booking->seat) {
+                $booking->seat->markAsPaid();
+            }
+
+            // If it's a group booking, mark all group seats as paid
+            if ($booking->group_booking_id) {
+                $groupBookings = Booking::where('group_booking_id', $booking->group_booking_id)
+                    ->where('agency_id', $booking->agency_id)
+                    ->get();
+
+                foreach ($groupBookings as $groupBooking) {
+                    $groupBooking->load(['tripSeat', 'seat']);
+                    if ($groupBooking->tripSeat) {
+                        $groupBooking->tripSeat->markAsPaid();
+                    }
+                    if ($groupBooking->seat) {
+                        $groupBooking->seat->markAsPaid();
+                    }
+                }
+            }
+
+            // Update trip availability
+            $booking->trip->updateSeatAvailability();
 
             // Send confirmation notification
             $this->notificationService->notifyBookingConfirmed($booking);

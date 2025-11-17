@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, router } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { FaArrowLeft, FaBus, FaUser, FaCog, FaWifi, FaPlug, FaWheelchair, FaSave, FaCheck, FaExclamationTriangle, FaCalendarAlt, FaPhone, FaEnvelope, FaMapMarkerAlt, FaIdCard, FaShieldAlt, FaCar, FaRoute, FaCreditCard, FaGlobe } from 'react-icons/fa';
 import { useAlert, AlertContainer } from '@/Components/Alert';
@@ -196,12 +196,8 @@ export default function CreateVehicle({ vehicleTypes = [], drivers = [] }) {
             return;
         }
 
-        // انتقال تمام formData به useForm
-        Object.keys(formData).forEach(key => {
-            setData(key, formData[key]);
-        });
-
-        post('/transport/fleet/vehicles', {
+        router.post('/transport/fleet/vehicles', formData, {
+            onStart: () => setIsProcessing(true),
             onSuccess: () => {
                 showSuccessModal(
                     'اتوبوس با موفقیت ثبت شد',
@@ -209,14 +205,16 @@ export default function CreateVehicle({ vehicleTypes = [], drivers = [] }) {
                     { duration: 3000 }
                 );
             },
-            onError: (errors) => {
-                console.error('Submission errors:', errors);
+            onError: (errs) => {
+                console.error('Submission errors:', errs);
+                setValidationErrors(errs || {});
                 showErrorModal(
                     'خطا در ثبت اتوبوس',
                     'خطایی در ثبت اتوبوس رخ داد. لطفاً دوباره تلاش کنید.',
                     { duration: 5000 }
                 );
-            }
+            },
+            onFinish: () => setIsProcessing(false)
         });
     };
 
@@ -723,14 +721,14 @@ export default function CreateVehicle({ vehicleTypes = [], drivers = [] }) {
                                 ) : (
                                     <button
                                         type="submit"
-                                        disabled={processing || !canProceedToNext()}
+                                        disabled={isProcessing || !canProceedToNext()}
                                         className={`px-10 py-4 rounded-xl font-semibold text-lg transition-all duration-200 flex items-center space-x-2 space-x-reverse ${
-                                            processing || !canProceedToNext()
+                                            isProcessing || !canProceedToNext()
                                                 ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                                                 : 'bg-gradient-to-r from-green-500 to-emerald-600 text-white hover:from-green-600 hover:to-emerald-700 hover:scale-105 shadow-lg'
                                         }`}
                                     >
-                                        {processing ? (
+                                        {isProcessing ? (
                                             <>
                                                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                                                 <span>در حال ثبت...</span>

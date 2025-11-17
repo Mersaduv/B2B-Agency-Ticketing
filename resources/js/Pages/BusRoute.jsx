@@ -36,7 +36,7 @@ export default function BusRoute({ route, trips, companies, date }) {
                         <div className="flex items-center justify-between">
                             <div>
                                 <h1 className="text-2xl font-bold text-gray-900">
-                                    {route.origin} → {route.destination}
+                                    {route.origin} ← {route.destination}
                                 </h1>
                                 <p className="text-gray-600">
                                     تاریخ سفر: {new Date(date).toLocaleDateString('fa-IR')}

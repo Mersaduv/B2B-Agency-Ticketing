@@ -206,7 +206,38 @@ export const formatDateTime = (date) => {
         return date; // Return original if error
     }
 };
+export const formatTime = (date) => {
+    if (!date) return '';
+    try {
+        // If date is already a time string (HH:MM or HH:MM:SS), return it directly
+        if (typeof date === 'string' && /^\d{1,2}:\d{2}(:\d{2})?$/.test(date)) {
+            return date.substring(0, 5); // Return HH:MM
+        }
 
+        // If date is a datetime string (ISO format), extract time directly
+        if (typeof date === 'string') {
+            // Try to match ISO format: YYYY-MM-DDTHH:MM:SS or YYYY-MM-DDTHH:MM:SS.SSSZ
+            const timeMatch = date.match(/T(\d{2}):(\d{2})(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$/);
+            if (timeMatch) {
+                return `${timeMatch[1]}:${timeMatch[2]}`;
+            }
+        }
+
+        // Fallback: parse as Date and use UTC time (to avoid timezone conversion issues)
+        const dateObj = new Date(date);
+        if (isNaN(dateObj.getTime())) {
+            return '';
+        }
+
+        // Use UTC methods to avoid timezone conversion
+        const hours = dateObj.getUTCHours().toString().padStart(2, '0');
+        const minutes = dateObj.getUTCMinutes().toString().padStart(2, '0');
+        return `${hours}:${minutes}`;
+    } catch (error) {
+        console.error('Error formatting time:', error, 'Original date:', date);
+        return '';
+    }
+};
 /**
  * Convert Persian numerals to English numerals
  * @param {string} str - String containing Persian numerals

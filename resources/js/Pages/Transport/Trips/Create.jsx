@@ -4,184 +4,9 @@ import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { FaArrowLeft, FaArrowRight, FaCalendarAlt, FaClock, FaMapMarkerAlt, FaBus, FaDollarSign, FaUsers, FaWifi, FaPlug, FaWheelchair, FaSave, FaPlus, FaExclamationTriangle, FaCheckCircle, FaCog, FaFileAlt, FaEye, FaCheck, FaTimes, FaUser, FaCar, FaRoute, FaCreditCard, FaShieldAlt, FaGlobe } from 'react-icons/fa';
 import { useAlert, AlertContainer } from '@/Components/Alert';
 import BackButton from '@/Components/BackButton';
-import { Bus } from 'lucide-react';
-
-// Bus Seat Map Component
-const BusSeatMap = ({ totalSeats, selectedSeats = [], onSeatSelect }) => {
-    // Create realistic bus layout with proper seat arrangement
-    const createBusLayout = (seats) => {
-        if (seats <= 20) {
-            // Small bus: 2+1 configuration (2 seats + aisle + 1 seat)
-            return {
-                rows: Math.ceil(seats / 3),
-                leftSeats: 2,
-                rightSeats: 1,
-                aislePosition: 1,
-                layout: 'small'
-            };
-        } else if (seats <= 40) {
-            // Medium bus: 2+2 configuration (2 seats + aisle + 2 seats)
-            return {
-                rows: Math.ceil(seats / 4),
-                leftSeats: 2,
-                rightSeats: 2,
-                aislePosition: 1,
-                layout: 'medium'
-            };
-        } else {
-            // Large bus: 2+2 configuration
-            return {
-                rows: Math.ceil(seats / 4),
-                leftSeats: 2,
-                rightSeats: 2,
-                aislePosition: 1,
-                layout: 'large'
-            };
-        }
-    };
-
-    const busLayout = createBusLayout(totalSeats);
-    const { rows, leftSeats, rightSeats, aislePosition, layout } = busLayout;
-
-    const renderSeat = (seatNumber, isSelected) => {
-        return (
-            <div
-                key={seatNumber}
-                className={`w-10 h-10 rounded-lg border-2 flex items-center justify-center text-xs font-bold cursor-pointer transition-all duration-200 ${
-                    isSelected
-                        ? 'bg-blue-500 border-blue-600 text-white shadow-lg transform scale-105'
-                        : 'bg-white border-gray-400 text-gray-700 hover:border-blue-500 hover:bg-blue-50 hover:shadow-md'
-                }`}
-                onClick={() => onSeatSelect(seatNumber)}
-                title={`صندلی ${seatNumber}`}
-            >
-                {seatNumber}
-            </div>
-        );
-    };
-
-    const renderBusRow = (rowIndex) => {
-        const leftSeatsArray = [];
-        const rightSeatsArray = [];
-        const aisle = <div className="w-6"></div>; // Aisle space
-
-        // Calculate seat numbers for this row
-        const leftStart = rowIndex * (leftSeats + rightSeats) + 1;
-        const rightStart = leftStart + leftSeats;
-
-        // Left side seats
-        for (let i = 0; i < leftSeats; i++) {
-            const seatNumber = leftStart + i;
-            if (seatNumber <= totalSeats) {
-                leftSeatsArray.push(renderSeat(seatNumber, selectedSeats.includes(seatNumber)));
-            } else {
-                leftSeatsArray.push(<div key={`empty-left-${rowIndex}-${i}`} className="w-10 h-10"></div>);
-            }
-        }
-
-        // Right side seats
-        for (let i = 0; i < rightSeats; i++) {
-            const seatNumber = rightStart + i;
-            if (seatNumber <= totalSeats) {
-                rightSeatsArray.push(renderSeat(seatNumber, selectedSeats.includes(seatNumber)));
-            } else {
-                rightSeatsArray.push(<div key={`empty-right-${rowIndex}-${i}`} className="w-10 h-10"></div>);
-            }
-        }
-
-        return (
-            <div key={rowIndex} className="flex items-center justify-center space-x-3 space-x-reverse">
-                {/* Left side seats */}
-                <div className="flex space-x-1 space-x-reverse">
-                    {leftSeatsArray}
-                </div>
-
-                {/* Aisle */}
-                {aisle}
-
-                {/* Right side seats */}
-                <div className="flex space-x-1 space-x-reverse">
-                    {rightSeatsArray}
-                </div>
-            </div>
-        );
-    };
-
-    return (
-        <div className="space-y-6">
-            {/* Bus Header */}
-            <div className="text-center">
-                <div className="inline-flex items-center space-x-3 space-x-reverse bg-gradient-to-r from-blue-100 to-blue-200 px-6 py-3 rounded-xl shadow-sm">
-                    <FaBus className="w-6 h-6 text-blue-600" />
-                    <span className="text-lg font-bold text-blue-800">
-                        نقشه اتوبوس ({totalSeats} صندلی)
-                    </span>
-                </div>
-            </div>
-
-            {/* Bus Structure */}
-            <div className="bg-gradient-to-b from-gray-50 to-gray-100 rounded-2xl p-8 border-4 border-gray-300 shadow-xl">
-                {/* Front of Bus - Driver Area */}
-                <div className="text-center mb-8">
-                    <div className="inline-block bg-gradient-to-r from-yellow-200 to-yellow-300 px-6 py-3 rounded-xl shadow-md border-2 border-yellow-400">
-                        <div className="flex items-center space-x-2 space-x-reverse">
-                            <FaUser className="w-5 h-5 text-yellow-800" />
-                            <span className="text-lg font-bold text-yellow-900">راننده</span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Bus Body */}
-                <div className="bg-white rounded-xl p-6 border-2 border-gray-400 shadow-inner">
-                    {/* Seats Grid */}
-                    <div className="space-y-3">
-                        {Array.from({ length: rows }, (_, rowIndex) => renderBusRow(rowIndex))}
-                    </div>
-                </div>
-
-                {/* Bus Back */}
-                <div className="text-center mt-6">
-                    <div className="inline-block bg-gray-300 px-4 py-2 rounded-lg">
-                        <span className="text-sm font-medium text-gray-700">عقب اتوبوس</span>
-                    </div>
-                </div>
-            </div>
-
-            {/* Legend and Controls */}
-            <div className="bg-white rounded-xl p-6 border-2 border-gray-200 shadow-lg">
-                {/* Legend */}
-                <div className="flex items-center justify-center space-x-8 space-x-reverse text-sm mb-6">
-                    <div className="flex items-center space-x-2 space-x-reverse">
-                        <div className="w-6 h-6 bg-white border-2 border-gray-400 rounded-lg shadow-sm"></div>
-                        <span className="font-medium text-gray-700">صندلی خالی</span>
-                    </div>
-                    <div className="flex items-center space-x-2 space-x-reverse">
-                        <div className="w-6 h-6 bg-blue-500 border-2 border-blue-600 rounded-lg shadow-md"></div>
-                        <span className="font-medium text-gray-700">صندلی انتخاب شده</span>
-                    </div>
-                </div>
-
-                {/* Selection Summary */}
-                {selectedSeats.length > 0 && (
-                    <div className="text-center">
-                        <div className="inline-block bg-gradient-to-r from-blue-100 to-blue-200 px-6 py-3 rounded-xl shadow-md border-2 border-blue-300">
-                            <span className="text-lg font-bold text-blue-800">
-                                {selectedSeats.length} صندلی انتخاب شده: {selectedSeats.sort((a, b) => a - b).join(', ')}
-                            </span>
-                        </div>
-                    </div>
-                )}
-
-                {/* Instructions */}
-                <div className="text-center mt-4">
-                    <p className="text-sm text-gray-600 font-medium">
-                        برای انتخاب یا لغو انتخاب صندلی، روی شماره صندلی کلیک کنید
-                    </p>
-                </div>
-            </div>
-        </div>
-    );
-};
+import { Bus, Settings, X } from 'lucide-react';
+import BusFront from "../../../../../public/images/BusFront.c6fc7cc5.svg";
+import SeatMap from '@/Components/SeatMap';
 
 export default function CreateTrip({ routes, vehicles, drivers = [], terminals = [] }) {
     const [currentStep, setCurrentStep] = useState(1);
@@ -189,6 +14,8 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
     const [validationErrors, setValidationErrors] = useState({});
     const [stepValidation, setStepValidation] = useState({});
     const [isProcessing, setIsProcessing] = useState(false);
+    const [showSeatSettings, setShowSeatSettings] = useState(false);
+    const [editingSeat, setEditingSeat] = useState(null);
 
     // Alert system
     const { alerts, showErrorModal, showSuccessModal, hideAlert } = useAlert();
@@ -217,6 +44,7 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
         bus_type: '',
         total_seats: '',
         available_seats: '',
+        seatConfig: {}, // برای تنظیمات هر صندلی: {seat_number: {price, type, status}}
         selectedSeats: [],
 
         // Step 3: Schedule & Recurrence
@@ -225,6 +53,8 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
         arrival_time: '',
         departure_terminal_id: '',
         arrival_terminal_id: '',
+        is_recurring: false,
+        recurrence_days: [],
 
         // Step 4: Pricing & Inventory
         price: '',
@@ -284,17 +114,21 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                 break;
 
             case 3:
-                if (!formData.departure_date) {
-                    errors.departure_date = 'تاریخ حرکت الزامی است';
-                } else if (formData.departure_date < today) {
-                    errors.departure_date = 'تاریخ حرکت نمی‌تواند در گذشته باشد';
+                // For recurring trips, departure_date is optional
+                if (!formData.is_recurring) {
+                    if (!formData.departure_date) {
+                        errors.departure_date = 'تاریخ حرکت الزامی است';
+                    } else if (formData.departure_date < today) {
+                        errors.departure_date = 'تاریخ حرکت نمی‌تواند در گذشته باشد';
+                    }
                 }
                 if (!formData.departure_time) {
                     errors.departure_time = 'ساعت حرکت الزامی است';
                 }
                 if (!formData.arrival_time) {
                     errors.arrival_time = 'ساعت رسیدن الزامی است';
-                } else if (formData.departure_time && formData.arrival_time && formData.departure_time >= formData.arrival_time) {
+                }
+                if (formData.departure_time && formData.arrival_time && formData.departure_time >= formData.arrival_time) {
                     errors.arrival_time = 'ساعت رسیدن باید بعد از ساعت حرکت باشد';
                 }
                 if (!formData.departure_terminal_id) {
@@ -409,7 +243,8 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
         const submitData = {
             ...formData,
             status: 'published',
-            available_seats: formData.total_seats
+            available_seats: formData.total_seats,
+            seat_config: formData.seatConfig || {} // ارسال تنظیمات صندلی‌ها
         };
 
         console.log('Submitting trip data:', submitData);
@@ -553,7 +388,7 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                         type="text"
                         value={formData.trip_title}
                         onChange={(e) => handleInputChange('trip_title', e.target.value)}
-                        placeholder="مثال: کابل → هرات - VIP"
+                        placeholder="مثال: کابل ← هرات - VIP"
                         maxLength={255}
                         className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                     />
@@ -693,21 +528,58 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                 </div>
 
                 <div className="space-y-4">
+                    <div className="flex items-center justify-between">
                     <label className="block text-sm font-medium text-gray-700">نقشه صندلی‌ها</label>
+                        {formData.total_seats && (
+                            <button
+                                onClick={() => setShowSeatSettings(true)}
+                                className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+                            >
+                                <Settings className="w-4 h-4 ml-2" />
+                                مدیریت صندلی‌ها
+                            </button>
+                        )}
+                    </div>
                     <div className="border border-gray-200 rounded-lg p-4 bg-white">
+                        <div className="flex flex-row-reverse">
+                            <div>
+                                <img src={BusFront} alt="Bus Front" className="w-full h-full object-cover" />
+                            </div>
                         {formData.total_seats ? (
-                            <BusSeatMap
-                                totalSeats={parseInt(formData.total_seats)}
-                                selectedSeats={formData.selectedSeats || []}
-                                onSeatSelect={(seatNumber) => {
-                                    const currentSeats = formData.selectedSeats || [];
-                                    const isSelected = currentSeats.includes(seatNumber);
-                                    const newSeats = isSelected
-                                        ? currentSeats.filter(s => s !== seatNumber)
-                                        : [...currentSeats, seatNumber];
-                                    setFormData(prev => ({ ...prev, selectedSeats: newSeats }));
-                                }}
-                            />
+                            (() => {
+                                const total = parseInt(formData.total_seats);
+                                const seatList = Array.from({ length: total }, (_, idx) => {
+                                    const num = idx + 1;
+                                    const config = formData.seatConfig?.[num] || {};
+                                    return {
+                                        id: num,
+                                        seat_number: String(num),
+                                        status: config.status || 'free',
+                                        seat_type: config.type || 'standard',
+                                        price: config.price || formData.base_price || 0
+                                    };
+                                });
+                                const selectedNumbers = formData.selectedSeats || [];
+                                const selectedSeatObjs = seatList.filter(s => selectedNumbers.includes(parseInt(s.seat_number)));
+
+                                return (
+                                    <>
+                                        <SeatMap
+                                            seatList={seatList}
+                                            selectedSeats={selectedSeatObjs}
+                                            onSelectSeat={(seat) => {
+                                                const num = parseInt(seat.seat_number);
+                                                const current = formData.selectedSeats || [];
+                                                const exists = current.includes(num);
+                                                const updated = exists ? current.filter(n => n !== num) : [...current, num];
+                                                setFormData(prev => ({ ...prev, selectedSeats: updated }));
+                                            }}
+                                            busType={Array.isArray(seatList) && seatList.length >= 40 ? 'standard' : 'vip'}
+                                            readOnly={true}
+                                        />
+                                    </>
+                                );
+                            })()
                         ) : (
                             <div className="text-center py-8 text-gray-500">
                                 <FaBus className="w-12 h-12 mx-auto mb-4 text-gray-300" />
@@ -716,6 +588,203 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                         )}
                     </div>
                 </div>
+            </div>
+                {showSeatSettings && formData.total_seats && (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                        <div className="bg-white rounded-2xl shadow-xl w-full max-w-6xl max-h-[90vh] overflow-hidden">
+                            {/* Header */}
+                            <div className="flex items-center justify-between p-6 border-b border-gray-200">
+                                <div className="flex items-center">
+                                    <Settings className="w-6 h-6 ml-3 text-blue-600" />
+                                    <h3 className="text-xl font-bold text-gray-900">مدیریت صندلی‌ها</h3>
+        </div>
+                                <button
+                                    onClick={() => setShowSeatSettings(false)}
+                                    className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+                                >
+                                    <X className="w-5 h-5 text-gray-500" />
+                                </button>
+                            </div>
+
+                            {/* Content */}
+                            <div className="p-6 overflow-y-auto max-h-[70vh]">
+                                <div className="grid grid-cols-12 gap-4">
+                                    {/* لیست صندلی‌ها */}
+                                    <div className="col-span-12 lg:col-span-8">
+                                        <div className="bg-gray-50 rounded-lg p-4">
+                                            <h4 className="text-sm font-semibold text-gray-700 mb-3">لیست صندلی‌ها</h4>
+                                            <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 gap-2">
+                                                {Array.from({ length: parseInt(formData.total_seats) }, (_, idx) => {
+                                                    const num = idx + 1;
+                                                    const config = formData.seatConfig?.[num] || {};
+                                                    const isBlocked = config.status === 'blocked';
+                                                    const isVip = config.type === 'vip';
+
+                                                    return (
+                                                        <button
+                                                            key={num}
+                                                            onClick={() => setEditingSeat(num)}
+                                                            className={`p-2 rounded-lg border-2 transition-all ${
+                                                                editingSeat === num
+                                                                    ? 'border-blue-500 bg-blue-50'
+                                                                    : isBlocked
+                                                                    ? 'border-red-300 bg-red-100'
+                                                                    : isVip
+                                                                    ? 'border-purple-300 bg-purple-100'
+                                                                    : 'border-gray-300 bg-white'
+                                                            }`}
+                                                        >
+                                                            <div className="flex flex-col items-center">
+                                                                <span className={`text-sm font-medium ${isBlocked ? 'line-through' : ''}`}>{num}</span>
+                                                                {isVip && <span className="text-xs text-purple-600">VIP</span>}
+                                                            </div>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* تنظیمات صندلی انتخاب شده */}
+                                    <div className="col-span-12 lg:col-span-4">
+                                        {editingSeat ? (
+                                            <div className="bg-blue-50 rounded-lg p-4 border-2 border-blue-200">
+                                                <h4 className="text-sm font-semibold text-gray-700 mb-4">تنظیمات صندلی {editingSeat}</h4>
+
+                                                <div className="space-y-4">
+                                                    {/* قیمت */}
+                                                    <div>
+                                                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                            قیمت (افغانی)
+                                                        </label>
+                                                        <input
+                                                            type="number"
+                                                            value={formData.seatConfig?.[editingSeat]?.price || ''}
+                                                            onChange={(e) => {
+                                                                const price = e.target.value ? parseFloat(e.target.value) : '';
+                                                                setFormData(prev => ({
+                                                                    ...prev,
+                                                                    seatConfig: {
+                                                                        ...prev.seatConfig,
+                                                                        [editingSeat]: {
+                                                                            ...prev.seatConfig?.[editingSeat],
+                                                                            price
+                                                                        }
+                                                                    }
+                                                                }));
+                                                            }}
+                                                            placeholder={formData.base_price || 'قیمت پایه'}
+                                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                                        />
+                                                    </div>
+
+                                                    {/* نوع صندلی */}
+                                                    <div>
+                                                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                            نوع صندلی
+                                                        </label>
+                                                        <select
+                                                            value={formData.seatConfig?.[editingSeat]?.type || 'standard'}
+                                                            onChange={(e) => {
+                                                                setFormData(prev => ({
+                                                                    ...prev,
+                                                                    seatConfig: {
+                                                                        ...prev.seatConfig,
+                                                                        [editingSeat]: {
+                                                                            ...prev.seatConfig?.[editingSeat],
+                                                                            type: e.target.value
+                                                                        }
+                                                                    }
+                                                                }));
+                                                            }}
+                                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                                        >
+                                                            <option value="standard">استاندارد</option>
+                                                            <option value="vip">VIP</option>
+                                                            <option value="premium">پریمیوم</option>
+                                                            <option value="accessible">معلولین</option>
+                                                        </select>
+                                                    </div>
+
+                                                    {/* وضعیت صندلی */}
+                                                    <div>
+                                                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                            وضعیت صندلی
+                                                        </label>
+                                                        <select
+                                                            value={formData.seatConfig?.[editingSeat]?.status || 'free'}
+                                                            onChange={(e) => {
+                                                                setFormData(prev => ({
+                                                                    ...prev,
+                                                                    seatConfig: {
+                                                                        ...prev.seatConfig,
+                                                                        [editingSeat]: {
+                                                                            ...prev.seatConfig?.[editingSeat],
+                                                                            status: e.target.value
+                                                                        }
+                                                                    }
+                                                                }));
+                                                            }}
+                                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                                        >
+                                                            <option value="free">آزاد</option>
+                                                            <option value="blocked">مسدود</option>
+                                                        </select>
+                                                    </div>
+
+                                                    {/* دکمه ذخیره */}
+                                                    <button
+                                                        onClick={() => {
+                                                            showSuccessModal('تنظیمات صندلی ذخیره شد');
+                                                            setEditingSeat(null);
+                                                        }}
+                                                        className="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium"
+                                                    >
+                                                        ذخیره
+                                                    </button>
+
+                                                    {/* دکمه ریست */}
+                                                    <button
+                                                        onClick={() => {
+                                                            setFormData(prev => {
+                                                                const newConfig = { ...prev.seatConfig };
+                                                                delete newConfig[editingSeat];
+                                                                return { ...prev, seatConfig: newConfig };
+                                                            });
+                                                            showSuccessModal('تنظیمات صندلی ریست شد');
+                                                            setEditingSeat(null);
+                                                        }}
+                                                        className="w-full bg-gray-600 text-white py-2 rounded-lg hover:bg-gray-700 transition-colors font-medium"
+                                                    >
+                                                        ریست به حالت پیش‌فرض
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="bg-gray-100 rounded-lg p-6 text-center text-gray-500">
+                                                <Settings className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                                                <p>یک صندلی انتخاب کنید برای تنظیمات</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Footer */}
+                            <div className="flex items-center justify-between p-6 border-t border-gray-200">
+                                <div className="text-sm text-gray-600">
+                                    <span className="font-medium">تعداد کل: </span>{formData.total_seats} صندلی
+                                </div>
+                                <button
+                                    onClick={() => setShowSeatSettings(false)}
+                                    className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+                                >
+                                    بستن
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
     );
@@ -755,10 +824,46 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                     </div>
                 </div>
                 <div className="p-6 space-y-6">
+                    {/* Recurring Trip Option - Moved to top */}
+                    <div className="bg-gradient-to-r from-purple-50 to-blue-50 border-2 border-purple-300 rounded-xl p-5 shadow-sm">
+                        <div className="flex items-center space-x-4 space-x-reverse">
+                            <input
+                                id="is_recurring"
+                                type="checkbox"
+                                checked={formData.is_recurring}
+                                onChange={(e) => {
+                                    handleInputChange('is_recurring', e.target.checked);
+                                    // If enabling recurring, clear departure_date
+                                    if (e.target.checked && formData.departure_date) {
+                                        handleInputChange('departure_date', '');
+                                    }
+                                }}
+                                className="w-6 h-6 text-purple-600 border-gray-300 rounded focus:ring-purple-500 cursor-pointer"
+                            />
+                            <div className="flex-1">
+                                <label htmlFor="is_recurring" className="text-base font-semibold text-gray-900 cursor-pointer flex items-center">
+                                    <FaCalendarAlt className="ml-2 text-purple-600" />
+                                    سفر همیشگی (هر روز در این ساعت)
+                                </label>
+                                <p className="text-xs text-gray-600 mr-9 mt-1">
+                                    با فعال کردن این گزینه، سفر به صورت روزانه در ساعت مشخص ایجاد می‌شود
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
                             <label htmlFor="departure_date" className="block text-sm font-medium text-gray-700">
-                                تاریخ حرکت <span className="text-red-500">*</span>
+                                {formData.is_recurring ? (
+                                    <>
+                                        تاریخ شروع <span className="text-gray-500"></span>
+                                    </>
+                                ) : (
+                                    <>
+                                        تاریخ حرکت <span className="text-red-500">*</span>
+                                    </>
+                                )}
                             </label>
                             <input
                                 id="departure_date"
@@ -766,8 +871,16 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                                 value={formData.departure_date}
                                 onChange={(e) => handleInputChange('departure_date', e.target.value)}
                                 min={new Date().toISOString().split('T')[0]}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                                disabled={formData.is_recurring}
+                                className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent ${
+                                    formData.is_recurring ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : ''
+                                }`}
                             />
+                            {formData.is_recurring && (
+                                <p className="text-xs text-blue-600">
+                                    برای سفر همیشگی نیازی به انتخاب تاریخ نیست
+                                </p>
+                            )}
                             {validationErrors.departure_date && (
                                 <p className="text-sm text-red-600 flex items-center">
                                     <FaExclamationTriangle className="w-4 h-4 ml-1" />
@@ -1147,7 +1260,7 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                         <div>
                             <span className="font-medium">مسیر:</span>
                             <span className="mr-2">
-                                {routes.find(r => r.id.toString() === formData.route_id)?.origin_city?.name} →
+                                {routes.find(r => r.id.toString() === formData.route_id)?.origin_city?.name} ←
                                 {routes.find(r => r.id.toString() === formData.route_id)?.destination_city?.name}
                             </span>
                         </div>
@@ -1317,6 +1430,220 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                 alerts={alerts}
                 onClose={hideAlert}
             />
+
+            {/* Modal برای مدیریت صندلی‌ها */}
+            {showSeatSettings && formData.total_seats && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                    <div className="bg-white rounded-2xl shadow-xl w-full max-w-6xl max-h-[90vh] overflow-hidden">
+                        {/* Header */}
+                        <div className="flex items-center justify-between p-6 border-b border-gray-200">
+                            <div className="flex items-center">
+                                <Settings className="w-6 h-6 ml-3 text-blue-600" />
+                                <h3 className="text-xl font-bold text-gray-900">مدیریت صندلی‌ها</h3>
+                            </div>
+                            <button
+                                onClick={() => setShowSeatSettings(false)}
+                                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+                            >
+                                <X className="w-5 h-5 text-gray-500" />
+                            </button>
+                        </div>
+
+                        {/* Content */}
+                        <div className="p-6 overflow-y-auto max-h-[70vh]">
+                            <div className="grid grid-cols-12 gap-4">
+                                {/* نقشه صندلی‌ها با SeatMap */}
+                                <div className="col-span-12 lg:col-span-8">
+                                    <div className="bg-gray-50 rounded-lg p-4">
+                                        <div className="flex items-center justify-between mb-3">
+                                            <h4 className="text-sm font-semibold text-gray-700">نقشه صندلی‌ها</h4>
+                                            <p className="text-xs text-gray-500">روی صندلی کلیک کنید تا تنظیمات نمایش داده شود</p>
+                                        </div>
+
+                                        <div className="flex flex-row-reverse w-full">
+                                        <div>
+                                            <img
+                                                src={BusFront}
+                                                alt="Bus Front"
+                                                className="w-full h-full object-cover"
+                                            />
+                                        </div>
+
+
+                                        {(() => {
+                                            const total = parseInt(formData.total_seats);
+                                            const seatList = Array.from({ length: total }, (_, idx) => {
+                                                const num = idx + 1;
+                                                const config = formData.seatConfig?.[num] || {};
+                                                return {
+                                                    id: num,
+                                                    seat_number: String(num),
+                                                    status: config.status || 'free',
+                                                    seat_type: config.type || 'standard',
+                                                    price: config.price || formData.base_price || 0
+                                                };
+                                            });
+
+                                            return (
+                                                <div className="bg-white rounded-lg p-4 border-2 border-gray-200 w-full">
+                                                    <SeatMap
+                                                        seatList={seatList}
+                                                        selectedSeats={editingSeat ? seatList.filter(s => parseInt(s.seat_number) === editingSeat) : []}
+                                                        onSelectSeat={(seat) => {
+                                                            setEditingSeat(parseInt(seat.seat_number));
+                                                        }}
+                                                        ignoreAvailability={true}
+                                                        className="max-h-96"
+                                                        busType={Array.isArray(seatList) && seatList.length >= 40 ? 'standard' : 'vip'}
+                                                        readOnly={false}
+                                                    />
+                                                </div>
+                                            );
+                                        })()}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* تنظیمات صندلی انتخاب شده */}
+                                <div className="col-span-12 lg:col-span-4">
+                                    {editingSeat ? (
+                                        <div className="bg-blue-50 rounded-lg p-4 border-2 border-blue-200">
+                                            <h4 className="text-sm font-semibold text-gray-700 mb-4">تنظیمات صندلی {editingSeat}</h4>
+
+                                            <div className="space-y-4">
+                                                {/* قیمت */}
+                                                <div>
+                                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                        قیمت (افغانی)
+                                                    </label>
+                                                    <input
+                                                        type="number"
+                                                        value={formData.seatConfig?.[editingSeat]?.price || ''}
+                                                        onChange={(e) => {
+                                                            const price = e.target.value ? parseFloat(e.target.value) : '';
+                                                            setFormData(prev => ({
+                                                                ...prev,
+                                                                seatConfig: {
+                                                                    ...prev.seatConfig,
+                                                                    [editingSeat]: {
+                                                                        ...prev.seatConfig?.[editingSeat],
+                                                                        price
+                                                                    }
+                                                                }
+                                                            }));
+                                                        }}
+                                                        placeholder={formData.base_price || 'قیمت پایه'}
+                                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                                    />
+                                                </div>
+
+                                                {/* نوع صندلی */}
+                                                <div>
+                                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                        نوع صندلی
+                                                    </label>
+                                                    <select
+                                                        value={formData.seatConfig?.[editingSeat]?.type || 'standard'}
+                                                        onChange={(e) => {
+                                                            setFormData(prev => ({
+                                                                ...prev,
+                                                                seatConfig: {
+                                                                    ...prev.seatConfig,
+                                                                    [editingSeat]: {
+                                                                        ...prev.seatConfig?.[editingSeat],
+                                                                        type: e.target.value
+                                                                    }
+                                                                }
+                                                            }));
+                                                        }}
+                                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                                    >
+                                                        <option value="standard">استاندارد</option>
+                                                        <option value="vip">VIP</option>
+                                                        <option value="premium">پریمیوم</option>
+                                                        <option value="accessible">معلولین</option>
+                                                    </select>
+                                                </div>
+
+                                                {/* وضعیت صندلی */}
+                                                <div>
+                                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                        وضعیت صندلی
+                                                    </label>
+                                                    <select
+                                                        value={formData.seatConfig?.[editingSeat]?.status || 'free'}
+                                                        onChange={(e) => {
+                                                            setFormData(prev => ({
+                                                                ...prev,
+                                                                seatConfig: {
+                                                                    ...prev.seatConfig,
+                                                                    [editingSeat]: {
+                                                                        ...prev.seatConfig?.[editingSeat],
+                                                                        status: e.target.value
+                                                                    }
+                                                                }
+                                                            }));
+                                                        }}
+                                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                                    >
+                                                        <option value="free">آزاد</option>
+                                                        <option value="blocked">مسدود</option>
+                                                    </select>
+                                                </div>
+
+                                                {/* دکمه ذخیره */}
+                                                <button
+                                                    onClick={() => {
+                                                        showSuccessModal('تنظیمات صندلی ذخیره شد');
+                                                        setEditingSeat(null);
+                                                    }}
+                                                    className="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium"
+                                                >
+                                                    ذخیره
+                                                </button>
+
+                                                {/* دکمه ریست */}
+                                                <button
+                                                    onClick={() => {
+                                                        setFormData(prev => {
+                                                            const newConfig = { ...prev.seatConfig };
+                                                            delete newConfig[editingSeat];
+                                                            return { ...prev, seatConfig: newConfig };
+                                                        });
+                                                        showSuccessModal('تنظیمات صندلی ریست شد');
+                                                        setEditingSeat(null);
+                                                    }}
+                                                    className="w-full bg-gray-600 text-white py-2 rounded-lg hover:bg-gray-700 transition-colors font-medium"
+                                                >
+                                                    ریست به حالت پیش‌فرض
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="bg-gray-100 rounded-lg p-6 text-center text-gray-500">
+                                            <Settings className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                                            <p>یک صندلی انتخاب کنید برای تنظیمات</p>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="flex items-center justify-between p-6 border-t border-gray-200">
+                            <div className="text-sm text-gray-600">
+                                <span className="font-medium">تعداد کل: </span>{formData.total_seats} صندلی
+                            </div>
+                            <button
+                                onClick={() => setShowSeatSettings(false)}
+                                className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+                            >
+                                بستن
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </TransportOperatorLayout>
     );
 }

@@ -233,7 +233,7 @@ export default function ScheduleIndex({ trips, stats, filters }) {
                                                 <Bus className="w-5 h-5 text-blue-600" />
                                                 <div>
                                                     <p className="font-medium">
-                                                        {trip.route?.origin} → {trip.route?.destination}
+                                                        {trip.route?.origin} ← {trip.route?.destination}
                                                     </p>
                                                     <p className="text-sm text-gray-600">
                                                         {trip.vehicle?.name || 'وسیله نامشخص'} - {trip.driver?.name || 'راننده نامشخص'}

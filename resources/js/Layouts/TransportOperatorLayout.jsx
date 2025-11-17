@@ -135,6 +135,7 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
             icon: FaTicketAlt,
             children: [
                 { name: "سفرهای آینده", href: "/transport/trips/upcoming" },
+                { name: "لغو شده‌ها", href: "/transport/trips/cancelled" },
                 { name: "ایجاد سفر جدید", href: "/transport/trips/create" },
                 { name: "ویرایش نقشه صندلی", href: "/transport/trips/seat-map" },
                 { name: "مانیفست سفر", href: "/transport/trips/manifest" },

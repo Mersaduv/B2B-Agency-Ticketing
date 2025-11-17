@@ -93,7 +93,7 @@ export default function CreateSchedule({ routes, vehicles, drivers }) {
                                     <SelectContent>
                                         {routes.map((route) => (
                                             <SelectItem key={route.id} value={route.id.toString()}>
-                                                {route.origin} → {route.destination}
+                                                {route.origin} ← {route.destination}
                                                 {route.distance_km && ` (${route.distance_km} کیلومتر)`}
                                             </SelectItem>
                                         ))}
@@ -109,7 +109,7 @@ export default function CreateSchedule({ routes, vehicles, drivers }) {
                                     <div className="flex items-center space-x-4">
                                         <div>
                                             <p className="font-medium text-blue-900">
-                                                {selectedRoute.origin} → {selectedRoute.destination}
+                                                {selectedRoute.origin} ← {selectedRoute.destination}
                                             </p>
                                             <p className="text-sm text-blue-700">
                                                 {selectedRoute.distance_km && `${selectedRoute.distance_km} کیلومتر`}

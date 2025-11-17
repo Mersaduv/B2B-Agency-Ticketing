@@ -111,8 +111,18 @@ const Alert = ({
     if (!isAlertVisible) return null;
 
     if (variant === 'modal') {
+        const handleBackdropClick = (e) => {
+            if (e.target === e.currentTarget && duration === 0) {
+                // Only close on backdrop click if duration is 0 (manual close only)
+                handleClose();
+            }
+        };
+
         return (
-            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[10000] p-4">
+            <div
+                className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[10000] p-4"
+                onClick={handleBackdropClick}
+            >
                 <div
                     dir="rtl"
                     className={`${getAlertStyles()} ${
@@ -120,6 +130,7 @@ const Alert = ({
                             ? 'opacity-100 translate-y-0 scale-100'
                             : 'opacity-0 -translate-y-2 scale-95'
                     }`}
+                    onClick={(e) => e.stopPropagation()}
                 >
                     <div className="p-6">
                         <div className="flex items-center gap-2 mb-4">

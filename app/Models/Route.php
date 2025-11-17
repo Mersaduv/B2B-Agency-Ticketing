@@ -73,7 +73,7 @@ class Route extends Model
     // متدهای کمکی
     public function getRouteNameAttribute()
     {
-        return $this->originCity->name . ' → ' . $this->destinationCity->name;
+        return $this->originCity->name . ' ← ' . $this->destinationCity->name;
     }
 
     public function getDurationFormattedAttribute()

@@ -1,244 +1,212 @@
-import React, { useMemo } from 'react';
-import { CheckCircle, AlertCircle } from 'lucide-react';
+import React, { useMemo } from "react";
+import { CheckCircle, AlertCircle } from "lucide-react";
 
-/**
- * Props:
- *  - seatList: [{ id, seat_number: "1", status, price, ... }, ...]
- *  - onSelectSeat: function
- *  - selectedSeats: array of selected seat objects (for multiple selection)
- *  - selectedSeat: object (backward compatibility, will use selectedSeats if available)
- *  - className: string
- *
- * Fix:
- *  - compute max used column from positionedSeats and set grid columns to that.
- *  - no extra empty slots shown beyond needed.
- *  - supports multiple seat selection
- */
-
-const blockWidth = 9; // 9 columns total (4 left + 1 aisle + 4 right)
+const DEFAULT_LEFT_COLS = 4;
+const DEFAULT_RIGHT_COLS = 4;
 const visualRowHeight = 64;
 const aisleHeight = 36;
-const blockHeight = 4;      // row1, row2, spacer, row3
-const minColWidth = 56;
-
-const positionsTemplate = [
-  // row 1 - 4 columns on left, aisle (col 5), 4 columns on right
-  { slotIndex: 0, col: 1, row: 1 },
-  { slotIndex: 1, col: 2, row: 1 },
-  { slotIndex: 2, col: 3, row: 1 },
-  { slotIndex: 3, col: 4, row: 1 },
-  { slotIndex: 4, col: 6, row: 1 },
-  { slotIndex: 5, col: 7, row: 1 },
-  { slotIndex: 6, col: 8, row: 1 },
-  { slotIndex: 7, col: 9, row: 1 },
-
-  // row 2 - 4 columns on left, aisle (col 5), 4 columns on right
-  { slotIndex: 8, col: 1, row: 2 },
-  { slotIndex: 9, col: 2, row: 2 },
-  { slotIndex: 10, col: 3, row: 2 },
-  { slotIndex: 11, col: 4, row: 2 },
-  { slotIndex: 12, col: 6, row: 2 },
-  { slotIndex: 13, col: 7, row: 2 },
-  { slotIndex: 14, col: 8, row: 2 },
-  { slotIndex: 15, col: 9, row: 2 },
-
-  // row 3 (visual row 4) - All 9 columns filled including aisle (col 5)
-  { slotIndex: 16, col: 1, row: 4 },
-  { slotIndex: 17, col: 2, row: 4 },
-  { slotIndex: 18, col: 3, row: 4 },
-  { slotIndex: 19, col: 4, row: 4 },
-  { slotIndex: 20, col: 5, row: 4 },
-  { slotIndex: 21, col: 6, row: 4 },
-  { slotIndex: 22, col: 7, row: 4 },
-  { slotIndex: 23, col: 8, row: 4 },
-  { slotIndex: 24, col: 9, row: 4 }
-];
-
-const blueSet = new Set([1,2,3,4,9,13,17,25]);
-const pinkSet = new Set([5,6,7,8,10,11,12,14,15,16,18,19,20,21,22,23,24]);
-function colorClassByNumber(n){
-  if(blueSet.has(n)) return 'bg-blue-200 border-blue-500';
-  if(pinkSet.has(n)) return 'bg-pink-200 border-pink-500';
-  return 'bg-white border-gray-300';
-}
 
 export default function SeatMap({
   seatList = [],
   onSelectSeat = () => {},
-  selectedSeats = null, // New: array for multiple selection
-  selectedSeat = null,  // Legacy: single seat selection (backward compatibility)
-  className = ""
+  selectedSeats = null,
+  selectedSeat = null,
+  className = "",
+  ignoreAvailability = false,
+  readOnly = false,
+  leftCols = DEFAULT_LEFT_COLS,
+  rightCols = DEFAULT_RIGHT_COLS,
+  rowsPerBlock: rowsPerBlockProp = undefined,
+  busType = undefined, // 'vip' | 'standard' | undefined
+  minColWidth = 40
 }) {
-  // Use selectedSeats if available, otherwise fall back to selectedSeat for backward compatibility
   const currentSelectedSeats = selectedSeats || (selectedSeat ? [selectedSeat] : []);
-  const seatsSorted = useMemo(() => {
-    return [...seatList].sort((a,b) => Number(a.seat_number) - Number(b.seat_number));
-  }, [seatList]);
-
+  const seatsSorted = useMemo(() => [...seatList].sort((a,b) => Number(a.seat_number) - Number(b.seat_number)), [seatList]);
   const totalSeats = seatsSorted.length;
-  const slotsPerBlock = positionsTemplate.length;
-  const blocksNeeded = Math.max(1, Math.ceil(totalSeats / slotsPerBlock));
 
-  // column-major ordering of template
-  const orderedTemplate = useMemo(() => {
-    return [...positionsTemplate].sort((a,b) => {
-      if(a.col !== b.col) return a.col - b.col;
-      return a.row - b.row;
-    });
-  }, []);
+  const rowsPerBlock = useMemo(() => {
+    if (Number.isInteger(rowsPerBlockProp) && rowsPerBlockProp >= 2) return rowsPerBlockProp;
+    if (busType === "vip") return 3;
+    if (busType === "standard") return 4;
+    return totalSeats > 32 ? 4 : 3;
+  }, [rowsPerBlockProp, busType, totalSeats]);
 
-  // full positions by repeating template (but we will only use as many positions as seats)
-  const fullPositions = useMemo(() => {
-    const arr = [];
-    for(let block = 0; block < blocksNeeded; block++){
-      const colOffset = block * blockWidth;
-      for(const t of orderedTemplate){
-        arr.push({
-          col: t.col + colOffset,
-          row: t.row,
-          templateIndex: t.slotIndex
-        });
+  const aisleWidth = useMemo(() => {
+    if (busType === "standard" && totalSeats >= 44) return 2;
+    if (totalSeats === 32) return 2;
+    if (totalSeats === 42) return 3; // widen aisle for 42-seat layout
+    if (totalSeats === 29) return 2; // special case: widen aisle for 29-seat layout
+    return 1;
+  }, [busType, totalSeats]);
+
+  const { blockWidth, aisleCols, visualRows, blockColumns } = useMemo(() => {
+    const blockWidth = leftCols + aisleWidth + rightCols;
+    const visualRows = rowsPerBlock + 1; // spacer after top two
+    const getVisualRow = (physRow) => (physRow <= 2 ? physRow : physRow + 1);
+    const aisleStart = leftCols + 1;
+    const aisleCols = Array.from({length: aisleWidth}, (_, i) => aisleStart + i);
+
+    const blockColumns = [];
+    for (let col = 1; col <= blockWidth; col++) {
+      const rows = [];
+      for (let physRow = 1; physRow <= rowsPerBlock; physRow++) {
+        const vRow = getVisualRow(physRow);
+        if (physRow <= 2) {
+          if (col <= leftCols) rows.push(vRow);
+          else if (col >= leftCols + aisleWidth + 1) rows.push(vRow);
+        } else {
+          rows.push(vRow);
+        }
       }
+      blockColumns.push({ colIndex: col, rows });
     }
-    return arr;
-  }, [blocksNeeded, orderedTemplate]);
+    return { blockWidth, aisleCols, visualRows, blockColumns };
+  }, [leftCols, rightCols, rowsPerBlock, aisleWidth]);
 
-  // map seats -> positions (only first totalSeats positions used)
-  const positionedSeats = useMemo(() => {
-    const map = [];
-    for(let i = 0; i < totalSeats; i++){
-      const seat = seatsSorted[i];
-      const pos = fullPositions[i];
-      if(!pos) break;
-      map.push({
-        ...seat,
-        _gridCol: pos.col,
-        _gridRow: pos.row
-      });
-    }
-    return map;
-  }, [seatsSorted, fullPositions, totalSeats]);
-
-  // اگر هیچ صندلی‌ای نیست، گرید خالی نمایش بده
-  if(positionedSeats.length === 0){
-    return <div className="p-4 text-center text-sm text-gray-500">صندلی‌ای وجود ندارد.</div>;
+  if (totalSeats === 0) {
+    return <div className={`p-4 text-center text-sm text-gray-500 ${className}`}>صندلی‌ای وجود ندارد.</div>;
   }
 
-  // مهم: فقط ستون‌هایی که واقعاً استفاده شده‌اند را در نظر بگیر
-  const maxUsedCol = Math.max(...positionedSeats.map(s => s._gridCol));
-  const minUsedCol = Math.min(...positionedSeats.map(s => s._gridCol));
-  // اگر بخواهی گرید را center کنی و فضای سمت چپ/راست داشته باشی میشه offset داد؛ فعلاً فقط براساس maxUsedCol تنظیم می‌کنیم.
-  const totalCols = maxUsedCol;
-  const totalRows = blockHeight;
+  const repeatedColumns = useMemo(() => {
+    const cols = [];
+    let capacity = 0;
+    let repeatIndex = 0;
+    while (capacity < totalSeats) {
+      for (let i = 0; i < blockColumns.length && capacity < totalSeats; i++) {
+        const base = blockColumns[i];
+        cols.push({
+          globalColIndex: repeatIndex * blockWidth + base.colIndex,
+          origColIndex: base.colIndex,
+          rows: base.rows.slice()
+        });
+        capacity += base.rows.length;
+      }
+      repeatIndex++;
+      if (repeatIndex > 1000) break;
+    }
+    return cols;
+  }, [blockColumns, blockWidth, totalSeats]);
 
-  const gridTemplateColumns = `repeat(${totalCols}, minmax(${minColWidth}px, 1fr))`;
-  const gridTemplateRows = `${visualRowHeight}px ${visualRowHeight}px ${aisleHeight}px ${visualRowHeight}px`;
+  const minColsNeeded = repeatedColumns.length;
 
-  // تابع تعیین رنگ بر اساس وضعیت صندلی
-  const getSeatStatusColor = (seat) => {
-    // Check if this seat is in the selected seats array
-    const isSelected = currentSelectedSeats.some(selected => selected?.id === seat.id);
-    if (isSelected) return 'bg-blue-500 text-white border-blue-600 shadow-lg';
+  const chooseBestCols = useMemo(() => {
+    const computeAisleCenterForK = (k) => {
+      const aisleIndices = [];
+      for (let i = 0; i < k; i++) {
+        if (aisleCols.includes(repeatedColumns[i].origColIndex)) aisleIndices.push(i + 1);
+      }
+      if (aisleIndices.length === 0) return null;
+      const first = aisleIndices[0];
+      const last = aisleIndices[aisleIndices.length - 1];
+      return (first + last) / 2.0;
+    };
 
-    // Handle TripSeat statuses: free, hold, booked, blocked
-    if (seat.status === 'free') return 'bg-green-100 text-green-800 border-green-300 hover:bg-green-200 hover:border-green-400';
-    if (seat.status === 'hold') return 'bg-yellow-100 text-yellow-800 border-yellow-300';
-    if (seat.status === 'booked') return 'bg-red-100 text-red-800 border-red-300';
-    if (seat.status === 'blocked') return 'bg-gray-100 text-gray-500 border-gray-300';
+    let bestK = minColsNeeded;
+    let bestErr = Infinity;
+    const maxTry = Math.min(repeatedColumns.length, minColsNeeded + blockWidth - 1);
+    for (let k = minColsNeeded; k <= maxTry; k++) {
+      const ac = computeAisleCenterForK(k);
+      if (ac === null) continue;
+      const vc = (1 + k) / 2.0;
+      const err = Math.abs(vc - ac);
+      if (err < bestErr) { bestErr = err; bestK = k; }
+    }
+    return bestK;
+  }, [minColsNeeded, blockWidth, repeatedColumns, aisleCols]);
 
-    // Legacy statuses for backward compatibility
-    if (seat.status === 'available') return 'bg-green-100 text-green-800 border-green-300 hover:bg-green-200 hover:border-green-400';
-    if (seat.status === 'occupied') return 'bg-red-100 text-red-800 border-red-300';
-    if (seat.status === 'reserved') return 'bg-yellow-100 text-yellow-800 border-yellow-300';
+  const finalCols = chooseBestCols;
+  const columnsUsed = repeatedColumns.slice(0, finalCols);
 
-    // VIP seats
-    if (seat.seat_type === 'vip' || seat.seat_type === 'premium') return 'bg-purple-100 text-purple-800 border-purple-300';
+  const positioned = useMemo(() => {
+    const arr = [];
+    let si = 0;
+    for (let c = 0; c < columnsUsed.length; c++) {
+      const colDef = columnsUsed[c];
+      for (let r = 0; r < colDef.rows.length; r++) {
+        if (si >= totalSeats) break;
+        const seat = seatsSorted[si];
+        arr.push({
+          ...seat,
+          _gridColNorm: c + 1,
+          _gridRow: colDef.rows[r]
+        });
+        si++;
+      }
+      if (si >= totalSeats) break;
+    }
+    return arr;
+  }, [columnsUsed, seatsSorted, totalSeats]);
 
-    return 'bg-gray-100 text-gray-500 border-gray-300';
+  const finalRows = visualRows;
+  const gridTemplateColumns = `repeat(${finalCols}, 1fr)`;
+  const gridTemplateRows = (() => {
+    const firstTwo = `${visualRowHeight}px ${visualRowHeight}px`;
+    const spacer = `${aisleHeight}px`;
+    const rem = [];
+    for (let r = 3; r <= rowsPerBlock; r++) rem.push(`${visualRowHeight}px`);
+    return [firstTwo, spacer, ...rem].join(" ");
+  })();
+
+  const isSelected = seat => currentSelectedSeats.some(s => s?.id === seat.id);
+  const getSeatColor = seat => {
+    if (isSelected(seat)) return "bg-blue-600 text-white border-blue-700";
+    if (seat.status === "free" || seat.status === "available" || !seat.status) return "bg-green-100 text-green-800 border-green-300";
+    if (seat.status === "paid" || seat.status === "booked") return "bg-blue-400 text-blue-900 border-blue-500 font-semibold";
+    if (seat.status === "hold" || seat.status === "reserved") return "bg-yellow-400 text-yellow-900 border-yellow-500 font-semibold";
+    if (seat.status === "blocked") return "bg-gray-300 text-gray-700 border-gray-400";
+    if ((seat.seat_type || "").toLowerCase() === "vip") return "bg-purple-100 text-purple-800 border-purple-300";
+    return "bg-gray-100 text-gray-500 border-gray-300";
   };
-
-  // تابع تعیین آیکون وضعیت صندلی
-  const getSeatStatusIcon = (seat) => {
-    const isSelected = currentSelectedSeats.some(selected => selected?.id === seat.id);
-    if (isSelected) return <CheckCircle className="w-3 h-3" />;
-    if (seat.status === 'booked' || seat.status === 'occupied') return <AlertCircle className="w-3 h-3" />;
-    if (seat.status === 'hold') return <AlertCircle className="w-3 h-3" />;
+  const getSeatIcon = seat => {
+    if (isSelected(seat)) return <CheckCircle className="w-4 h-4" />;
+    if (seat.status === "paid" || seat.status === "booked") return <CheckCircle className="w-4 h-4 text-blue-600" />;
+    if (seat.status === "hold" || seat.status === "reserved") return <AlertCircle className="w-4 h-4 text-yellow-600" />;
     return null;
   };
 
-  // تابع تعیین متن وضعیت صندلی
-  const getSeatStatusText = (status) => {
-    const statusMap = {
-      'free': 'آزاد',
-      'available': 'قابل انتخاب',
-      'hold': 'رزرو شده',
-      'booked': 'رزرو شده',
-      'occupied': 'اشغال شده',
-      'blocked': 'مسدود شده',
-      'reserved': 'رزرو شده'
-    };
-    return statusMap[status] || 'نامشخص';
-  };
-
   return (
-    <div dir='ltr' className={`w-full overflow-auto ${className}`}>
+    <div dir="ltr" className={`w-full ${className}`} style={{ padding: 0, margin: 0 }}>
       <div
-        className="mx-auto"
         style={{
-          display: 'grid',
-          gridTemplateColumns: gridTemplateColumns,
-          gridTemplateRows: gridTemplateRows,
-          gap: 0,
-          padding: '8px'
+          display: "grid",
+          width: "100%",
+          gridTemplateColumns,
+          gridTemplateRows,
+          gap: 6,
+          padding: 0,
+          boxSizing: "border-box"
         }}
       >
-        {/* placeholders فقط برای ستون‌هایی که واقعاً در totalCols وجود دارند */}
-        {Array.from({length: totalCols * totalRows}).map((_, idx) => {
-          const col = (idx % totalCols) + 1;
-          const row = Math.floor(idx / totalCols) + 1;
-          const hasSeat = positionedSeats.find(s => s._gridCol === col && s._gridRow === row);
-          if(hasSeat) return null;
-          return <div key={`ph-${col}-${row}`} style={{gridColumn: col, gridRow: row}} />;
+        {Array.from({ length: finalCols * finalRows }).map((_, idx) => {
+          const col = (idx % finalCols) + 1;
+          const row = Math.floor(idx / finalCols) + 1;
+          const hasSeat = positioned.find(s => s._gridColNorm === col && s._gridRow === row);
+          if (hasSeat) return null;
+          return <div key={`ph-${col}-${row}`} style={{ gridColumn: col, gridRow: row }} />;
         })}
 
-        {/* render seats */}
-        {positionedSeats.map(seat => {
-          const num = Number(seat.seat_number);
-          const colorCls = colorClassByNumber(num);
-          const available = seat.status === 'free' || seat.status === 'available' || !seat.status;
-
-          return (
-            <div
-              key={seat.id}
-              style={{ gridColumn: seat._gridCol, gridRow: seat._gridRow, padding: '6px' }}
+        {positioned.map(seat => (
+          <div key={seat.id} style={{ gridColumn: seat._gridColNorm, gridRow: seat._gridRow, padding: 0, boxSizing: "border-box" }}>
+            <button
+              onClick={() => {
+                if (readOnly) return;
+                const clickable = ignoreAvailability || (seat.status === 'free' || seat.status === 'available' || !seat.status);
+                if (clickable) onSelectSeat(seat);
+              }}
+              disabled={readOnly || !(ignoreAvailability || (seat.status === 'free' || seat.status === 'available' || !seat.status))}
+              className={`w-full h-full flex items-center justify-center relative focus:outline-none rounded-lg transition-shadow duration-150 ${readOnly ? '' : 'hover:shadow-md'}`}
+              style={{ padding: 0, margin: 0, boxSizing: "border-box" }}
+              title={`صندلی ${seat.seat_number}`}
             >
-              <button
-                onClick={() => available && onSelectSeat(seat)}
-                disabled={!available}
-                className={`w-full h-full flex items-center justify-center rounded-lg focus:outline-none transition-all duration-300 transform hover:scale-105
-                  ${available ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'}`}
-                title={`صندلی ${seat.seat_number} - قیمت: ${seat.price ?? '-'} - وضعیت: ${getSeatStatusText(seat.status)}`}
-              >
-                <div
-                  className={`w-full h-full flex items-center justify-center rounded-md border-2 ${getSeatStatusColor(seat)}`}
-                  style={{ padding: '6px', boxSizing: 'border-box' }}
-                >
-                  <div className="flex flex-col items-center justify-center space-y-1">
-                    <span className="text-sm font-medium">{seat.seat_number}</span>
-                    {getSeatStatusIcon(seat)}
-                  </div>
+              <div className={`w-full h-full flex items-center justify-center border-2 rounded-md ${getSeatColor(seat)}`} style={{ padding: 10, boxSizing: "border-box" }}>
+                <div className="flex flex-col items-center justify-center">
+                  <span className="text-sm font-medium">{seat.seat_number}</span>
+                  {getSeatIcon(seat)}
                 </div>
-
-                {/* Selection indicator */}
-                {currentSelectedSeats.some(selected => selected?.id === seat.id) && (
-                  <div className="absolute -top-2 -right-2 w-6 h-6 bg-green-500 rounded-full flex items-center justify-center">
-                    <CheckCircle className="w-4 h-4 text-white" />
-                  </div>
-                )}
-              </button>
-            </div>
-          );
-        })}
+              </div>
+            </button>
+          </div>
+        ))}
       </div>
     </div>
   );

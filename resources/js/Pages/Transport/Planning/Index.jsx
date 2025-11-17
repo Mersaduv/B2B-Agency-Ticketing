@@ -285,7 +285,7 @@ export default function PlanningIndex({ stats, upcomingTrips, routePerformance }
                                                 <MapPin className="w-4 h-4 text-blue-600" />
                                                 <div>
                                                     <p className="font-medium">
-                                                        {trip.route?.origin} → {trip.route?.destination}
+                                                        {trip.route?.origin} ← {trip.route?.destination}
                                                     </p>
                                                     <p className="text-sm text-gray-600">
                                                         {new Date(trip.departure_date).toLocaleDateString('fa-IR')} - {trip.departure_time}
@@ -342,7 +342,7 @@ export default function PlanningIndex({ stats, upcomingTrips, routePerformance }
                                             </div>
                                             <div>
                                                 <p className="font-medium">
-                                                    {route.origin} → {route.destination}
+                                                    {route.origin} ← {route.destination}
                                                 </p>
                                                 <p className="text-sm text-gray-600">
                                                     {route.trips_count} سفر - {route.bookings_count} رزرو

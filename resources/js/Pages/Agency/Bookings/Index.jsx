@@ -8,6 +8,8 @@ import AdvancedFilter from '@/Components/AdvancedFilter';
 import FilterSearchInput from '@/Components/FilterSearchInput';
 import FilterSelect from '@/Components/FilterSelect';
 import ModernPagination from '@/Components/ModernPagination';
+import DatePicker from 'react-multi-date-picker';
+import persian from 'react-date-object/calendars/persian';
 import {
     Calendar,
     Users,
@@ -25,14 +27,48 @@ import {
     CreditCard,
     FileText
 } from 'lucide-react';
+import { FaCalendarAlt } from 'react-icons/fa';
+
+// Afghan Persian locale with Afghan month names
+const afghanPersianLocale = {
+    name: "afghan_persian",
+    months: [
+        ["حمل", "حمل"],
+        ["ثور", "ثور"],
+        ["جوزا", "جوزا"],
+        ["سرطان", "سرطان"],
+        ["اسد", "اسد"],
+        ["سنبله", "سنبله"],
+        ["میزان", "میزان"],
+        ["عقرب", "عقرب"],
+        ["قوس", "قوس"],
+        ["جدی", "جدی"],
+        ["دلو", "دلو"],
+        ["حوت", "حوت"]
+    ],
+    weekDays: [
+        ["شنبه", "ش"],
+        ["یکشنبه", "ی"],
+        ["دوشنبه", "د"],
+        ["سه‌شنبه", "س"],
+        ["چهارشنبه", "چ"],
+        ["پنج‌شنبه", "پ"],
+        ["جمعه", "ج"]
+    ],
+    digits: ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"],
+    meridiems: [
+        ["قبل از ظهر", "ق.ظ"],
+        ["بعد از ظهر", "ب.ظ"]
+    ]
+};
 
 export default function BookingsIndex({ stats, bookings, filters, statusOptions, paymentStatusOptions, bookingTypeOptions }) {
     const [search, setSearch] = useState(filters.search || '');
     const [status, setStatus] = useState(filters.status || '');
     const [paymentStatus, setPaymentStatus] = useState(filters.payment_status || '');
     const [bookingType, setBookingType] = useState(filters.booking_type || '');
-    const [dateFrom, setDateFrom] = useState(filters.date_from || '');
-    const [dateTo, setDateTo] = useState(filters.date_to || '');
+    const [dateFrom, setDateFrom] = useState(filters.date_from ? new Date(filters.date_from) : null);
+    const [dateTo, setDateTo] = useState(filters.date_to ? new Date(filters.date_to) : null);
     const [sortBy, setSortBy] = useState(filters.sort_by || 'created_at');
     const [sortOrder, setSortOrder] = useState(filters.sort_order || 'desc');
     const [isLoading, setIsLoading] = useState(false);
@@ -60,8 +96,33 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
         if (status && status !== '') params.status = status;
         if (paymentStatus && paymentStatus !== '') params.payment_status = paymentStatus;
         if (bookingType && bookingType !== '') params.booking_type = bookingType;
-        if (dateFrom) params.date_from = dateFrom;
-        if (dateTo) params.date_to = dateTo;
+
+        // Handle dateFromFilter - convert to Date object if it's a DateObject from DatePicker
+        if (dateFrom) {
+            let dateFromValue = dateFrom;
+            if (dateFrom && typeof dateFrom === 'object' && 'toDate' in dateFrom) {
+                dateFromValue = dateFrom.toDate();
+            } else if (dateFrom instanceof Date) {
+                dateFromValue = dateFrom;
+            }
+            if (dateFromValue instanceof Date) {
+                params.date_from = dateFromValue.toISOString().split('T')[0];
+            }
+        }
+
+        // Handle dateToFilter - convert to Date object if it's a DateObject from DatePicker
+        if (dateTo) {
+            let dateToValue = dateTo;
+            if (dateTo && typeof dateTo === 'object' && 'toDate' in dateTo) {
+                dateToValue = dateTo.toDate();
+            } else if (dateTo instanceof Date) {
+                dateToValue = dateTo;
+            }
+            if (dateToValue instanceof Date) {
+                params.date_to = dateToValue.toISOString().split('T')[0];
+            }
+        }
+
         if (sortBy) params.sort_by = sortBy;
         if (sortOrder) params.sort_order = sortOrder;
 
@@ -130,6 +191,17 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
     return (
         <AgencyLayout>
             <Head title="Bookings Dashboard" />
+
+            <style dangerouslySetInnerHTML={{
+                __html: `
+                    .rmdp-container {
+                        z-index: 99999 !important;
+                    }
+                    .rmdp-calendar {
+                        z-index: 99999 !important;
+                    }
+                `
+            }} />
 
             <div className="space-y-6">
                 {/* Header */}
@@ -253,22 +325,65 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
                     {/* Date Range Filters */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
                         <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-700">از تاریخ</label>
-                            <input
-                                type="date"
-                                value={dateFrom}
-                                onChange={(e) => setDateFrom(e.target.value)}
-                                className="w-full pr-4 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400"
-                            />
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                از تاریخ
+                            </label>
+                            <div className="relative group">
+                                <DatePicker
+                                    portal
+                                    value={dateFrom}
+                                    onChange={setDateFrom}
+                                    calendar={persian}
+                                    locale={afghanPersianLocale}
+                                    calendarPosition="bottom-center"
+                                    className="w-full"
+                                    inputClass="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                                    placeholder="انتخاب"
+                                    title="تاریخ شروع جستجو را انتخاب کنید"
+                                    format="YYYY/MM/DD"
+                                    editable={false}
+                                    showOtherDays={true}
+                                    highlightToday={true}
+                                    style={{ zIndex: 99999 }}
+                                />
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
+                                    <FaCalendarAlt className="h-4 w-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
+                                </div>
+                                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none z-10">
+                                    <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                                </div>
+                            </div>
                         </div>
                         <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-700">تا تاریخ</label>
-                            <input
-                                type="date"
-                                value={dateTo}
-                                onChange={(e) => setDateTo(e.target.value)}
-                                className="w-full pr-4 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400"
-                            />
+                            <label className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                                تا تاریخ
+                            </label>
+                            <div className="relative group">
+                                <DatePicker
+                                    portal
+                                    value={dateTo}
+                                    onChange={setDateTo}
+                                    calendar={persian}
+                                    locale={afghanPersianLocale}
+                                    calendarPosition="bottom-center"
+                                    className="w-full"
+                                    inputClass="w-full pr-12 pl-4 py-3 border border-blue-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-300 transition-all duration-200 from-white to-blue-50 hover:border-blue-400 cursor-pointer shadow-sm hover:shadow-md text-right"
+                                    placeholder="انتخاب"
+                                    title="تاریخ پایان جستجو را انتخاب کنید"
+                                    format="YYYY/MM/DD"
+                                    editable={false}
+                                    showOtherDays={true}
+                                    highlightToday={true}
+                                    minDate={dateFrom}
+                                    style={{ zIndex: 99999 }}
+                                />
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
+                                    <FaCalendarAlt className="h-4 w-4 text-gray-400 group-focus-within:text-blue-600 transition-colors" />
+                                </div>
+                                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none z-10">
+                                    <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </AdvancedFilter>

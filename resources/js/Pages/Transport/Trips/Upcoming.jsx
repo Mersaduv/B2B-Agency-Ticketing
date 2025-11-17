@@ -2,7 +2,7 @@ import { Head, Link, useForm, router } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FaBus, FaPlus, FaEdit, FaTrash, FaEye, FaCalendarAlt, FaClock, FaUsers, FaMapMarkerAlt, FaTicketAlt, FaSearch, FaFilter, FaSort, FaSortUp, FaSortDown, FaCog, FaEllipsisV, FaCheckCircle, FaExclamationTriangle, FaTimesCircle } from 'react-icons/fa';
+import { FaBus, FaPlus, FaEdit, FaTrash, FaEye, FaCalendarAlt, FaClock, FaUsers, FaMapMarkerAlt, FaTicketAlt, FaSearch, FaFilter, FaSort, FaSortUp, FaSortDown, FaCog, FaEllipsisV, FaCheckCircle, FaExclamationTriangle, FaTimesCircle, FaRedo } from 'react-icons/fa';
 import ModernPagination from '@/Components/ModernPagination';
 import { useAlert, AlertContainer } from '@/Components/Alert';
 import DatePicker from 'react-multi-date-picker';
@@ -253,7 +253,7 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                 setIsDeleting(false);
                 showSuccessModal(
                     'سفر حذف شد',
-                    `سفر "${tripToDelete.route?.origin} → ${tripToDelete.route?.destination}" با موفقیت حذف شد.`,
+                    `سفر "${tripToDelete.route?.origin} ← ${tripToDelete.route?.destination}" با موفقیت حذف شد.`,
                     { duration: 0 }
                 );
             },
@@ -521,7 +521,7 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                                 <option value="all">همه مسیرها</option>
                                                 {routes?.map(route => (
                                                     <option key={route.id} value={route.id}>
-                                                        🚌 {route.origin_city?.name} → {route.destination_city?.name}
+                                                        🚌 {route.origin_city?.name} ← {route.destination_city?.name}
                                                     </option>
                                                 ))}
                                             </select>
@@ -695,18 +695,32 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                         {filteredTrips && filteredTrips.length > 0 ? (
                                             filteredTrips.map((trip, index) => {
                                                 const occupancy = Math.round(((trip.total_seats - trip.available_seats) / trip.total_seats) * 100);
+                                                const isCancelled = trip.status === 'cancelled';
                                                 return (
-                                                    <tr key={trip.id} className={`hover:bg-gradient-to-r hover:from-blue-50 hover:to-indigo-50 transition-all duration-200 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`}>
+                                                    <tr
+                                                        key={trip.id}
+                                                        className={`transition-all duration-200 ${
+                                                            isCancelled
+                                                                ? 'bg-red-50/50 hover:bg-red-100/50 border-l-4 border-red-400'
+                                                                : `hover:bg-gradient-to-r hover:from-blue-50 hover:to-indigo-50 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`
+                                                        }`}
+                                                    >
                                                         <td className="px-6 py-5 border-l border-gray-100">
                                                             <div className="flex items-center space-x-4 space-x-reverse">
                                                                 <div className="flex-shrink-0">
-                                                                    <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center">
+                                                                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${
+                                                                        isCancelled
+                                                                            ? 'bg-gradient-to-br from-red-500 to-red-600'
+                                                                            : 'bg-gradient-to-br from-blue-500 to-indigo-600'
+                                                                    }`}>
                                                                         <FaBus className="w-6 h-6 text-white" />
                                                                     </div>
                                                                 </div>
                                                                 <div className="flex-1 min-w-0">
-                                                                    <div className="text-base font-semibold text-gray-900 truncate">
-                                                                        {trip.route?.origin_city?.name} → {trip.route?.destination_city?.name}
+                                                                    <div className="flex items-center space-x-2 space-x-reverse">
+                                                                        <div className="text-base font-semibold text-gray-900 truncate">
+                                                                            {trip.route?.origin_city?.name} ← {trip.route?.destination_city?.name}
+                                                                        </div>
                                                                     </div>
                                                                     <div className="text-sm text-gray-600 mt-1">
                                                                         {trip.bus_number}
@@ -719,9 +733,15 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                                         </td>
                                                         <td className="px-6 py-5 border-l border-gray-100">
                                                             <div className="space-y-1">
-                                                                <div className="text-sm font-medium text-gray-900">
-                                                                    {new Date(trip.departure_date).toLocaleDateString('fa-IR')}
-                                                                </div>
+                                                                {trip.schedule_id ? (
+                                                                    <div className="text-sm font-bold text-purple-700 italic">
+                                                                        هر روز
+                                                                    </div>
+                                                                ) : (
+                                                                    <div className="text-sm font-medium text-gray-900">
+                                                                        {new Date(trip.departure_date).toLocaleDateString('fa-IR')}
+                                                                    </div>
+                                                                )}
                                                                 <div className="text-sm text-gray-600">
                                                                     {trip.departure_time} - {trip.arrival_time}
                                                                 </div>
@@ -751,9 +771,9 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                                         <td className="px-6 py-5">
                                                             <div className="flex items-center space-x-3 space-x-reverse">
                                                                 <Link
-                                                                    href={`/transport/trips/${trip.id}/manifest`} 
+                                                                    href={`/transport/trips/${trip.id}/manifest`}
                                                                     className="inline-flex items-center px-3 py-2 text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-all duration-200 hover:scale-105"
-                                                                    title="مانیفست" 
+                                                                    title="مانیفست"
                                                                 >
                                                                     <FaTicketAlt className="w-4 h-4 ml-2" />
                                                                     مانیفست
@@ -800,17 +820,31 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                 {filteredTrips && filteredTrips.length > 0 ? (
                                     filteredTrips.map((trip) => {
                                         const occupancy = Math.round(((trip.total_seats - trip.available_seats) / trip.total_seats) * 100);
+                                        const isCancelled = trip.status === 'cancelled';
                                         return (
-                                            <div key={trip.id} className="bg-gradient-to-r from-white to-gray-50 rounded-xl border border-gray-200 p-4 shadow-sm hover:shadow-md transition-all duration-200">
+                                            <div
+                                                key={trip.id}
+                                                className={`rounded-xl border-l-4 p-4 shadow-sm hover:shadow-md transition-all duration-200 ${
+                                                    isCancelled
+                                                        ? 'bg-red-50/50 border-red-400 border-gray-200'
+                                                        : 'bg-gradient-to-r from-white to-gray-50 border-gray-200'
+                                                }`}
+                                            >
                                                 <div className="flex items-start justify-between mb-3">
                                                     <div className="flex items-center space-x-3 space-x-reverse">
-                                                        <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center flex-shrink-0">
+                                                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                                                            isCancelled
+                                                                ? 'bg-gradient-to-br from-red-500 to-red-600'
+                                                                : 'bg-gradient-to-br from-blue-500 to-indigo-600'
+                                                        }`}>
                                                             <FaBus className="w-6 h-6 text-white" />
                                                         </div>
                                                         <div className="flex-1 min-w-0">
-                                                            <h3 className="text-base font-semibold text-gray-900 truncate">
-                                                                {trip.route?.origin_city?.name} → {trip.route?.destination_city?.name}
-                                                            </h3>
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                <h3 className="text-base font-semibold text-gray-900 truncate">
+                                                                    {trip.route?.origin_city?.name} ← {trip.route?.destination_city?.name}
+                                                                </h3>
+                                                            </div>
                                                             <p className="text-sm text-gray-600 mt-1">
                                                                 {trip.bus_number} - {trip.bus_type}
                                                             </p>
@@ -838,8 +872,8 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                                 <div className="space-y-3">
                                                     <div className="flex items-center justify-between">
                                                         <span className="text-sm font-medium text-gray-700">تاریخ:</span>
-                                                        <span className="text-sm text-gray-600">
-                                                            {new Date(trip.departure_date).toLocaleDateString('fa-IR')}
+                                                        <span className={`text-sm ${trip.schedule_id ? 'text-purple-700 font-semibold' : 'text-gray-600'}`}>
+                                                            {trip.schedule_id ? 'هر روز' : new Date(trip.departure_date).toLocaleDateString('fa-IR')}
                                                         </span>
                                                     </div>
                                                     <div className="flex items-center justify-between">
@@ -942,7 +976,7 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                 <div className="flex-1">
                                     <h3 className="text-lg font-semibold text-gray-900">تأیید حذف سفر</h3>
                                     <p className="text-sm text-gray-600 mt-1">
-                                        آیا از حذف سفر "{tripToDelete?.route?.origin_city?.name} → {tripToDelete?.route?.destination_city?.name}" اطمینان دارید؟
+                                        آیا از حذف سفر "{tripToDelete?.route?.origin_city?.name} ← {tripToDelete?.route?.destination_city?.name}" اطمینان دارید؟
                                     </p>
                                 </div>
                             </div>
