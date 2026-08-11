@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Head, Link, useForm } from "@inertiajs/react";
+import axios from "axios";
 import {
     FaArrowLeft,
     FaPlus,
@@ -35,27 +36,254 @@ import BackButton from '@/Components/BackButton';
 import { formatAmount, formatAmountWithUnits } from '@/Utils/formatters';
 
 export default function CreateTopupRequest({ agency }) {
-    const { data, setData, post, processing, errors, reset } = useForm({
+	const { data, setData, post, processing, errors, reset } = useForm({
         amount: "",
         priority: "normal",
         notes: "",
         payment_method: "cash",
         bank_name: "",
         account_number: "",
-        reference_number: "",
+		reference_number: "",
+		voucher_image_url: "",
     });
 
     const [step, setStep] = useState(1);
-    const [showPreview, setShowPreview] = useState(false);
+	const [previewSrc, setPreviewSrc] = useState(null);
+	const [selectedFiles, setSelectedFiles] = useState({});
+	const [uploadedImages, setUploadedImages] = useState({});
 
     // Alert system
     const { alerts, showErrorModal, showSuccessModal, hideAlert } = useAlert();
 
     // formatAmount and formatAmountWithUnits are now imported from Utils/formatters
+	// Image upload helpers (aligned with KYC upload UX)
+	const compressImage = (file, maxSizeMB = 2) => {
+		return new Promise((resolve) => {
+			const canvas = document.createElement("canvas");
+			const ctx = canvas.getContext("2d");
+			const img = new Image();
+
+			img.onload = () => {
+				const maxWidth = 1920;
+				const maxHeight = 1080;
+				let { width, height } = img;
+
+				if (width > maxWidth || height > maxHeight) {
+					const ratio = Math.min(maxWidth / width, maxHeight / height);
+					width *= ratio;
+					height *= ratio;
+				}
+
+				canvas.width = width;
+				canvas.height = height;
+				ctx.drawImage(img, 0, 0, width, height);
+
+				let quality = 0.9;
+				const compress = () => {
+					canvas.toBlob(
+						(blob) => {
+							const sizeMB = blob.size / (1024 * 1024);
+							if (sizeMB <= maxSizeMB || quality <= 0.1) {
+								resolve(blob);
+							} else {
+								quality -= 0.1;
+								compress();
+							}
+						},
+						"image/jpeg",
+						quality
+					);
+				};
+				compress();
+			};
+
+			img.src = URL.createObjectURL(file);
+		});
+	};
+
+	const uploadImage = async (file, type) => {
+		let fileToUpload = file;
+		// Compress if > 2MB similar to KYC
+		if (file.size > 2 * 1024 * 1024) {
+			fileToUpload = await compressImage(file, 2);
+		}
+		const formData = new FormData();
+		formData.append("image", fileToUpload);
+		formData.append("type", type);
+		const response = await axios.post("/api/upload-image", formData, {
+			headers: { "Content-Type": "multipart/form-data" },
+		});
+		if (response.data?.success && response.data?.url) {
+			return response.data.url;
+		}
+		throw new Error(response.data?.message || "خطا در آپلود تصویر");
+	};
+
+	const handleFileChange = async (field, file) => {
+		if (!file) {
+			setData("voucher_image_url", "");
+			setSelectedFiles((prev) => ({ ...prev, [field]: null }));
+			setUploadedImages((prev) => ({ ...prev, [field]: null }));
+			return;
+		}
+		// Allow all common image types similar to KYC (accept via input attribute)
+		try {
+			setSelectedFiles((prev) => ({ ...prev, [field]: "در حال آپلود..." }));
+			const imageUrl = await uploadImage(file, field);
+			setData("voucher_image_url", imageUrl);
+			setSelectedFiles((prev) => ({ ...prev, [field]: file.name }));
+			const reader = new FileReader();
+			reader.onload = (e) => {
+				setUploadedImages((prev) => ({ ...prev, [field]: e.target.result }));
+			};
+			reader.readAsDataURL(file);
+		} catch (error) {
+			alert("خطا در آپلود تصویر: " + error.message);
+			setSelectedFiles((prev) => ({ ...prev, [field]: null }));
+		}
+	};
+
+	const ImageUploadField = ({ field, label, required = false }) => {
+		const hasImage = uploadedImages[field] || selectedFiles[field];
+		const isLoading = selectedFiles[field] === "در حال آپلود...";
+		const [isDeleting, setIsDeleting] = useState(false);
+		const handleRemove = async () => {
+			setIsDeleting(true);
+			try {
+				const currentUrl = data.voucher_image_url;
+				if (currentUrl) {
+					const urlParts = currentUrl.split("/storage/");
+					const filePath = urlParts.length > 1 ? urlParts[1] : null;
+					if (filePath) {
+						await fetch("/api/delete-image", {
+							method: "DELETE",
+							headers: {
+								"Content-Type": "application/json",
+								Accept: "application/json",
+							},
+							body: JSON.stringify({ path: filePath }),
+						});
+					}
+				}
+			} catch (e) {
+			} finally {
+				// Clear local state
+				setData("voucher_image_url", "");
+				setSelectedFiles((prev) => ({ ...prev, [field]: null }));
+				setUploadedImages((prev) => ({ ...prev, [field]: null }));
+				setIsDeleting(false);
+			}
+		};
+		const handlePreview = () => {
+			const src = uploadedImages[field] || data.voucher_image_url;
+			if (src) setPreviewSrc(src);
+		};
+		const handleDragOver = (e) => {
+			e.preventDefault();
+			e.currentTarget.classList.add("border-blue-400", "bg-blue-50");
+		};
+		const handleDragLeave = (e) => {
+			e.preventDefault();
+			e.currentTarget.classList.remove("border-blue-400", "bg-blue-50");
+		};
+		const handleDrop = (e) => {
+			e.preventDefault();
+			e.currentTarget.classList.remove("border-blue-400", "bg-blue-50");
+			const files = e.dataTransfer.files;
+			if (files.length > 0 && files[0].type.startsWith("image/")) {
+				handleFileChange(field, files[0]);
+			}
+		};
+		return (
+			<div>
+				<label className="block text-sm font-medium text-gray-700 mb-2">
+					{label} {required && "*"}
+				</label>
+				<div
+					className={`mt-1 flex justify-center px-6 pt-5 pb-6 border-2 ${
+						hasImage ? "border-green-300 bg-green-50" : "border-gray-300"
+					} border-dashed rounded-md ${hasImage ? "" : "cursor-pointer"} relative`}
+					onClick={() => {
+						if (!hasImage) document.getElementById(field).click();
+					}}
+					onDragOver={handleDragOver}
+					onDragLeave={handleDragLeave}
+					onDrop={handleDrop}
+					{...(hasImage
+						? {}
+						: {
+								role: "button",
+								tabIndex: 0,
+								onKeyDown: (e) => {
+									if (e.key === "Enter" || e.key === " ") {
+										e.preventDefault();
+										document.getElementById(field).click();
+									}
+								},
+						  })}
+				>
+					<div className="space-y-2 text-center w-full">
+						{hasImage && !isLoading && uploadedImages[field] ? (
+							<img
+								src={uploadedImages[field]}
+								alt={label}
+								className="mx-auto h-32 w-auto object-contain rounded-md cursor-pointer hover:opacity-80 transition-opacity"
+								onClick={handlePreview}
+							/>
+						) : isLoading ? (
+							<div className="flex items-center justify-center h-32">
+								<div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
+							</div>
+						) : (
+							<p className="text-sm text-gray-600">
+								Drag and drop or click to upload image
+							</p>
+						)}
+						{hasImage && (
+							<button
+								type="button"
+								onClick={handleRemove}
+								disabled={isDeleting}
+								className={`absolute -top-6 -left-4 w-8 h-8 flex items-center justify-center rounded-full border shadow ${
+									isDeleting
+										? "bg-gray-100 text-gray-400 cursor-not-allowed"
+										: "bg-white text-red-600 hover:bg-red-50"
+								}`}
+								title="حذف تصویر"
+								aria-label="حذف تصویر"
+							>
+								❌
+							</button>
+						)}
+						<input
+							id={field}
+							name={field}
+							type="file"
+							accept="image/*"
+							className="sr-only"
+							onChange={(e) => handleFileChange(field, e.target.files?.[0])}
+						/>
+						{errors.voucher_image_url && (
+							<p className="text-sm text-red-600 mt-2">{errors.voucher_image_url}</p>
+						)}
+					</div>
+				</div>
+			</div>
+		);
+	};
 
     const handleSubmit = (e) => {
         e.preventDefault();
         if (step === 1) {
+			// Require voucher image if payment method is bank transfer
+			if (data.payment_method === "bank_transfer" && !data.voucher_image_url) {
+				showErrorModal(
+					'تصویر وچر الزامی است',
+					'لطفاً تصویر/رسید بانکی را بارگذاری کنید.',
+					{ duration: 5000 }
+				);
+				return;
+			}
             setStep(2);
         } else {
             post("/agency/wallet/topup-requests", {
@@ -70,10 +298,10 @@ export default function CreateTopupRequest({ agency }) {
                 },
                 onError: (errors) => {
                     console.error('Submit error:', errors);
-                    
+
                     // Build detailed error message
                     let errorMessages = [];
-                    
+
                     // Handle validation errors
                     if (errors.amount) {
                         errorMessages.push(`مبلغ: ${errors.amount}`);
@@ -90,21 +318,21 @@ export default function CreateTopupRequest({ agency }) {
                     if (errors.agency) {
                         errorMessages.push(`آژانس: ${errors.agency}`);
                     }
-                    
+
                     // Handle general error message
                     if (errors.message) {
                         errorMessages.push(errors.message);
                     }
-                    
+
                     // If no specific errors, show generic message
                     if (errorMessages.length === 0) {
                         errorMessages.push('خطایی در ثبت درخواست رخ داد. لطفاً دوباره تلاش کنید.');
                     }
-                    
-                    const finalErrorMessage = errorMessages.length === 1 
+
+                    const finalErrorMessage = errorMessages.length === 1
                         ? errorMessages[0]
                         : errorMessages.map((msg, index) => `${index + 1}. ${msg}`).join('\n');
-                    
+
                     showErrorModal(
                         'خطا در ثبت درخواست',
                         finalErrorMessage,
@@ -310,90 +538,28 @@ export default function CreateTopupRequest({ agency }) {
                                                         onChange={(e) => setData("payment_method", e.target.value)}
                                                         className="w-full rounded-md border border-slate-300 px-3 py-2 text-base"
                                                         required
-                                                        disabled
                                                     >
                                                         <option value="cash">نقدی</option>
+														<option value="bank_transfer">بانکی</option>
                                                     </select>
                                                     {errors.payment_method && <p className="text-sm text-red-600">{errors.payment_method}</p>}
                                                 </div>
 
-                                                {/* Bank Details (if bank transfer) */}
-                                                {data.payment_method ===
-                                                    "bank_transfer" && (
-                                                        <div className="space-y-4 p-4 bg-blue-50 rounded-lg">
-                                                            <h4 className="font-medium text-blue-900">
-                                                                اطلاعات بانکی
-                                                            </h4>
-                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                                <div className="space-y-2">
-                                                                    <Label htmlFor="bank_name">
-                                                                        نام بانک *
-                                                                    </Label>
-                                                                    <Input
-                                                                        id="bank_name"
-                                                                        value={
-                                                                            data.bank_name
-                                                                        }
-                                                                        onChange={(
-                                                                            e
-                                                                        ) =>
-                                                                            setData(
-                                                                                "bank_name",
-                                                                                e
-                                                                                    .target
-                                                                                    .value
-                                                                            )
-                                                                        }
-                                                                        placeholder="نام بانک"
-                                                                        required
-                                                                    />
-                                                                </div>
-                                                                <div className="space-y-2">
-                                                                    <Label htmlFor="account_number">
-                                                                        شماره حساب *
-                                                                    </Label>
-                                                                    <Input
-                                                                        id="account_number"
-                                                                        value={
-                                                                            data.account_number
-                                                                        }
-                                                                        onChange={(
-                                                                            e
-                                                                        ) =>
-                                                                            setData(
-                                                                                "account_number",
-                                                                                e
-                                                                                    .target
-                                                                                    .value
-                                                                            )
-                                                                        }
-                                                                        placeholder="شماره حساب"
-                                                                        required
-                                                                    />
-                                                                </div>
-                                                            </div>
-                                                            <div className="space-y-2">
-                                                                <Label htmlFor="reference_number">
-                                                                    شماره مرجع
-                                                                    انتقال
-                                                                </Label>
-                                                                <Input
-                                                                    id="reference_number"
-                                                                    value={
-                                                                        data.reference_number
-                                                                    }
-                                                                    onChange={(e) =>
-                                                                        setData(
-                                                                            "reference_number",
-                                                                            e.target
-                                                                                .value
-                                                                        )
-                                                                    }
-                                                                    placeholder="شماره مرجع (اختیاری)"
-                                                                />
-                                                            </div>
-                                                        </div>
-                                                    )}
+												{/* Bank (voucher only) */}
+												{data.payment_method === "bank_transfer" && (
+													<div className="space-y-4 p-4 bg-blue-50 rounded-lg">
+														<ImageUploadField
+															field="voucher"
+															label="آپلود تصویر "
+															required={true}
+														/>
+								{!data.voucher_image_url && (
+									<p className="text-sm text-red-600 mt-2">
+										آپلود تصویر وچر الزامی است.
+									</p>
+								)}
+													</div>
+												)}
 
                                                 {/* Notes */}
                                                 <div className="space-y-2">
@@ -597,8 +763,12 @@ export default function CreateTopupRequest({ agency }) {
                                 <div className="flex justify-end">
                                     <button
                                         type="submit"
-                                        disabled={!data.amount || processing}
-                                        className={`px-8 py-4 rounded-xl font-semibold text-lg transition-all duration-200 flex items-center space-x-2 space-x-reverse ${(!data.amount || processing)
+                                        disabled={
+											!data.amount ||
+											processing ||
+											(data.payment_method === "bank_transfer" && !data.voucher_image_url)
+										}
+                                        className={`px-8 py-4 rounded-xl font-semibold text-lg transition-all duration-200 flex items-center space-x-2 space-x-reverse ${(!data.amount || processing) || (data.payment_method === "bank_transfer" && !data.voucher_image_url)
                                                 ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                                                 : 'bg-gradient-to-r from-sky-500 to-sky-600 text-white hover:from-sky-600 hover:to-sky-700 hover:scale-105 shadow-lg'
                                             }`}
@@ -621,6 +791,31 @@ export default function CreateTopupRequest({ agency }) {
                     </div>
                 </div>
             </div>
+
+			{previewSrc && (
+				<div
+					className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+					onClick={() => setPreviewSrc(null)}
+				>
+					<div className="relative max-w-full max-h-full">
+						<img
+							src={previewSrc}
+							alt="پیش‌نمایش"
+							className="max-h-[85vh] max-w-[90vw] object-contain rounded shadow-2xl"
+							onClick={(e) => e.stopPropagation()}
+						/>
+						<button
+							type="button"
+							onClick={() => setPreviewSrc(null)}
+							className="absolute -top-3 -right-3 w-10 h-10 rounded-full bg-white text-gray-800 shadow-lg flex items-center justify-center hover:bg-gray-100"
+							aria-label="بستن پیش‌نمایش"
+							title="بستن"
+						>
+							✕
+						</button>
+					</div>
+				</div>
+			)}
 
             {/* Alert Container */}
             <AlertContainer

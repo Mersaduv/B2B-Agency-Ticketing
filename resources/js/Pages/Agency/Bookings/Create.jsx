@@ -358,6 +358,16 @@ const DatePickerContainer = ({
     );
 };
 
+const normalizeTripList = (value) => {
+    if (Array.isArray(value)) {
+        return value;
+    }
+    if (value && typeof value === "object") {
+        return Object.values(value);
+    }
+    return [];
+};
+
 // Slider Date Picker Component
 const SliderDatePicker = ({
     selectedDate,
@@ -470,7 +480,8 @@ const SliderDatePicker = ({
     // Check if date has available trips
     const hasTripsOnDate = (dateString) => {
         const normalizedDateString = convertToEnglishNumerals(dateString);
-        return availableTrips.some(
+        const tripsForComparison = normalizeTripList(availableTrips);
+        return tripsForComparison.some(
             (trip) =>
                 convertToEnglishNumerals(trip.departure_date) ===
                 normalizedDateString
@@ -811,6 +822,43 @@ export default function CreateBooking({
         tax_amount: 0,
     });
 
+    const [companionPassengers, setCompanionPassengers] = useState([]);
+
+    useEffect(() => {
+        if (selectedSeats.length <= 1) {
+            setCompanionPassengers([]);
+            return;
+        }
+
+        setCompanionPassengers((prevPassengers) => {
+            const companionSeats = selectedSeats.slice(1);
+            return companionSeats.map((seat) => {
+                const existing = prevPassengers.find(
+                    (passenger) => passenger.seat_id === seat.id
+                );
+
+                return existing
+                    ? { ...existing, seat_number: seat.seat_number }
+                    : {
+                          seat_id: seat.id,
+                          seat_number: seat.seat_number,
+                          full_name: "",
+                          gender: "",
+                      };
+            });
+        });
+    }, [selectedSeats]);
+
+    const handleCompanionChange = (seatId, field, value) => {
+        setCompanionPassengers((prevPassengers) =>
+            prevPassengers.map((passenger) =>
+                passenger.seat_id === seatId
+                    ? { ...passenger, [field]: value }
+                    : passenger
+            )
+        );
+    };
+
     // Helper function to get Afghan Persian month names
     const getPersianMonthName = (monthIndex) => {
         const months = [
@@ -882,28 +930,106 @@ export default function CreateBooking({
             setErrors({});
 
             try {
-                // Create search data using filter form values directly
-                const gregorianDate = filterForm.departure_date
-                    ? filterForm.departure_date
-                          .convert(gregorian)
-                          .format("YYYY-MM-DD")
-                    : null;
-                const englishDate = gregorianDate
-                    ? convertToEnglishNumerals(gregorianDate)
-                    : null;
+                // CRITICAL FIX: Use the same date conversion logic as handleSearch
+                let gregorianDate = "";
+                if (filterForm.departure_date) {
+                    try {
+                        // Use the Persian date object directly from DatePicker (same as handleSearch)
+                        const persianDate = filterForm.departure_date;
 
+                        console.log("🔍 Filter Apply - Original Persian date debug:", {
+                            formatted: persianDate.format("YYYY/MM/DD"),
+                            year: persianDate.year,
+                            month: persianDate.month.index,
+                            day: persianDate.day,
+                            calendar: persianDate.calendar?.name,
+                            locale: persianDate.locale?.name,
+                            manualFormat: `${persianDate.year}/${
+                                persianDate.month.index + 1
+                            }/${persianDate.day}`,
+                        });
+
+                        // Convert Persian date to Gregorian (same as handleSearch)
+                        const gregorianDateObj = persianDate.convert(gregorian);
+                        gregorianDate = gregorianDateObj.format("YYYY-MM-DD");
+
+                        // Convert Persian numerals to English numerals
+                        gregorianDate = convertToEnglishNumerals(gregorianDate);
+
+                        // Create manual Persian format to avoid formatting issues
+                        const manualPersianFormat = `${persianDate.year}/${String(
+                            persianDate.month.index + 1
+                        ).padStart(2, "0")}/${String(persianDate.day).padStart(
+                            2,
+                            "0"
+                        )}`;
+
+                        console.log("✅ Filter Apply - Final conversion:", {
+                            persianInput: manualPersianFormat,
+                            gregorianOutput: gregorianDate,
+                            persianYear: persianDate.year,
+                            gregorianYear: gregorianDateObj.year,
+                            persianMonth: persianDate.month.index + 1,
+                            gregorianMonth: gregorianDateObj.month.index + 1,
+                            formatTest: persianDate.format("YYYY/MM/DD"),
+                            manualTest: manualPersianFormat,
+                        });
+
+                        // Validate the converted date
+                        const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+                        if (!dateRegex.test(gregorianDate)) {
+                            throw new Error("Invalid date format after conversion");
+                        }
+                    } catch (error) {
+                        console.error("Filter Apply - Date conversion error:", error);
+                        // Fallback: try to use the date as is if it's already in the right format
+                        try {
+                            gregorianDate =
+                                filterForm.departure_date.format("YYYY-MM-DD");
+                            // Convert Persian numerals to English numerals
+                            gregorianDate = convertToEnglishNumerals(gregorianDate);
+                            console.log("Filter Apply - Fallback date:", gregorianDate);
+                        } catch (fallbackError) {
+                            console.error(
+                                "Filter Apply - Fallback date formatting error:",
+                                fallbackError
+                            );
+                            // Last resort: use today's date
+                            gregorianDate = new Date().toISOString().split("T")[0];
+                            console.log("Filter Apply - Using today as fallback:", gregorianDate);
+                        }
+                    }
+                }
+
+                // Validate that we have a proper date
+                if (!gregorianDate || gregorianDate === "") {
+                    alert("لطفاً تاریخ حرکت را انتخاب کنید");
+                    setLoading(false);
+                    return;
+                }
+
+                // Use same search data structure as handleSearch
                 const searchData = {
                     origin: filterForm.origin,
                     destination: filterForm.destination,
-                    departure_date: englishDate,
+                    departure_date: gregorianDate,
                     passengers: searchForm.passengers,
-                    trip_type: searchForm.trip_type,
-                    bus_type: searchForm.bus_type,
-                    min_price: searchForm.min_price,
-                    max_price: searchForm.max_price,
-                    amenities: searchForm.amenities,
-                    company: searchForm.company,
+                    trip_type: searchForm.trip_type || undefined, // Only include if it has a value
+                    bus_type: searchForm.bus_type || undefined,
+                    min_price: searchForm.min_price || undefined,
+                    max_price: searchForm.max_price || undefined,
+                    amenities: searchForm.amenities || undefined,
+                    company: searchForm.company || undefined,
                 };
+
+                // Remove undefined values to avoid incorrect filtering
+                Object.keys(searchData).forEach(key => {
+                    if (searchData[key] === undefined || searchData[key] === null || searchData[key] === '') {
+                        delete searchData[key];
+                    }
+                });
+
+                console.log("🎯 Filter Apply - Sending to backend:", searchData);
 
                 const response = await fetch("/agency/bookings/search-trips", {
                     method: "POST",
@@ -915,22 +1041,51 @@ export default function CreateBooking({
                 });
 
                 if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
+                    // For 422 errors, log the validation errors
+                    if (response.status === 422) {
+                        try {
+                            const errorData = await response.json();
+                            console.error(
+                                "🚨 Filter Apply Validation errors (422):",
+                                errorData
+                            );
+                            console.error(
+                                "🚨 Filter Apply Sent data:",
+                                searchData
+                            );
+                            throw new Error(
+                                `Validation error: ${JSON.stringify(errorData)}`
+                            );
+                        } catch (parseError) {
+                            console.error("🚨 Could not parse error response");
+                            throw new Error(
+                                `HTTP error! status: ${response.status}`
+                            );
+                        }
+                    } else {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
                 }
 
                 const data = await response.json();
 
                 if (data.success) {
-                    // Fix: Use data.data instead of data.trips
+                    // Fix: Use data.data instead of data.trips (same as handleSearch)
                     const responseTrips = data.data || data.trips || [];
+
+                    console.log("✅ Filter Apply - Response:", {
+                        success: data.success,
+                        tripsCount: responseTrips.length,
+                        trips: responseTrips,
+                    });
 
                     setTrips(responseTrips);
                     setAllTrips(responseTrips);
                     setHasSearched(true);
 
                     // Keep the selected date if it exists, otherwise set to the search date
-                    if (englishDate) {
-                        setSelectedFilterDate(englishDate);
+                    if (gregorianDate) {
+                        setSelectedFilterDate(gregorianDate);
                     }
 
                     if (responseTrips.length === 0) {
@@ -947,7 +1102,7 @@ export default function CreateBooking({
                     setAllTrips([]);
                 }
             } catch (error) {
-                console.error("❌ Filter search error:", error);
+                console.error("❌ Filter Apply search error:", error);
                 setErrors({ general: "خطا در ارتباط با سرور" });
                 setTrips([]);
                 setAllTrips([]);
@@ -1186,8 +1341,9 @@ export default function CreateBooking({
 
             const data = await response.json();
             if (data.success) {
-                setTrips(data.data);
-                setAllTrips(data.data); // Store all trips for filtering
+                const normalizedTrips = normalizeTripList(data.data);
+                setTrips(normalizedTrips);
+                setAllTrips(normalizedTrips); // Store all trips for filtering
                 setHasSearched(true); // Mark that search has been performed
 
                 // Set the selected date from search form for display (without filtering)
@@ -1328,6 +1484,17 @@ export default function CreateBooking({
             return;
         }
 
+        if (selectedSeats.length > 1) {
+            const incompleteCompanion = companionPassengers.find(
+                (passenger) => !passenger.full_name || !passenger.gender
+            );
+
+            if (incompleteCompanion) {
+                alert("لطفاً اطلاعات مسافران همراه را تکمیل کنید");
+                return;
+            }
+        }
+
         // Move to confirmation step
         setCurrentStep(3);
     };
@@ -1359,6 +1526,30 @@ export default function CreateBooking({
                           .toUpperCase()}`
                     : null;
 
+            const companionPassengerMap = new Map(
+                companionPassengers.map((passenger) => [
+                    passenger.seat_id,
+                    passenger,
+                ])
+            );
+
+            const selectedSeatPayload = selectedSeats.map((seat, index) => {
+                const companionDetails = companionPassengerMap.get(seat.id);
+                const isSupervisorSeat = index === 0;
+
+                return {
+                    seat_id: seat.id,
+                    seat_number: seat.seat_number,
+                    passenger_name: isSupervisorSeat
+                        ? supervisorForm.supervisor_name
+                        : companionDetails?.full_name || "",
+                    passenger_gender: isSupervisorSeat
+                        ? supervisorForm.supervisor_gender
+                        : companionDetails?.gender || "",
+                    is_supervisor: isSupervisorSeat,
+                };
+            });
+
             // Create SINGLE booking request with multiple seats (FIXED BUG)
             const requestData = {
                 passenger_name: supervisorForm.supervisor_name,
@@ -1380,10 +1571,9 @@ export default function CreateBooking({
                 tax_amount: supervisorForm.tax_amount,
                 trip_id: selectedTrip.id,
                 // Send ALL selected seats in a single request
-                selected_seats: selectedSeats.map((seat) => ({
-                    seat_id: seat.id,
-                    seat_number: seat.seat_number,
-                })),
+                selected_seats: selectedSeatPayload,
+                companion_passengers: companionPassengers,
+                primary_seat_id: selectedSeats[0]?.id || null,
                 group_booking_id: groupBookingId,
                 group_size: selectedSeats.length,
             };
@@ -1611,11 +1801,8 @@ export default function CreateBooking({
             }
 
             const formattedSearchForm = {
-                origin: String(searchForm.origin).trim(),
-                destination: String(searchForm.destination).trim(),
+                ...searchForm,
                 departure_date: gregorianDate,
-                passengers: parseInt(searchForm.passengers) || 1,
-                trip_type: searchForm.trip_type || "one_way",
             };
 
             console.log("🎯 Sending Date Filter API request with:", {
@@ -1661,37 +1848,28 @@ export default function CreateBooking({
             }
 
             const data = await response.json();
+            console.log("🔍 Date Filter Response:", {
+                success: data.success,
+                dataLength: data.data?.length || 0,
+                data: data.data,
+                selectedDate: gregorianDate
+            });
+
             if (data.success) {
-                if (data.data && data.data.length > 0) {
-                    // Update trips with new data
-                    setTrips(data.data);
-                    setAllTrips(data.data);
-                    setDateFilterMessage(null); // Clear message on success
+                // CRITICAL FIX: Use the same logic as handleSearch - simple and direct
+                // Just set trips and allTrips directly from response, no complex filtering
+                const normalizedTrips = normalizeTripList(data.data);
+                setTrips(normalizedTrips);
+                setAllTrips(normalizedTrips); // Store all trips for filtering
+                setDateFilterMessage(null); // Clear message on success
 
-                    console.log(
-                        "✅ Date filter success - new trips loaded:",
-                        data.data.length
-                    );
-                } else {
-                    // Clear trips if no data found for selected date
-                    setTrips([]);
-                    setAllTrips([]);
-
-                    const persianDateString = `${
-                        persianDateObj.day
-                    } ${getPersianMonthName(persianDateObj.month.index)} ${
-                        persianDateObj.year
-                    }`;
-                    setDateFilterMessage(
-                        `برای تاریخ ${persianDateString} سفری یافت نشد.`
-                    );
-                    console.log(
-                        "🔍 No trips found for selected date, cleared trip list"
-                    );
-                }
-
-                // Update the searchForm.departure_date for consistency in both cases
+                // Update the searchForm.departure_date for consistency
                 setSearchForm(updatedSearchForm);
+
+                console.log("✅ Date filter success - trips loaded:", {
+                    tripsCount: data.data?.length || 0,
+                    selectedDate: gregorianDate
+                });
             } else {
                 // Server returned error, clear trips and show error message
                 setTrips([]);
@@ -2262,10 +2440,32 @@ export default function CreateBooking({
                                     {trips.map((trip) => (
                                         <div
                                             key={trip.id}
-                                            className="border-2 border-gray-100 rounded-2xl p-6 hover:shadow-lg transition-all duration-300 bg-white"
+                                            className={`border-2 rounded-2xl p-6 hover:shadow-lg transition-all duration-300 bg-white ${
+                                                trip.departure_warning
+                                                    ? "border-orange-300 bg-orange-50/30"
+                                                    : "border-gray-100"
+                                            }`}
                                         >
                                             <div className="flex justify-between items-start">
                                                 <div className="flex-1">
+                                                    {/* Warning Badge for trips departing within 30 minutes */}
+                                                    {trip.departure_warning && (
+                                                        <div className="mb-4 flex items-center space-x-2 space-x-reverse bg-orange-100 border border-orange-300 rounded-lg px-4 py-2">
+                                                            <FaExclamationTriangle className="w-5 h-5 text-orange-600 animate-pulse" />
+                                                            <span className="text-orange-800 font-semibold text-sm">
+                                                                زمان کمی برای حرکت مانده
+                                                                {trip.minutes_until_departure && (
+                                                                    <span className="mr-2">
+                                                                        ({formatNumber(
+                                                                            trip.minutes_until_departure
+                                                                        )}{" "}
+                                                                        دقیقه)
+                                                                    </span>
+                                                                )}
+                                                            </span>
+                                                        </div>
+                                                    )}
+
                                                     <div className="flex items-center space-x-4 mb-4">
                                                         <div className="flex items-center space-x-2 space-x-reverse">
                                                             <MapPin className="w-5 h-5 text-blue-500" />
@@ -2287,7 +2487,7 @@ export default function CreateBooking({
                                                             <span className="font-medium">
                                                                 {formatTime(
                                                                     trip.departure_time
-                                                                )}
+                                                               )}
                                                             </span>
                                                         </div>
                                                     </div>
@@ -2670,7 +2870,23 @@ export default function CreateBooking({
                                             />
                                         </div>
                                         <SeatMap
-                                            seatList={seats}
+                                            seatList={seats.map(seat => {
+                                                // اضافه کردن اطلاعات جنسیت به صندلی‌های انتخاب شده
+                                                const selectedSeat = selectedSeats.find(s => s.id === seat.id);
+                                                if (selectedSeat) {
+                                                    // بررسی اینکه آیا این صندلی اول (supervisor) است یا همراه
+                                                    const isSupervisorSeat = selectedSeats.length > 0 && selectedSeats[0].id === seat.id;
+                                                    const gender = isSupervisorSeat
+                                                        ? supervisorForm.supervisor_gender
+                                                        : companionPassengers.find(p => p.seat_id === seat.id)?.gender;
+
+                                                    return {
+                                                        ...seat,
+                                                        passenger_gender: gender || null
+                                                    };
+                                                }
+                                                return seat;
+                                            })}
                                             onSelectSeat={handleSeatSelect}
                                             selectedSeats={selectedSeats}
                                             className="min-h-[200px]"
@@ -2710,6 +2926,12 @@ export default function CreateBooking({
                                             انتخاب شده
                                         </span>
                                     </div>
+                                    <div className="flex items-center space-x-2 space-x-reverse">
+                                        <Accessibility className="w-4 h-4 text-blue-600" />
+                                        <span className="text-sm text-gray-600">
+                                            معلولین
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
 
@@ -2747,6 +2969,8 @@ export default function CreateBooking({
 
     // Render passenger form step
     const renderConfirmationStep = () => {
+        const isGroupBooking = selectedSeats.length > 1;
+
         const formatPersianDate = (date) => {
             if (!date) return "نامشخص";
             try {
@@ -2756,6 +2980,19 @@ export default function CreateBooking({
                     : date.toString();
             } catch (error) {
                 return "نامشخص";
+            }
+        };
+
+        const formatGenderLabel = (gender) => {
+            switch (gender) {
+                case "male":
+                    return "مرد";
+                case "female":
+                    return "زن";
+                case "other":
+                    return "سایر";
+                default:
+                    return "نامشخص";
             }
         };
 
@@ -2867,12 +3104,12 @@ export default function CreateBooking({
                     <div className="bg-green-50 rounded-xl p-6">
                         <h4 className="text-lg font-bold text-gray-800 mb-4 flex items-center">
                             <FaUser className="ml-2" />
-                            اطلاعات سرپرست گروه
+                            {isGroupBooking ? "اطلاعات سرپرست گروه" : "اطلاعات مسافر"}
                         </h4>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
                                 <span className="font-semibold text-gray-600">
-                                    نام سرپرست:
+                                    {isGroupBooking ? "نام سرپرست:" : "نام مسافر:"}
                                 </span>
                                 <span className="mr-2">
                                     {supervisorForm.supervisor_name || "نامشخص"}
@@ -2901,15 +3138,7 @@ export default function CreateBooking({
                                     جنسیت:
                                 </span>
                                 <span className="mr-2">
-                                    {supervisorForm.supervisor_gender === "male"
-                                        ? "مرد"
-                                        : supervisorForm.supervisor_gender ===
-                                          "female"
-                                        ? "زن"
-                                        : supervisorForm.supervisor_gender ===
-                                          "other"
-                                        ? "سایر"
-                                        : "نامشخص"}
+                                    {formatGenderLabel(supervisorForm.supervisor_gender)}
                                 </span>
                             </div>
                             <div>
@@ -2977,6 +3206,52 @@ export default function CreateBooking({
                             </div>
                         )}
                     </div>
+
+                    {isGroupBooking && companionPassengers.length > 0 && (
+                        <div className="bg-indigo-50 rounded-xl p-6">
+                            <h4 className="text-lg font-bold text-gray-800 mb-4 flex items-center">
+                                <Users className="ml-2" />
+                                اطلاعات مسافران همراه
+                            </h4>
+                            <div className="space-y-4">
+                                {companionPassengers.map((passenger, index) => (
+                                    <div
+                                        key={passenger.seat_id}
+                                        className="border border-indigo-200 rounded-lg bg-white p-4 shadow-sm"
+                                    >
+                                        <div className="flex flex-wrap items-center justify-between gap-3">
+                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                <Badge variant="outline" className="px-3 py-1 text-sm">
+                                                    صندلی {passenger.seat_number || "نامشخص"}
+                                                </Badge>
+                                                <span className="text-sm font-semibold text-gray-700">
+                                                    مسافر همراه {index + 1}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div>
+                                                <span className="font-semibold text-gray-600">
+                                                    نام و نام خانوادگی:
+                                                </span>
+                                                <span className="mr-2">
+                                                    {passenger.full_name || "نامشخص"}
+                                                </span>
+                                            </div>
+                                            <div>
+                                                <span className="font-semibold text-gray-600">
+                                                    جنسیت:
+                                                </span>
+                                                <span className="mr-2">
+                                                    {formatGenderLabel(passenger.gender)}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                     {/* Payment Information */}
                     <div className="bg-yellow-50 rounded-xl p-6">
@@ -3071,378 +3346,473 @@ export default function CreateBooking({
         );
     };
 
-    const renderSupervisorForm = () => (
-        <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-2xl p-8 shadow-lg border-2 border-green-100">
-            <div className="text-center mb-8">
-                <div className="flex items-center justify-center mb-4">
-                    <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center">
-                        <FaUser className="w-8 h-8 text-green-600" />
-                    </div>
-                </div>
-                <h3 className="text-2xl font-bold text-gray-800 mb-2">
-                    اطلاعات سرپرست گروه
-                </h3>
-                <p className="text-gray-600">
-                    اطلاعات سرپرست گروه را برای {selectedSeats.length} مسافر
-                    وارد کنید
-                </p>
-                <div className="mt-2 text-sm text-blue-600">
-                    فیلدهای دارای ستاره (*) اجباری هستند
-                </div>
+    const renderSupervisorForm = () => {
+        const isGroupBooking = selectedSeats.length > 1;
+        const missingSupervisorGender = !supervisorForm.supervisor_gender;
+        const missingCompanionGender =
+            isGroupBooking &&
+            companionPassengers.some((passenger) => !passenger.gender);
+        const isNextDisabled =
+            loading || missingSupervisorGender || missingCompanionGender;
 
-                {/* Selected seats info */}
-                {selectedSeats.length > 0 && (
-                    <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                        <div className="space-y-2">
-                            <div className="flex items-center justify-center space-x-2 space-x-reverse">
-                                <CheckCircle className="w-4 h-4 text-blue-600" />
-                                <span className="text-sm font-semibold text-blue-800">
-                                    صندلی‌های انتخاب شده ({selectedSeats.length}
-                                    )
-                                </span>
-                            </div>
-                            <div className="flex flex-wrap justify-center gap-1">
-                                {selectedSeats.map((seat) => (
-                                    <span
-                                        key={seat.id}
-                                        className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs"
-                                    >
-                                        {seat.seat_number}
+        return (
+            <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-2xl p-8 shadow-lg border-2 border-green-100">
+                <div className="text-center mb-8">
+                    <div className="flex items-center justify-center mb-4">
+                        <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center">
+                            <FaUser className="w-8 h-8 text-green-600" />
+                        </div>
+                    </div>
+                    <h3 className="text-2xl font-bold text-gray-800 mb-2">
+                        {isGroupBooking ? "اطلاعات سرپرست گروه" : "اطلاعات مسافر"}
+                    </h3>
+                    <p className="text-gray-600">
+                        {isGroupBooking
+                            ? `اطلاعات سرپرست گروه را برای ${selectedSeats.length} مسافر وارد کنید`
+                            : "اطلاعات مسافر را تکمیل کنید"}
+                    </p>
+                    <div className="mt-2 text-sm text-blue-600">
+                        فیلدهای دارای ستاره (*) اجباری هستند
+                    </div>
+
+                    {/* Selected seats info */}
+                    {selectedSeats.length > 0 && (
+                        <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-center space-x-2 space-x-reverse">
+                                    <CheckCircle className="w-4 h-4 text-blue-600" />
+                                    <span className="text-sm font-semibold text-blue-800">
+                                        صندلی‌های انتخاب شده ({selectedSeats.length}
+                                        )
                                     </span>
-                                ))}
+                                </div>
+                                <div className="flex flex-wrap justify-center gap-1">
+                                    {selectedSeats.map((seat) => (
+                                        <span
+                                            key={seat.id}
+                                            className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs"
+                                        >
+                                            {seat.seat_number}
+                                        </span>
+                                    ))}
+                                </div>
                             </div>
                         </div>
-                    </div>
-                )}
-            </div>
-            <form onSubmit={handleSupervisorFormSubmit} className="space-y-8">
-                {errors.general && (
-                    <div className="bg-red-50 border border-red-200 rounded-md p-4">
-                        <div className="flex">
-                            <AlertCircle className="w-5 h-5 text-red-400" />
-                            <div className="ml-3">
-                                <p className="text-sm text-red-800">
-                                    {errors.general}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* Personal Information Section */}
-                <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-                    <h4 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
-                        <FaUser className="w-5 h-5 text-green-600 ml-2" />
-                        اطلاعات شخصی
-                    </h4>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="space-y-2">
-                            <Label
-                                htmlFor="supervisor_name"
-                                className="text-sm font-medium text-gray-700"
-                            >
-                                نام و نام خانوادگی سرپرست *
-                            </Label>
-                            <Input
-                                id="supervisor_name"
-                                value={supervisorForm.supervisor_name}
-                                onChange={(e) =>
-                                    setSupervisorForm({
-                                        ...supervisorForm,
-                                        supervisor_name: e.target.value,
-                                    })
-                                }
-                                required
-                                className="h-12"
-                                placeholder="نام و نام خانوادگی را وارد کنید"
-                            />
-                            {errors.passenger_name && (
-                                <p className="text-sm text-red-600 flex items-center">
-                                    <FaExclamationTriangle className="w-4 h-4 ml-1" />
-                                    {errors.passenger_name}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label
-                                htmlFor="supervisor_phone"
-                                className="text-sm font-medium text-gray-700"
-                            >
-                                شماره تلفن *
-                            </Label>
-                            <Input
-                                id="supervisor_phone"
-                                value={supervisorForm.supervisor_phone}
-                                onChange={(e) =>
-                                    setSupervisorForm({
-                                        ...supervisorForm,
-                                        supervisor_phone: e.target.value,
-                                    })
-                                }
-                                required
-                                className="h-12"
-                                placeholder="07xxxxxxxxx"
-                            />
-                            {errors.passenger_phone && (
-                                <p className="text-sm text-red-600 flex items-center">
-                                    <FaExclamationTriangle className="w-4 h-4 ml-1" />
-                                    {errors.passenger_phone}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label
-                                htmlFor="supervisor_national_id"
-                                className="text-sm font-medium text-gray-700"
-                            >
-                                تذکره *
-                            </Label>
-                            <Input
-                                id="supervisor_national_id"
-                                value={supervisorForm.supervisor_national_id}
-                                onChange={(e) =>
-                                    setSupervisorForm({
-                                        ...supervisorForm,
-                                        supervisor_national_id: e.target.value,
-                                    })
-                                }
-                                required
-                                className="h-12"
-                                placeholder="1234567890"
-                                maxLength="10"
-                            />
-                            {errors.passenger_national_id && (
-                                <p className="text-sm text-red-600 flex items-center">
-                                    <FaExclamationTriangle className="w-4 h-4 ml-1" />
-                                    {errors.passenger_national_id}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label htmlFor="supervisor_gender">جنسیت *</Label>
-                            <Select
-                                value={supervisorForm.supervisor_gender}
-                                onValueChange={(value) =>
-                                    setSupervisorForm({
-                                        ...supervisorForm,
-                                        supervisor_gender: value,
-                                    })
-                                }
-                            >
-                                <SelectValue placeholder="جنسیت را انتخاب کنید" />
-                                <SelectItem value="male">مرد</SelectItem>
-                                <SelectItem value="female">زن</SelectItem>
-                                <SelectItem value="other">سایر</SelectItem>
-                            </Select>
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label htmlFor="supervisor_birth_date">
-                                تاریخ تولد (اختیاری)
-                            </Label>
-                            <div className="relative group w-full">
-                                <DatePicker
-                                    portal
-                                    value={supervisorForm.supervisor_birth_date}
-                                    onChange={(date) => {
-                                        setSupervisorForm({
-                                            ...supervisorForm,
-                                            supervisor_birth_date: date,
-                                        });
-                                    }}
-                                    calendar={persian}
-                                    locale={afghanPersianLocale}
-                                    calendarPosition="bottom-center"
-                                    className="w-full"
-                                    inputClass="w-full h-12 pr-12 pl-4 py-3 border-2 border-gray-200 focus:border-purple-500 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
-                                    placeholder="انتخاب تاریخ تولد"
-                                    title="تاریخ تولد را انتخاب کنید"
-                                    format="YYYY/MM/DD"
-                                    editable={false}
-                                    showOtherDays={true}
-                                    highlightToday={false}
-                                    maxDate={new Date()}
-                                    style={{ zIndex: 99999, width: "100%" }}
-                                />
-                            </div>
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label htmlFor="supervisor_email">
-                                ایمیل (اختیاری)
-                            </Label>
-                            <Input
-                                id="supervisor_email"
-                                type="email"
-                                className="h-12"
-                                value={supervisorForm.supervisor_email}
-                                onChange={(e) =>
-                                    setSupervisorForm({
-                                        ...supervisorForm,
-                                        supervisor_email: e.target.value,
-                                    })
-                                }
-                            />
-                        </div>
-                    </div>
+                    )}
                 </div>
-
-                {/* Contact Information Section */}
-                <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-                    <h4 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
-                        <FaMapMarkerAlt className="w-5 h-5 text-blue-600 ml-2" />
-                        اطلاعات تماس
-                    </h4>
-
-                    <div className="space-y-4">
-                        <div className="space-y-2">
-                            <Label
-                                htmlFor="supervisor_address"
-                                className="text-sm font-medium text-gray-700"
-                            >
-                                آدرس (اختیاری)
-                            </Label>
-                            <Textarea
-                                id="supervisor_address"
-                                value={supervisorForm.supervisor_address}
-                                onChange={(e) =>
-                                    setSupervisorForm({
-                                        ...supervisorForm,
-                                        supervisor_address: e.target.value,
-                                    })
-                                }
-                                placeholder="آدرس کامل مسافر..."
-                                className="min-h-[100px]"
-                            />
+                <form onSubmit={handleSupervisorFormSubmit} className="space-y-8">
+                    {errors.general && (
+                        <div className="bg-red-50 border border-red-200 rounded-md p-4">
+                            <div className="flex">
+                                <AlertCircle className="w-5 h-5 text-red-400" />
+                                <div className="ml-3">
+                                    <p className="text-sm text-red-800">
+                                        {errors.general}
+                                    </p>
+                                </div>
+                            </div>
                         </div>
+                    )}
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Personal Information Section */}
+                    <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                        <h4 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
+                            <FaUser className="w-5 h-5 text-green-600 ml-2" />
+                            اطلاعات شخصی
+                        </h4>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div className="space-y-2">
                                 <Label
-                                    htmlFor="emergency_contact_name"
+                                    htmlFor="supervisor_name"
                                     className="text-sm font-medium text-gray-700"
                                 >
-                                    نام تماس اضطراری (اختیاری)
+                                    {isGroupBooking
+                                        ? "نام و نام خانوادگی سرپرست *"
+                                        : "نام و نام خانوادگی مسافر *"}
                                 </Label>
                                 <Input
-                                    id="emergency_contact_name"
-                                    value={
-                                        supervisorForm.emergency_contact_name
-                                    }
+                                    id="supervisor_name"
+                                    value={supervisorForm.supervisor_name}
                                     onChange={(e) =>
                                         setSupervisorForm({
                                             ...supervisorForm,
-                                            emergency_contact_name:
-                                                e.target.value,
+                                            supervisor_name: e.target.value,
                                         })
                                     }
+                                    required
                                     className="h-12"
-                                    placeholder="نام تماس اضطراری"
+                                    placeholder="نام و نام خانوادگی را وارد کنید"
                                 />
+                                {errors.passenger_name && (
+                                    <p className="text-sm text-red-600 flex items-center">
+                                        <FaExclamationTriangle className="w-4 h-4 ml-1" />
+                                        {errors.passenger_name}
+                                    </p>
+                                )}
                             </div>
 
                             <div className="space-y-2">
                                 <Label
-                                    htmlFor="emergency_contact_phone"
+                                    htmlFor="supervisor_phone"
                                     className="text-sm font-medium text-gray-700"
                                 >
-                                    شماره تماس اضطراری (اختیاری)
+                                    شماره تلفن *
                                 </Label>
                                 <Input
-                                    id="emergency_contact_phone"
-                                    value={
-                                        supervisorForm.emergency_contact_phone
-                                    }
+                                    id="supervisor_phone"
+                                    value={supervisorForm.supervisor_phone}
                                     onChange={(e) =>
                                         setSupervisorForm({
                                             ...supervisorForm,
-                                            emergency_contact_phone:
-                                                e.target.value,
+                                            supervisor_phone: e.target.value,
                                         })
                                     }
+                                    required
                                     className="h-12"
                                     placeholder="07xxxxxxxxx"
                                 />
+                                {errors.passenger_phone && (
+                                    <p className="text-sm text-red-600 flex items-center">
+                                        <FaExclamationTriangle className="w-4 h-4 ml-1" />
+                                        {errors.passenger_phone}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label
+                                    htmlFor="supervisor_national_id"
+                                    className="text-sm font-medium text-gray-700"
+                                >
+                                    تذکره *
+                                </Label>
+                                <Input
+                                    id="supervisor_national_id"
+                                    value={supervisorForm.supervisor_national_id}
+                                    onChange={(e) =>
+                                        setSupervisorForm({
+                                            ...supervisorForm,
+                                            supervisor_national_id: e.target.value,
+                                        })
+                                    }
+                                    required
+                                    className="h-12"
+                                    placeholder="1234567890"
+                                    maxLength="10"
+                                />
+                                {errors.passenger_national_id && (
+                                    <p className="text-sm text-red-600 flex items-center">
+                                        <FaExclamationTriangle className="w-4 h-4 ml-1" />
+                                        {errors.passenger_national_id}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label htmlFor="supervisor_gender">جنسیت *</Label>
+                                <Select
+                                    value={supervisorForm.supervisor_gender}
+                                    onValueChange={(value) =>
+                                        setSupervisorForm({
+                                            ...supervisorForm,
+                                            supervisor_gender: value,
+                                        })
+                                    }
+                                >
+                                    <SelectValue placeholder="جنسیت را انتخاب کنید" />
+                                    <SelectItem value="male">مرد</SelectItem>
+                                    <SelectItem value="female">زن</SelectItem>
+                                    <SelectItem value="other">سایر</SelectItem>
+                                </Select>
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label htmlFor="supervisor_birth_date">
+                                    تاریخ تولد (اختیاری)
+                                </Label>
+                                <div className="relative group w-full">
+                                    <DatePicker
+                                        portal
+                                        value={supervisorForm.supervisor_birth_date}
+                                        onChange={(date) => {
+                                            setSupervisorForm({
+                                                ...supervisorForm,
+                                                supervisor_birth_date: date,
+                                            });
+                                        }}
+                                        calendar={persian}
+                                        locale={afghanPersianLocale}
+                                        calendarPosition="bottom-center"
+                                        className="w-full"
+                                        inputClass="w-full h-12 pr-12 pl-4 py-3 border-2 border-gray-200 focus:border-purple-500 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                                        placeholder="انتخاب تاریخ تولد"
+                                        title="تاریخ تولد را انتخاب کنید"
+                                        format="YYYY/MM/DD"
+                                        editable={false}
+                                        showOtherDays={true}
+                                        highlightToday={false}
+                                        maxDate={new Date()}
+                                        style={{ zIndex: 99999, width: "100%" }}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label htmlFor="supervisor_email">
+                                    ایمیل (اختیاری)
+                                </Label>
+                                <Input
+                                    id="supervisor_email"
+                                    type="email"
+                                    className="h-12"
+                                    value={supervisorForm.supervisor_email}
+                                    onChange={(e) =>
+                                        setSupervisorForm({
+                                            ...supervisorForm,
+                                            supervisor_email: e.target.value,
+                                        })
+                                    }
+                                />
+                            </div>
+                        </div>
+
+                        {selectedSeats.length > 1 && (
+                            <div className="mt-10 border-t border-dashed border-gray-200 pt-8 space-y-6">
+                                <div>
+                                    <h5 className="text-lg font-semibold text-gray-800 mb-2 flex items-center">
+                                        <Users className="w-5 h-5 text-indigo-500 ml-2" />
+                                        مسافران همراه
+                                    </h5>
+                                    <p className="text-sm text-gray-600">
+                                        برای هر صندلی اضافی اطلاعات مسافر را وارد کنید تا روی
+                                        بلیت ثبت شود.
+                                    </p>
+                                </div>
+
+                                <div className="space-y-5">
+                                    {companionPassengers.map((passenger, index) => (
+                                        <div
+                                            key={passenger.seat_id}
+                                            className="border border-gray-200 rounded-xl bg-gray-50 p-5 shadow-sm"
+                                        >
+                                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                                                <div className="flex items-center space-x-2 space-x-reverse">
+                                                    <Badge variant="secondary" className="px-3 py-1 text-sm">
+                                                        صندلی {passenger.seat_number}
+                                                    </Badge>
+                                                    <span className="text-sm font-semibold text-gray-700">
+                                                        مسافر همراه {index + 1}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                                                <div className="space-y-2">
+                                                    <Label
+                                                        htmlFor={`companion_name_${passenger.seat_id}`}
+                                                    >
+                                                        نام و نام خانوادگی *
+                                                    </Label>
+                                                    <Input
+                                                        id={`companion_name_${passenger.seat_id}`}
+                                                        value={passenger.full_name}
+                                                        onChange={(e) =>
+                                                            handleCompanionChange(
+                                                                passenger.seat_id,
+                                                                "full_name",
+                                                                e.target.value
+                                                            )
+                                                        }
+                                                        required
+                                                        className="h-12"
+                                                        placeholder="نام و نام خانوادگی"
+                                                    />
+                                                </div>
+
+                                                <div className="space-y-2">
+                                                    <Label
+                                                        htmlFor={`companion_gender_${passenger.seat_id}`}
+                                                    >
+                                                        جنسیت *
+                                                    </Label>
+                                                    <Select
+                                                        value={passenger.gender}
+                                                        onValueChange={(value) =>
+                                                            handleCompanionChange(
+                                                                passenger.seat_id,
+                                                                "gender",
+                                                                value
+                                                            )
+                                                        }
+                                                    >
+                                                        <SelectValue placeholder="جنسیت را انتخاب کنید" />
+                                                        <SelectItem value="male">مرد</SelectItem>
+                                                        <SelectItem value="female">زن</SelectItem>
+                                                        <SelectItem value="other">سایر</SelectItem>
+                                                    </Select>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Contact Information Section */}
+                    <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                        <h4 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
+                            <FaMapMarkerAlt className="w-5 h-5 text-blue-600 ml-2" />
+                         اطلاعات تماس های دیگر (اختیاری)
+                        </h4>
+
+                        <div className="space-y-4">
+                            <div className="space-y-2">
+                                <Label
+                                    htmlFor="supervisor_address"
+                                    className="text-sm font-medium text-gray-700"
+                                >
+                                    آدرس (اختیاری)
+                                </Label>
+                                <Textarea
+                                    id="supervisor_address"
+                                    value={supervisorForm.supervisor_address}
+                                    onChange={(e) =>
+                                        setSupervisorForm({
+                                            ...supervisorForm,
+                                            supervisor_address: e.target.value,
+                                        })
+                                    }
+                                    placeholder="آدرس کامل مسافر..."
+                                    className="min-h-[100px]"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                    <Label
+                                        htmlFor="emergency_contact_name"
+                                        className="text-sm font-medium text-gray-700"
+                                    >
+                                        نام تماس اضطراری (اختیاری)
+                                    </Label>
+                                    <Input
+                                        id="emergency_contact_name"
+                                        value={
+                                            supervisorForm.emergency_contact_name
+                                        }
+                                        onChange={(e) =>
+                                            setSupervisorForm({
+                                                ...supervisorForm,
+                                                emergency_contact_name:
+                                                    e.target.value,
+                                            })
+                                        }
+                                        className="h-12"
+                                        placeholder="نام تماس اضطراری"
+                                    />
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label
+                                        htmlFor="emergency_contact_phone"
+                                        className="text-sm font-medium text-gray-700"
+                                    >
+                                        شماره تماس اضطراری (اختیاری)
+                                    </Label>
+                                    <Input
+                                        id="emergency_contact_phone"
+                                        value={
+                                            supervisorForm.emergency_contact_phone
+                                        }
+                                        onChange={(e) =>
+                                            setSupervisorForm({
+                                                ...supervisorForm,
+                                                emergency_contact_phone:
+                                                    e.target.value,
+                                            })
+                                        }
+                                        className="h-12"
+                                        placeholder="07xxxxxxxxx"
+                                    />
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                {/* Special Requirements Section */}
-                <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-                    <h4 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
-                        <FaWheelchair className="w-5 h-5 text-purple-600 ml-2" />
-                        نیازهای خاص
-                    </h4>
+                    {/* Special Requirements Section */}
+                    <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                        <h4 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
+                            <FaWheelchair className="w-5 h-5 text-purple-600 ml-2" />
+                            نیازهای خاص
+                        </h4>
 
-                    <div className="space-y-2">
-                        <Label
-                            htmlFor="special_requirements"
-                            className="text-sm font-medium text-gray-700"
-                        >
-                            نیازهای خاص یا درخواست‌های ویژه (اختیاری)
-                        </Label>
-                        <Textarea
-                            id="special_requirements"
-                            value={supervisorForm.special_requirements}
-                            onChange={(e) =>
-                                setSupervisorForm({
-                                    ...supervisorForm,
-                                    special_requirements: e.target.value,
-                                })
-                            }
-                            placeholder="هر نیاز خاص یا درخواستی که دارید..."
-                            className="min-h-[100px]"
-                        />
-                        <p className="text-xs text-gray-500">
-                            در صورت نیاز به صندلی چرخدار، صندلی کنار پنجره، یا
-                            هر نیاز خاص دیگر، لطفاً ذکر کنید.
-                        </p>
+                        <div className="space-y-2">
+                            <Label
+                                htmlFor="special_requirements"
+                                className="text-sm font-medium text-gray-700"
+                            >
+                                نیازهای خاص یا درخواست‌های ویژه (اختیاری)
+                            </Label>
+                            <Textarea
+                                id="special_requirements"
+                                value={supervisorForm.special_requirements}
+                                onChange={(e) =>
+                                    setSupervisorForm({
+                                        ...supervisorForm,
+                                        special_requirements: e.target.value,
+                                    })
+                                }
+                                placeholder="هر نیاز خاص یا درخواستی که دارید..."
+                                className="min-h-[100px]"
+                            />
+                            <p className="text-xs text-gray-500">
+                                در صورت نیاز به صندلی چرخدار، صندلی کنار پنجره، یا
+                                هر نیاز خاص دیگر، لطفاً ذکر کنید.
+                            </p>
+                        </div>
                     </div>
-                </div>
 
-                {/* Navigation Buttons - مطابق با استایل صفحه Register */}
-                <div className="flex justify-between pt-6 border-t border-gray-200">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setSelectedSeats([]);
-                            setCurrentStep(1);
-                        }}
-                        className="px-8 py-4 rounded-xl font-semibold text-lg transition-all duration-200 bg-gray-200 text-gray-700 hover:bg-gray-300 hover:scale-105"
-                    >
-                        → مرحله قبل
-                    </button>
+                    {/* Navigation Buttons - مطابق با استایل صفحه Register */}
+                    <div className="flex justify-between pt-6 border-t border-gray-200">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSelectedSeats([]);
+                                setCurrentStep(1);
+                            }}
+                            className="px-8 py-4 rounded-xl font-semibold text-lg transition-all duration-200 bg-gray-200 text-gray-700 hover:bg-gray-300 hover:scale-105"
+                        >
+                            → مرحله قبل
+                        </button>
 
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className={`px-10 py-4 rounded-xl font-semibold text-lg transition-all duration-200 flex items-center space-x-2 space-x-reverse ${
-                            loading
-                                ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                                : "bg-gradient-to-r from-sky-500 to-sky-600 text-white hover:from-sky-600 hover:to-sky-700 hover:scale-105 shadow-lg"
-                        }`}
-                    >
-                        {loading ? (
-                            <>
-                                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                                <span>در حال پردازش...</span>
-                            </>
-                        ) : (
-                            <>
-                                <span>بعدی</span>
-                                <span className="text-xl">←</span>
-                            </>
-                        )}
-                    </button>
-                </div>
-            </form>
+                        <button
+                            type="submit"
+                            disabled={isNextDisabled}
+                            className={`px-10 py-4 rounded-xl font-semibold text-lg transition-all duration-200 flex items-center space-x-2 space-x-reverse ${
+                                isNextDisabled
+                                    ? "bg-gray-100 text-gray-400 cursor-not-allowed"
+                                    : "bg-gradient-to-r from-sky-500 to-sky-600 text-white hover:from-sky-600 hover:to-sky-700 hover:scale-105 shadow-lg"
+                            }`}
+                        >
+                            {loading ? (
+                                <>
+                                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                    <span>در حال پردازش...</span>
+                                </>
+                            ) : (
+                                <>
+                                    <span>بعدی</span>
+                                    <span className="text-xl">←</span>
+                                </>
+                            )}
+                        </button>
+                    </div>
+                </form>
         </div>
     );
+    };
 
     return (
         <AgencyLayout>

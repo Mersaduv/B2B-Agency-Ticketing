@@ -139,7 +139,7 @@ export default function PlanningIndex({ stats, upcomingTrips, routePerformance }
                             <CardHeader>
                                 <CardTitle className="flex items-center">
                                     <Bus className="w-5 h-5 ml-2" />
-                                    مدیریت ناوگان
+                                    مدیریت وسایط
                                 </CardTitle>
                             </CardHeader>
                             <CardContent>

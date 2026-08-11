@@ -201,7 +201,7 @@ export default function CreateVehicle({ vehicleTypes = [], drivers = [] }) {
             onSuccess: () => {
                 showSuccessModal(
                     'اتوبوس با موفقیت ثبت شد',
-                    'اتوبوس جدید با موفقیت به ناوگان اضافه شد.',
+                    'اتوبوس جدید با موفقیت به وسایط اضافه شد.',
                     { duration: 3000 }
                 );
             },

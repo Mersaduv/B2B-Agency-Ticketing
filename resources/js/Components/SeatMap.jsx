@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
-import { CheckCircle, AlertCircle } from "lucide-react";
+import { CheckCircle, AlertCircle, Accessibility, User } from "lucide-react";
+import { IoIosMan, IoIosWoman } from "react-icons/io";
 
 const DEFAULT_LEFT_COLS = 4;
 const DEFAULT_RIGHT_COLS = 4;
@@ -150,18 +151,99 @@ export default function SeatMap({
   const isSelected = seat => currentSelectedSeats.some(s => s?.id === seat.id);
   const getSeatColor = seat => {
     if (isSelected(seat)) return "bg-blue-600 text-white border-blue-700";
-    if (seat.status === "free" || seat.status === "available" || !seat.status) return "bg-green-100 text-green-800 border-green-300";
-    if (seat.status === "paid" || seat.status === "booked") return "bg-blue-400 text-blue-900 border-blue-500 font-semibold";
-    if (seat.status === "hold" || seat.status === "reserved") return "bg-yellow-400 text-yellow-900 border-yellow-500 font-semibold";
+    // Check VIP type first for free/available seats so VIP color shows correctly
+    const isVip = (seat.seat_type || "").toLowerCase() === "vip";
+    if (seat.status === "free" || seat.status === "available" || !seat.status) {
+      if (isVip) return "bg-purple-100 text-purple-800 border-purple-300";
+      return "bg-green-100 text-green-800 border-green-300";
+    }
+    // وضعیت paid (تایید شده) - نمایش به صورت "انتخاب شده" (آبی روشن)
+    if (seat.status === "paid") {
+      if (isVip) return "bg-purple-600 text-white border-purple-700";
+      return "bg-blue-600 text-white border-blue-700";
+    }
+    // وضعیت booked (رزرو شده) - نمایش به صورت "رزرو شده" (آبی تیره)
+    if (seat.status === "booked") {
+      if (isVip) return "bg-purple-400 text-purple-900 border-purple-500 font-semibold";
+      return "bg-blue-400 text-blue-900 border-blue-500 font-semibold";
+    }
+    if (seat.status === "hold" || seat.status === "reserved") {
+      if (isVip) return "bg-purple-200 text-purple-900 border-purple-400 font-semibold";
+      return "bg-yellow-400 text-yellow-900 border-yellow-500 font-semibold";
+    }
     if (seat.status === "blocked") return "bg-gray-300 text-gray-700 border-gray-400";
-    if ((seat.seat_type || "").toLowerCase() === "vip") return "bg-purple-100 text-purple-800 border-purple-300";
+    if (isVip) return "bg-purple-100 text-purple-800 border-purple-300";
     return "bg-gray-100 text-gray-500 border-gray-300";
   };
+  const isSeatSelectedOrPaid = seat => {
+    return isSelected(seat) || seat.status === "paid";
+  };
+
   const getSeatIcon = seat => {
-    if (isSelected(seat)) return <CheckCircle className="w-4 h-4" />;
-    if (seat.status === "paid" || seat.status === "booked") return <CheckCircle className="w-4 h-4 text-blue-600" />;
+    const isSelectedOrPaid = isSeatSelectedOrPaid(seat);
+    if (isSelected(seat)) {
+      return <CheckCircle className="w-4 h-4 text-blue-100" style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.3))' }} />;
+    }
+    if (seat.status === "paid" || seat.status === "booked") {
+      const iconColor = seat.status === "paid" ? "text-blue-300" : "text-blue-600";
+      return <CheckCircle className={`w-4 h-4 ${iconColor}`} style={seat.status === "paid" ? { filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.3))' } : {}} />;
+    }
     if (seat.status === "hold" || seat.status === "reserved") return <AlertCircle className="w-4 h-4 text-yellow-600" />;
     return null;
+  };
+
+  const isAccessible = seat => {
+    const seatType = (seat.seat_type || "").toLowerCase();
+    return seatType === "accessible" || seat.is_accessible === true || seat.seat_metadata?.accessible === true;
+  };
+
+  const getGenderIcon = seat => {
+    if (!seat.passenger_gender) return null;
+    const isSelectedOrPaid = isSeatSelectedOrPaid(seat);
+
+    switch (seat.passenger_gender.toLowerCase()) {
+      case 'male':
+        return (
+          <IoIosMan
+            className={`w-7 h-7 ${isSelectedOrPaid ? 'text-blue-300' : 'text-blue-600'}`}
+            title="مرد"
+            style={{
+              minWidth: '28px',
+              minHeight: '28px',
+              display: 'block',
+              ...(isSelectedOrPaid ? { filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.3))' } : {})
+            }}
+          />
+        );
+      case 'female':
+        return (
+          <IoIosWoman
+            className={`w-7 h-7 ${isSelectedOrPaid ? 'text-pink-400' : 'text-pink-600'}`}
+            title="زن"
+            style={{
+              minWidth: '28px',
+              minHeight: '28px',
+              display: 'block',
+              ...(isSelectedOrPaid ? { filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.3))' } : {})
+            }}
+          />
+        );
+      case 'other':
+        return (
+          <User
+            className={`w-7 h-7 ${isSelectedOrPaid ? 'text-gray-200' : 'text-gray-600'}`}
+            title="سایر"
+            style={{
+              minWidth: '28px',
+              minHeight: '28px',
+              display: 'block',
+              ...(isSelectedOrPaid ? { filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.3))' } : {})
+            }}
+          />
+        );
+      default:
+        return null;
+    }
   };
 
   return (
@@ -199,9 +281,19 @@ export default function SeatMap({
               title={`صندلی ${seat.seat_number}`}
             >
               <div className={`w-full h-full flex items-center justify-center border-2 rounded-md ${getSeatColor(seat)}`} style={{ padding: 10, boxSizing: "border-box" }}>
-                <div className="flex flex-col items-center justify-center">
+                <div className="flex flex-col items-center justify-center relative">
                   <span className="text-sm font-medium">{seat.seat_number}</span>
-                  {getSeatIcon(seat)}
+                  <div className="flex items-center justify-center gap-1 mt-0.5 flex-wrap">
+                    {getSeatIcon(seat)}
+                    {isAccessible(seat) && (
+                      <Accessibility
+                        className={`w-4 h-4 ${isSeatSelectedOrPaid(seat) ? 'text-blue-100' : 'text-blue-600'}`}
+                        title="صندلی مخصوص معلولین"
+                        style={isSeatSelectedOrPaid(seat) ? { filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.3))' } : {}}
+                      />
+                    )}
+                    {getGenderIcon(seat)}
+                  </div>
                 </div>
               </div>
             </button>

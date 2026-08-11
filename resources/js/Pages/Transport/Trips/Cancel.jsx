@@ -189,13 +189,28 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                                         disabled={isCancelling}
                                     >
                                         <option value="">-- انتخاب سفر --</option>
-                                        {upcomingTripsForCancel && upcomingTripsForCancel.map(trip => (
-                                            <option key={trip.id} value={trip.id} disabled={!trip.can_cancel}>
-                                                {trip.route?.origin_city?.name} ← {trip.route?.destination_city?.name} |
-                                                {formatDate(trip.departure_date)} |
-                                                {trip.bookings_count > 0 ? ` (${trip.bookings_count} رزرو - غیر قابل لغو)` : ' (بدون رزرو - قابل لغو)'}
-                                            </option>
-                                        ))}
+                                        {upcomingTripsForCancel && upcomingTripsForCancel.map(trip => {
+                                            const originName = trip.route?.origin_city?.name;
+                                            const destinationName = trip.route?.destination_city?.name;
+                                            const summaryParts = [
+                                                originName && destinationName ? `${originName} ← ${destinationName}` : null,
+                                                trip.departure_date ? formatDate(trip.departure_date) : null,
+                                                trip.departure_time ? formatTime(trip.departure_time) : null,
+                                                trip.bus_number || null,
+                                                trip.bus_type || null,
+                                                trip.status_label || trip.status || null,
+                                            ].filter(Boolean);
+
+                                            const availabilityLabel = trip.bookings_count > 0
+                                                ? `${trip.bookings_count} رزرو - غیر قابل لغو`
+                                                : 'بدون رزرو - قابل لغو';
+
+                                            return (
+                                                <option key={trip.id} value={trip.id} disabled={!trip.can_cancel}>
+                                                    {[...summaryParts, availabilityLabel].join(' | ')}
+                                                </option>
+                                            );
+                                        })}
                                     </select>
                                     {upcomingTripsForCancel && upcomingTripsForCancel.length === 0 && (
                                         <p className="mt-2 text-sm text-gray-500">هیچ سفر قابل لغویی یافت نشد</p>

@@ -39,10 +39,12 @@ import {
     FaTrash,
     FaCoins,
     FaCog,
-    FaBan
+    FaBan,
+    FaCreditCard,
+    FaFileAlt,
 } from "react-icons/fa";
 
-import { formatCurrency } from "@/Utils/formatters";
+import { formatCurrency, formatDate } from "@/Utils/formatters";
 
 export default function TopupRequests({
     auth,
@@ -82,29 +84,30 @@ export default function TopupRequests({
     const [dropdownPosition, setDropdownPosition] = useState({ x: 0, y: 0, width: 0 });
     const buttonRefs = useRef({});
     const isFirstRender = useRef(true);
+    const [previewSrc, setPreviewSrc] = useState(null);
 
-    const formatDate = (date) => {
-        const dateObj = new Date(date);
+    // const formatDate = (date) => {
+    //     const dateObj = new Date(date);
 
-        // Use Persian calendar with Persian locale
-        const persianDate = new Intl.DateTimeFormat("fa-IR", {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-            calendar: "persian"
-        }).format(dateObj);
+    //     // Use Persian calendar with Persian locale
+    //     const persianDate = new Intl.DateTimeFormat("fa-IR", {
+    //         year: "numeric",
+    //         month: "long",
+    //         day: "numeric",
+    //         calendar: "persian"
+    //     }).format(dateObj);
 
-        // Format time with English numbers
-        const hours = dateObj.getHours().toString().padStart(2, '0');
-        const minutes = dateObj.getMinutes().toString().padStart(2, '0');
+    //     // Format time with English numbers
+    //     const hours = dateObj.getHours().toString().padStart(2, '0');
+    //     const minutes = dateObj.getMinutes().toString().padStart(2, '0');
 
-        // Convert Persian numbers to English numbers
-        const englishDate = persianDate
-            .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
-            .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    //     // Convert Persian numbers to English numbers
+    //     const englishDate = persianDate
+    //         .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    //         .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 
-        return `${englishDate} - ${hours}:${minutes}`;
-    };
+    //     return `${englishDate} - ${hours}:${minutes}`;
+    // };
 
     const getStatusConfig = (status) => {
         const configs = {
@@ -147,6 +150,14 @@ export default function TopupRequests({
         return configs[status] || configs.pending;
     };
 
+    const getPaymentMethodInfo = (method) => {
+        const map = {
+            bank_transfer: { label: 'انتقال بانکی', icon: <FaBuilding className="w-4 h-4 text-blue-600" /> },
+            cash: { label: 'نقدی', icon: <FaCoins className="w-4 h-4 text-emerald-600" /> },
+            check: { label: 'چک', icon: <FaFileAlt className="w-4 h-4 text-amber-600" /> },
+        };
+        return map[method] || { label: 'نامشخص', icon: <FaCreditCard className="w-4 h-4 text-gray-600" /> };
+    };
     const getStatusBadge = (status) => {
         const config = getStatusConfig(status);
         const Icon = config.icon;
@@ -385,6 +396,10 @@ export default function TopupRequests({
                             : r
                     )
                 );
+                router.reload({
+                    only: ["topupRequests", "stats"],
+                    preserveScroll: true,
+                });
             } else {
                 const errorData = await response.json();
                 const errorMessage = errorData.message || errorData.error || "خطا در تأیید درخواست";
@@ -443,6 +458,10 @@ export default function TopupRequests({
                             : r
                     )
                 );
+                router.reload({
+                    only: ["topupRequests", "stats"],
+                    preserveScroll: true,
+                });
             } else {
                 const errorData = await response.json();
                 const errorMessage = errorData.message || errorData.error || "خطا در رد درخواست";
@@ -608,39 +627,7 @@ export default function TopupRequests({
                                     </div>
                                 </div>
                                 <div className="flex items-center space-x-3 space-x-reverse">
-                                    <Button
-                                        onClick={() =>
-                                            router.reload({
-                                                only: [
-                                                    "topupRequests",
-                                                    "stats",
-                                                ],
-                                            })
-                                        }
-                                        disabled={loading}
-                                        variant="outline"
-                                        className="flex items-center hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-all duration-200"
-                                    >
-                                        <FaSync
-                                            className={`w-4 h-4 ml-2 ${
-                                                loading ? "animate-spin" : ""
-                                            }`}
-                                        />
-                                        بروزرسانی
-                                    </Button>
-                                    <Button
-                                        onClick={() =>
-                                            window.open(
-                                                "/admin/wallet/topup-requests/export",
-                                                "_blank"
-                                            )
-                                        }
-                                        variant="outline"
-                                        className="flex items-center hover:bg-green-50 hover:border-green-300 hover:text-green-700 transition-all duration-200"
-                                    >
-                                        <FaDownload className="w-4 h-4 ml-2" />
-                                        خروجی Excel
-                                    </Button>
+
                                 </div>
                             </div>
                         </div>
@@ -888,6 +875,14 @@ export default function TopupRequests({
                                                                 </span>
                                                             </div>
                                                         </th>
+                                                    <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                                            <FaCreditCard className="w-4 h-4 text-gray-500" />
+                                                            <span>
+                                                                روش پرداخت
+                                                            </span>
+                                                        </div>
+                                                    </th>
                                                         <th className="px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider border-l border-gray-200">
                                                             <div className="flex items-center space-x-2 space-x-reverse">
                                                                 <FaCheckCircle className="w-4 h-4 text-gray-500" />
@@ -965,6 +960,19 @@ export default function TopupRequests({
                                                                         request.amount
                                                                     )}
                                                                 </div>
+                                                            </td>
+                                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                                <div className="flex items-center space-x-2 space-x-reverse text-sm text-gray-800">
+                                                                    {getPaymentMethodInfo(request.payment_method).icon}
+                                                                    <span>{getPaymentMethodInfo(request.payment_method).label}</span>
+                                                                </div>
+                                                                {request.payment_method === 'bank_transfer' && (
+                                                                    <div className="text-xs text-gray-600 mt-1 space-y-0.5">
+                                                                        {request.bank_name && <div>بانک: {request.bank_name}</div>}
+                                                                        {request.account_number && <div>حساب: {request.account_number}</div>}
+                                                                        {request.reference_number && <div>ریف/شناسه: {request.reference_number}</div>}
+                                                                    </div>
+                                                                )}
                                                             </td>
                                                             <td className="px-6 py-5 border-l border-gray-100">
                                                                 {getStatusBadge(
@@ -1048,6 +1056,30 @@ export default function TopupRequests({
                                                                     {formatCurrency(request.amount)}
                                                                 </span>
                                                             </div>
+
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                {getPaymentMethodInfo(request.payment_method).icon}
+                                                                <span className="text-sm text-gray-700">
+                                                                    {getPaymentMethodInfo(request.payment_method).label}
+                                                                </span>
+                                                            </div>
+                                                            {request.payment_method === 'bank_transfer' && (
+                                                                <div className="text-xs text-gray-600 space-y-0.5">
+                                                                    {request.bank_name && <div>بانک: {request.bank_name}</div>}
+                                                                    {request.account_number && <div>حساب: {request.account_number}</div>}
+                                                                    {request.reference_number && <div>ریف/شناسه: {request.reference_number}</div>}
+                                                                </div>
+                                                            )}
+                                                            {request.voucher_image_url && (
+                                                                <div className="pt-1">
+                                                                    <img
+                                                                        src={request.voucher_image_url}
+                                                                        alt="وچر"
+                                                                        className="h-14 w-auto object-contain rounded border cursor-pointer bg-white"
+                                                                        onClick={() => setPreviewSrc(request.voucher_image_url)}
+                                                                    />
+                                                                </div>
+                                                            )}
 
                                                             <div className="flex items-center space-x-2 space-x-reverse">
                                                                 <FaCalendarAlt className="w-4 h-4 text-gray-400" />
@@ -1211,6 +1243,41 @@ export default function TopupRequests({
                                     {getRiskBadge(selectedRequest.risk_score)}
                                 </div>
                             )}
+                            <div className="col-span-2">
+                                <label className="block text-sm font-medium text-gray-700 mb-1">
+                                    روش پرداخت
+                                </label>
+                                <div className="flex items-center space-x-2 space-x-reverse text-gray-800">
+                                    {getPaymentMethodInfo(selectedRequest.payment_method).icon}
+                                    <span>{getPaymentMethodInfo(selectedRequest.payment_method).label}</span>
+                                </div>
+                                {selectedRequest.payment_method === 'bank_transfer' && (
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-2 text-sm text-gray-700">
+                                        {selectedRequest.bank_name && (
+                                            <div className="bg-gray-50 p-2 rounded border">بانک: {selectedRequest.bank_name}</div>
+                                        )}
+                                        {selectedRequest.account_number && (
+                                            <div className="bg-gray-50 p-2 rounded border">حساب: {selectedRequest.account_number}</div>
+                                        )}
+                                        {selectedRequest.reference_number && (
+                                            <div className="bg-gray-50 p-2 rounded border">ریف/شناسه: {selectedRequest.reference_number}</div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                            {selectedRequest.voucher_image_url && (
+                                <div className="col-span-2">
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                                        تصویر/رسید
+                                    </label>
+                                    <img
+                                        src={selectedRequest.voucher_image_url}
+                                        alt="وچر"
+                                        className="h-40 w-auto object-contain rounded border bg-white cursor-pointer"
+                                        onClick={() => setPreviewSrc(selectedRequest.voucher_image_url)}
+                                    />
+                                </div>
+                            )}
                         </div>
                         {selectedRequest.notes && (
                             <div>
@@ -1225,6 +1292,32 @@ export default function TopupRequests({
                     </div>
                 )}
             </ReusableModal>
+
+            {/* Image Preview Modal */}
+            {previewSrc && (
+                <div
+                    className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/70 p-4"
+                    onClick={() => setPreviewSrc(null)}
+                >
+                    <div className="relative max-w-full max-h-full">
+                        <img
+                            src={previewSrc}
+                            alt="پیش‌نمایش"
+                            className="max-h-[85vh] max-w-[90vw] object-contain rounded shadow-2xl"
+                            onClick={(e) => e.stopPropagation()}
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setPreviewSrc(null)}
+                            className="absolute -top-3 -right-3 w-10 h-10 rounded-full bg-white text-gray-800 shadow-lg flex items-center justify-center hover:bg-gray-100"
+                            aria-label="بستن پیش‌نمایش"
+                            title="بستن"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* Portal Dropdown Menu */}
             {openDropdown && createPortal(

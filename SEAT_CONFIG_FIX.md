@@ -25,7 +25,7 @@ const submitData = {
 'seat_config' => 'nullable|array',
 'seat_config.*' => 'nullable|array',
 'seat_config.*.price' => 'nullable|numeric|min:0',
-'seat_config.*.type' => 'nullable|string|in:standard,vip,premium,accessible',
+'seat_config.*.type' => 'nullable|string|in:standard,vip,accessible',
 'seat_config.*.status' => 'nullable|string|in:free,blocked',
 ```
 

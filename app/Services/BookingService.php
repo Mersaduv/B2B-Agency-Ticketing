@@ -7,24 +7,31 @@ use App\Models\Trip;
 use App\Models\Seat;
 use App\Models\BookingHold;
 use App\Models\Agency;
+use App\Models\TripSchedule;
+use App\Models\TripSeat;
 use App\Services\WalletService;
 use App\Services\NotificationService;
+use App\Services\ScheduleService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
+use Carbon\Carbon;
 use Exception;
 
 class BookingService
 {
     private WalletService $walletService;
     private NotificationService $notificationService;
+    private ScheduleService $scheduleService;
 
     public function __construct(
         WalletService $walletService,
-        NotificationService $notificationService
+        NotificationService $notificationService,
+        ScheduleService $scheduleService
     ) {
         $this->walletService = $walletService;
         $this->notificationService = $notificationService;
+        $this->scheduleService = $scheduleService;
     }
 
     /**
@@ -32,9 +39,61 @@ class BookingService
      */
     public function searchTrips(array $criteria): array
     {
+        // تولید خودکار سفرهای همیشگی برای تاریخ مورد نظر
+        // CRITICAL FIX: Generate recurring trips ONLY if they don't exist for the searched date
+        // This prevents creating duplicate trips when browsing different dates
+        // The ScheduleService will also check for existing trips per schedule_id
+        if (isset($criteria['departure_date'])) {
+            try {
+                $departureDate = Carbon::parse($criteria['departure_date']);
+                $today = Carbon::today();
+                $maxFutureDays = 30; // Maximum days in the future to generate trips
+                $maxDate = $today->copy()->addDays($maxFutureDays);
+
+                // بررسی اینکه آیا سفرهای همیشگی باید برای این تاریخ تولید شوند
+                // فقط برای تاریخ‌های آینده یا امروز و در محدوده معقول (تا 30 روز آینده)
+                if ($departureDate->gte($today) && $departureDate->lte($maxDate)) {
+                    Log::info('Checking for recurring trips generation', [
+                        'departure_date' => $departureDate->format('Y-m-d'),
+                        'days_from_today' => $today->diffInDays($departureDate),
+                        'within_range' => true
+                    ]);
+
+                    // پاک‌سازی سفرهای موقت قدیمی قبل از تولید سفر جدید
+                    $this->scheduleService->cleanupTemporaryTrips();
+
+                    // تولید سفرهای همیشگی برای این تاریخ
+                    // ScheduleService will check for existing trips per schedule_id and skip if they exist
+                    // This ensures no duplicates are created
+                    $result = $this->scheduleService->generateTripsForDate($departureDate, true);
+
+                    Log::info('Recurring trips generation result', [
+                        'departure_date' => $departureDate->format('Y-m-d'),
+                        'generated_count' => $result['generated_count'] ?? 0,
+                        'skipped_count' => ($result['total_schedules'] ?? 0) - ($result['generated_count'] ?? 0),
+                        'total_schedules' => $result['total_schedules'] ?? 0,
+                        'errors' => $result['errors'] ?? []
+                    ]);
+                } else {
+                    Log::info('Skipping trip generation - date out of range', [
+                        'departure_date' => $departureDate->format('Y-m-d'),
+                        'is_past' => $departureDate->lt($today),
+                        'is_too_future' => $departureDate->gt($maxDate),
+                        'max_future_days' => $maxFutureDays
+                    ]);
+                }
+            } catch (\Exception $e) {
+                Log::error('Error generating recurring trips during search', [
+                    'error' => $e->getMessage(),
+                    'departure_date' => $criteria['departure_date'] ?? null,
+                    'trace' => $e->getTraceAsString()
+                ]);
+                // ادامه می‌دهیم حتی اگر تولید سفر با خطا مواجه شد
+            }
+        }
+
         $query = Trip::with(['route', 'company', 'vehicle', 'seats'])
             ->available()
-            ->bookingOpen()
             ->active();
 
         if (isset($criteria['origin']) && isset($criteria['destination']) &&
@@ -62,14 +121,129 @@ class BookingService
             $query->where('price', '<=', $criteria['max_price']);
         }
 
-        return $query->orderBy('created_at', 'desc')
+        // Log the query before execution
+        Log::info('Search trips query before execution', [
+            'departure_date' => $criteria['departure_date'] ?? null,
+            'origin' => $criteria['origin'] ?? null,
+            'destination' => $criteria['destination'] ?? null,
+            'sql' => $query->toSql(),
+            'bindings' => $query->getBindings()
+        ]);
+
+        $trips = $query->orderBy('created_at', 'desc')
                     ->orderBy('departure_date', 'desc')
                     ->orderBy('departure_time', 'desc')
-                    ->get()
-                    ->map(function ($trip) {
+                    ->get();
+
+        // CRITICAL FIX: Update seat availability for each trip to ensure accurate occupancy calculation
+        // This ensures that available_seats and occupancy_percentage reflect the current bookings for each specific date
+        foreach ($trips as $trip) {
+            $trip->updateSeatAvailability();
+            // Refresh the trip to get updated available_seats
+            $trip->refresh();
+        }
+
+        $appTimezone = config('app.timezone', 'Asia/Kabul');
+        // Filter out trips where departure time has passed
+        $now = Carbon::now($appTimezone);
+
+        $trips = $trips->filter(function ($trip) use ($now, $appTimezone) {
+            if ($trip->booking_starts_at) {
+                $bookingStartsAt = Carbon::parse($trip->booking_starts_at, $appTimezone);
+                if ($bookingStartsAt->gt($now)) {
+                    Log::info('Trip filtered out - booking window not open yet', [
+                        'trip_id' => $trip->id,
+                        'booking_starts_at' => $bookingStartsAt->format('Y-m-d H:i:s'),
+                        'now' => $now->format('Y-m-d H:i:s'),
+                    ]);
+                    return false;
+                }
+            }
+
+            if (!$trip->departure_date || !$trip->departure_time) {
+                Log::info('Trip filtered out - missing date/time', [
+                    'trip_id' => $trip->id,
+                    'has_departure_date' => !is_null($trip->departure_date),
+                    'has_departure_time' => !is_null($trip->departure_time),
+                ]);
+                return false; // Skip trips without departure date/time
+            }
+
+            // Combine departure_date and departure_time to create full datetime
+            // departure_time is cast as datetime:H:i, so it's a Carbon instance
+            // We need to extract just the time part (H:i:s) and combine with departure_date
+            if ($trip->departure_time instanceof Carbon) {
+                // Use toTimeString() to get H:i:s format, or format('H:i:s')
+                $timeString = $trip->departure_time->toTimeString(); // Returns H:i:s format
+            } elseif (is_string($trip->departure_time)) {
+                $timeString = $trip->departure_time;
+            } else {
+                // Fallback: try to parse as time
+                $timeString = Carbon::parse($trip->departure_time)->toTimeString();
+            }
+
+            // Parse departure_date and set the time from departure_time
+            $departureDateTime = Carbon::parse($trip->departure_date, $appTimezone)->setTimeFromTimeString($timeString);
+
+            if ($trip->booking_ends_at) {
+                $bookingEndsAt = Carbon::parse($trip->booking_ends_at, $appTimezone);
+                if ($bookingEndsAt->lt($now) && $bookingEndsAt->lt($departureDateTime)) {
+                    Log::info('Trip kept for agency despite booking_ends_at in past', [
+                        'trip_id' => $trip->id,
+                        'booking_ends_at' => $bookingEndsAt->format('Y-m-d H:i:s'),
+                        'departure_datetime' => $departureDateTime->format('Y-m-d H:i:s'),
+                        'now' => $now->format('Y-m-d H:i:s'),
+                    ]);
+                }
+            }
+
+            // Only include trips that haven't departed yet
+            $isFuture = $departureDateTime->gt($now);
+
+            if (!$isFuture) {
+                Log::info('Trip filtered out - departure time has passed', [
+                    'trip_id' => $trip->id,
+                    'departure_date' => $trip->departure_date,
+                    'departure_time_raw' => $trip->departure_time,
+                    'departure_time_formatted' => $timeString,
+                    'departure_datetime' => $departureDateTime->format('Y-m-d H:i:s'),
+                    'now' => $now->format('Y-m-d H:i:s'),
+                    'diff_minutes' => $now->diffInMinutes($departureDateTime, false),
+                ]);
+            }
+
+            return $isFuture;
+        });
+
+        Log::info('Search trips results', [
+            'departure_date' => $criteria['departure_date'] ?? null,
+            'trips_count' => $trips->count(),
+            'trip_ids' => $trips->pluck('id')->toArray(),
+            'trip_dates' => $trips->pluck('departure_date')->toArray()
+        ]);
+
+        return $trips->map(function ($trip) use ($now, $appTimezone) {
+                        // Calculate time until departure
+                        // departure_time is cast as datetime:H:i, so it's a Carbon instance
+                        // We need to extract just the time part (H:i:s) and combine with departure_date
+                        if ($trip->departure_time instanceof Carbon) {
+                            // Use toTimeString() to get H:i:s format
+                            $timeString = $trip->departure_time->toTimeString(); // Returns H:i:s format
+                        } elseif (is_string($trip->departure_time)) {
+                            $timeString = $trip->departure_time;
+                        } else {
+                            // Fallback: try to parse as time
+                            $timeString = Carbon::parse($trip->departure_time)->toTimeString();
+                        }
+
+                        $departureDateTime = Carbon::parse($trip->departure_date, $appTimezone)->setTimeFromTimeString($timeString);
+                        $minutesUntilDeparture = $now->diffInMinutes($departureDateTime, false);
+                        $departureWarning = $minutesUntilDeparture <= 30 && $minutesUntilDeparture > 0;
+
                         return [
                             'id' => $trip->id,
                             'trip_code' => $trip->trip_code,
+                            'schedule_id' => $trip->schedule_id, // CRITICAL: Add schedule_id to identify recurring trips
                             'route' => [
                                 'id' => $trip->route->id,
                                 'origin' => $trip->route->originCity ? $trip->route->originCity->name : 'Unknown',
@@ -91,6 +265,8 @@ class BookingService
                             'bus_type' => $trip->bus_type,
                             'amenities' => $trip->amenities,
                             'occupancy_percentage' => $trip->getOccupancyPercentage(),
+                            'departure_warning' => $departureWarning, // Warning if departure is within 30 minutes
+                            'minutes_until_departure' => $minutesUntilDeparture > 0 ? $minutesUntilDeparture : null,
                         ];
                     })->toArray();
     }
@@ -156,6 +332,8 @@ class BookingService
         $trip = Trip::findOrFail($tripId);
         $seat = Seat::findOrFail($seatId);
 
+        $this->scheduleService->markTripAsPermanent($trip);
+
         if (!$seat->canBeBooked()) {
             throw new Exception('Seat is not available for booking');
         }
@@ -194,6 +372,8 @@ class BookingService
         $agency = Agency::findOrFail($bookingData['agency_id']);
         $trip = Trip::findOrFail($bookingData['trip_id']);
         $seat = Seat::findOrFail($bookingData['seat_id']);
+
+        $this->scheduleService->markTripAsPermanent($trip);
 
         // Validate booking
         $this->validateBooking($trip, $seat, $bookingData);
@@ -314,17 +494,43 @@ class BookingService
             // Mark seats as paid
             $booking->load(['tripSeat', 'seat']);
 
-            // Mark TripSeat as paid
+            // Mark ALL seats associated with this booking as paid
+            // This includes:
+            // 1. Primary seat (tripSeat/seat)
+            // 2. All seats with booking_id = booking->id (for batch bookings)
+            // 3. All seats in booking_metadata['seat_details']
+
+            // Mark primary TripSeat as paid
             if ($booking->tripSeat) {
                 $booking->tripSeat->markAsPaid();
             }
 
-            // Mark Seat model as paid
+            // Mark primary Seat model as paid
             if ($booking->seat) {
                 $booking->seat->markAsPaid();
             }
 
-            // If it's a group booking, mark all group seats as paid
+            // Mark ALL TripSeats with this booking_id as paid (for batch bookings with multiple seats)
+            \App\Models\TripSeat::where('booking_id', $booking->id)
+                ->where('trip_id', $booking->trip_id)
+                ->get()
+                ->each(function ($tripSeat) {
+                    $tripSeat->markAsPaid();
+                });
+
+            // Also check booking_metadata['seat_details'] as backup (for batch bookings with multiple seats)
+            if ($booking->booking_metadata && isset($booking->booking_metadata['seat_details']) && is_array($booking->booking_metadata['seat_details'])) {
+                foreach ($booking->booking_metadata['seat_details'] as $seatDetail) {
+                    if (isset($seatDetail['seat_id'])) {
+                        $tripSeat = \App\Models\TripSeat::find($seatDetail['seat_id']);
+                        if ($tripSeat && $tripSeat->booking_id === $booking->id) {
+                            $tripSeat->markAsPaid();
+                        }
+                    }
+                }
+            }
+
+            // If it's a group booking (multiple Booking records with same group_booking_id), mark all group seats as paid
             if ($booking->group_booking_id) {
                 $groupBookings = Booking::where('group_booking_id', $booking->group_booking_id)
                     ->where('agency_id', $booking->agency_id)
@@ -337,6 +543,18 @@ class BookingService
                     }
                     if ($groupBooking->seat) {
                         $groupBooking->seat->markAsPaid();
+                    }
+
+                    // Also check seat_details in group booking metadata
+                    if ($groupBooking->booking_metadata && isset($groupBooking->booking_metadata['seat_details']) && is_array($groupBooking->booking_metadata['seat_details'])) {
+                        foreach ($groupBooking->booking_metadata['seat_details'] as $seatDetail) {
+                            if (isset($seatDetail['seat_id'])) {
+                                $tripSeat = \App\Models\TripSeat::find($seatDetail['seat_id']);
+                                if ($tripSeat) {
+                                    $tripSeat->markAsPaid();
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -359,7 +577,7 @@ class BookingService
         $booking = Booking::findOrFail($bookingId);
 
         if (!$booking->canBeCancelled()) {
-            throw new Exception('Booking cannot be cancelled');
+            throw new Exception('امکان لغو این بلیت وجود ندارد');
         }
 
         return DB::transaction(function () use ($booking, $reason, $userId) {
@@ -370,8 +588,40 @@ class BookingService
             $booking->cancel($reason, $cancellationFee);
             $booking->update(['cancelled_by' => $userId]);
 
-            // Release the seat
-            $booking->seat->release();
+            // Release the seats (primary + companions)
+            $booking->loadMissing(['seat', 'tripSeat']);
+
+            $releasedSeatIds = [];
+
+            if ($booking->seat) {
+                $booking->seat->release();
+                if ($booking->seat->id) {
+                    $releasedSeatIds[] = $booking->seat->id;
+                }
+            }
+
+            if ($booking->tripSeat) {
+                $booking->tripSeat->release();
+                if ($booking->tripSeat->id) {
+                    $releasedSeatIds[] = $booking->tripSeat->id;
+                }
+            }
+
+            $seatDetails = $booking->booking_metadata['seat_details'] ?? [];
+            if (!empty($seatDetails) && is_array($seatDetails)) {
+                foreach ($seatDetails as $detail) {
+                    $seatId = $detail['seat_id'] ?? null;
+                    if (!$seatId || in_array($seatId, $releasedSeatIds, true)) {
+                        continue;
+                    }
+
+                    $tripSeat = TripSeat::find($seatId);
+                    if ($tripSeat) {
+                        $tripSeat->release();
+                        $releasedSeatIds[] = $seatId;
+                    }
+                }
+            }
 
             // Update trip availability
             $booking->trip->updateSeatAvailability();

@@ -193,7 +193,7 @@ export default function FleetDrivers({ drivers, flash }) {
     ];
 
     return (
-        <TransportOperatorLayout title="مدیریت ناوگان - رانندگان">
+        <TransportOperatorLayout title="مدیریت ناوگان - رانندگان"> 
             <Head title="لیست رانندگان" />
 
             <div className="py-6">

@@ -11,6 +11,7 @@ export default function AgencyRegister() {
     const [showCitySuggestions, setShowCitySuggestions] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [errorSummary, setErrorSummary] = useState([]);
     const [formData, setFormData] = useState({
         // Step 1: Authentication
         username: '',
@@ -30,7 +31,42 @@ export default function AgencyRegister() {
         address: '',
     });
 
-    const { data, setData, post, processing, errors } = useForm(formData);
+    const { data, setData, post, processing, errors, clearErrors } = useForm(formData);
+
+    const stepLabels = {
+        1: 'اطلاعات ورود آژانس',
+        2: 'اطلاعات شخصی',
+        3: 'اطلاعات آژانس',
+    };
+
+    const fieldStepMap = {
+        username: 1,
+        password: 1,
+        password_confirmation: 1,
+        fullname: 2,
+        phone: 2,
+        email: 2,
+        agency_name: 3,
+        city: 3,
+        telephone: 3,
+        fax: 3,
+        address: 3,
+        business_license: 3,
+        error: 3,
+    };
+
+    const buildErrorSummary = (formErrors) => {
+        return Object.entries(formErrors).map(([field, message]) => {
+            const normalizedMessage = Array.isArray(message) ? message.join(' ') : message;
+            const stepNumber = fieldStepMap[field] ?? 3;
+            return {
+                field,
+                message: normalizedMessage,
+                step: stepNumber,
+                stepLabel: stepLabels[stepNumber] ?? 'پیام سیستم',
+            };
+        });
+    };
 
     // Load provinces on component mount
     useEffect(() => {
@@ -97,6 +133,8 @@ export default function AgencyRegister() {
         const newData = { ...formData, [field]: value };
         setFormData(newData);
         setData(field, value);
+        clearErrors(field);
+        setErrorSummary((prev) => prev.filter((item) => item.field !== field));
     };
 
     // Handle city selection
@@ -124,7 +162,17 @@ export default function AgencyRegister() {
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        post(route('agency.register.store'));
+        post(route('agency.register.store'), {
+            onError: (formErrors) => {
+                if (Object.keys(formErrors).length > 0) {
+                    setErrorSummary(buildErrorSummary(formErrors));
+                    setCurrentStep(3);
+                }
+            },
+            onSuccess: () => {
+                setErrorSummary([]);
+            },
+        });
     };
 
     const isStep1Valid = () => {
@@ -306,6 +354,22 @@ export default function AgencyRegister() {
                 <h2 className="text-3xl font-bold text-gray-900 mb-2">اطلاعات آژانس</h2>
                 <p className="text-gray-600 text-lg font-medium">اطلاعات آژانس خود را وارد کنید</p>
             </div>
+
+            {errorSummary.length > 0 && (
+                <div className="mb-6 rounded-2xl border border-red-200 bg-red-50/80 p-5 text-right">
+                    <h3 className="text-base font-semibold text-red-700">لطفاً خطاهای زیر را بررسی کنید</h3>
+                    <ul className="mt-3 list-disc space-y-2 pr-5 text-sm text-red-600">
+                        {errorSummary.map((item) => (
+                            <li key={item.field}>
+                                <span className="font-medium text-red-700">{item.stepLabel}:</span> {item.message}
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-3 text-xs text-red-500">
+                        برای اصلاح خطا، به مرحله مربوطه بازگردید و اطلاعات را به‌روزرسانی کنید.
+                    </p>
+                </div>
+            )}
 
             <div className="space-y-5">
                 <div>

@@ -192,8 +192,8 @@ class RolePermissionSeeder extends Seeder
             ],
             [
                 'name' => 'transport.fleet.manage',
-                'display_name' => 'مدیریت ناوگان',
-                'description' => 'مدیریت کامل ناوگان وسایل نقلیه',
+                'display_name' => 'مدیریت وسایط',
+                'description' => 'مدیریت کامل وسایط',
                 'group' => 'transport',
                 'sort_order' => 46,
             ],
@@ -306,7 +306,7 @@ class RolePermissionSeeder extends Seeder
             ],
             [
                 'display_name' => 'مدیر عملیات حمل‌ونقل',
-                'description' => 'مدیریت عملیات و ناوگان شرکت حمل‌ونقل',
+                'description' => 'مدیریت عملیات و وسایط شرکت حمل‌ونقل',
                 'scope' => 'transport',
                 'is_system_role' => true,
             ],

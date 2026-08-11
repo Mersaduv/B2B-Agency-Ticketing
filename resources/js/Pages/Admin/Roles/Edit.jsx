@@ -101,7 +101,7 @@ export default function EditRole({ role, permissions, permissionGroups, isSuperA
             'transactions': 'تراکنش‌ها',
             'export': 'خروجی',
             'transport': 'ترانسپورت',
-            'fleet': 'ناوگان',
+            'fleet': 'وسایط', 
             'trips': 'سفرها',
             'routes': 'مسیرها'
         };

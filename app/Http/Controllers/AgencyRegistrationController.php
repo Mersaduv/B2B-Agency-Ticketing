@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Services\LicenseNumberGenerator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules;
 use Inertia\Inertia;
 
@@ -22,13 +23,26 @@ class AgencyRegistrationController extends Controller
     {
         $request->validate([
             // Step 1: Authentication
-            'username' => 'required|string|max:255|unique:users,name',
+            'username' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('users', 'username'),
+            ],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
 
             // Step 2: Personal Information
             'fullname' => 'required|string|max:255',
             'phone' => 'required|string|regex:/^07[0-9]{8}$/|size:10',
-            'email' => 'required|string|email|max:255|unique:agencies,email|regex:/^[^\s@]+@[^\s@]+\.[^\s@]+$/',
+            'email' => [
+                'required',
+                'string',
+                'email',
+                'max:255',
+                Rule::unique('agencies', 'email'),
+                Rule::unique('users', 'email'),
+                'regex:/^[^\s@]+@[^\s@]+\.[^\s@]+$/',
+            ],
 
             // Step 3: Agency Information
             'agency_name' => 'required|string|max:255',

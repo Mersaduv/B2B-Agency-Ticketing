@@ -28,6 +28,7 @@ import {
     FileText
 } from 'lucide-react';
 import { FaCalendarAlt } from 'react-icons/fa';
+import { formatCurrency, formatDate } from '@/Utils/formatters';
 
 // Afghan Persian locale with Afghan month names
 const afghanPersianLocale = {
@@ -169,23 +170,6 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
             default:
                 return <CheckCircle className="w-4 h-4" />;
         }
-    };
-
-    const formatCurrency = (amount) => {
-        if (amount === null || amount === undefined || isNaN(amount)) {
-            return '0';
-        }
-        return new Intl.NumberFormat('fa-IR').format(Number(amount));
-    };
-
-    const formatDate = (date) => {
-        return new Date(date).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
     };
 
     return (
@@ -346,9 +330,6 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
                                     highlightToday={true}
                                     style={{ zIndex: 99999 }}
                                 />
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
-                                    <FaCalendarAlt className="h-4 w-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
-                                </div>
                                 <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none z-10">
                                     <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
                                 </div>
@@ -377,9 +358,6 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
                                     minDate={dateFrom}
                                     style={{ zIndex: 99999 }}
                                 />
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
-                                    <FaCalendarAlt className="h-4 w-4 text-gray-400 group-focus-within:text-blue-600 transition-colors" />
-                                </div>
                                 <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none z-10">
                                     <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
                                 </div>
@@ -501,7 +479,7 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
                                             </td>
                                             <td className="px-6 py-5 border-l border-gray-100">
                                                 <div className="text-sm font-semibold text-gray-900">
-                                                    {formatCurrency(booking.display_amount || booking.final_amount)} افغانی
+                                                    {formatCurrency(booking.display_amount || booking.final_amount)}
                                                 </div>
                                             </td>
                                             <td className="px-6 py-5 border-l border-gray-100">

@@ -68,7 +68,7 @@ class ImageUploadController extends Controller
 
         $request->validate([
             'image' => 'required|file|mimes:jpg,jpeg,png,gif,bmp,webp,heic,heif,tiff',
-            'type' => 'required|string|in:agency_logo,office_exterior,owner_photo,business_license,tazkira_image,company_logo,transport_license'
+            'type' => 'required|string|in:agency_logo,office_exterior,owner_photo,business_license,tazkira_image,company_logo,transport_license,voucher'
         ], [
             'image.required' => 'تصویر الزامی است',
             'image.file' => 'فایل نامعتبر است',
@@ -80,8 +80,16 @@ class ImageUploadController extends Controller
         $file = $request->file('image');
         $type = $request->type;
 
-        // Generate unique filename
-        $filename = Str::uuid() . '.jpg'; // Always save as JPG for compression
+        // Generate unique filename with proper extension
+        $mime = $file->getMimeType() ?: mime_content_type($file->getPathname());
+        $ext = 'jpg';
+        if (in_array(strtolower($mime), ['image/png'])) $ext = 'png';
+        if (in_array(strtolower($mime), ['image/webp'])) $ext = 'webp';
+        if (in_array(strtolower($mime), ['image/gif'])) $ext = 'gif';
+        if (in_array(strtolower($mime), ['image/bmp'])) $ext = 'bmp';
+        if (in_array(strtolower($mime), ['image/heic'])) $ext = 'heic';
+        if (in_array(strtolower($mime), ['image/heif'])) $ext = 'heif';
+        $filename = Str::uuid() . '.' . $ext;
 
         // Define storage path based on type
         $storagePath = match($type) {
@@ -92,6 +100,7 @@ class ImageUploadController extends Controller
             'tazkira_image' => 'kyc/tazkira_images',
             'company_logo' => 'kyc/company_logos',
             'transport_license' => 'kyc/transport_licenses',
+            'voucher' => 'wallet/vouchers',
         };
 
         try {
@@ -171,7 +180,22 @@ class ImageUploadController extends Controller
             throw $e;
         }
 
-        // Get image info
+        // Detect mime (some PHP builds can't read HEIC via getimagesize)
+        $detectedMime = $file->getMimeType() ?: mime_content_type($file->getPathname());
+
+        // Handle HEIC/HEIF: if Imagick unavailable, store original (<=2MB) without conversion
+        if (in_array(strtolower($detectedMime), ['image/heic', 'image/heif'])) {
+            // If file is small enough, store directly as HEIC/HEIF with original bytes
+            if ($file->getSize() <= $maxSize) {
+                $finalPath = $storagePath . '/' . $filename;
+                Storage::disk('public')->put($finalPath, file_get_contents($file->getPathname()));
+                return $finalPath;
+            }
+            // Otherwise, reject with clear message (server-side conversion not available)
+            throw new \Exception('حجم فایل HEIC/HEIF بیش از حد مجاز است (حداکثر 2MB). لطفاً اندازه را کاهش دهید یا به JPG/PNG تبدیل کنید.');
+        }
+
+        // Get image info (for common formats)
         $imageInfo = getimagesize($file->getPathname());
         $originalWidth = $imageInfo[0];
         $originalHeight = $imageInfo[1];

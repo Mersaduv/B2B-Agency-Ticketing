@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { FaClock, FaCheckCircle, FaTimesCircle, FaExclamationTriangle, FaTrash, FaCreditCard, FaCalendarAlt, FaInfoCircle, FaStickyNote } from 'react-icons/fa';
+import { FaClock, FaCheckCircle, FaTimesCircle, FaExclamationTriangle, FaTrash, FaCreditCard, FaCalendarAlt, FaInfoCircle, FaStickyNote, FaBuilding, FaCoins, FaFileAlt } from 'react-icons/fa';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
@@ -76,6 +76,17 @@ export default function TopupRequestDetails({ topup_request }) {
     };
 
     // formatAmount, formatDate, and formatDateTime are now imported from Utils/formatters
+
+    const getPaymentMethodInfo = (method) => {
+        const map = {
+            bank_transfer: { label: 'انتقال بانکی', icon: <FaBuilding className="w-5 h-5 text-blue-600" /> },
+            cash: { label: 'نقدی', icon: <FaCoins className="w-5 h-5 text-green-600" /> },
+            check: { label: 'چک', icon: <FaFileAlt className="w-5 h-5 text-amber-600" /> },
+        };
+        return map[method] || { label: method || 'نامشخص', icon: <FaCreditCard className="w-5 h-5 text-gray-600" /> };
+    };
+
+    const [previewSrc, setPreviewSrc] = useState(null);
 
     return (
         <AgencyLayout>
@@ -165,6 +176,45 @@ export default function TopupRequestDetails({ topup_request }) {
                                 </div>
                             </CardContent>
                         </Card>
+
+                        {/* Payment Method */}
+                        <Card>
+                            <CardContent className="p-6">
+                                <div className="flex items-center space-x-3 space-x-reverse">
+                                    <div className="p-3 bg-slate-100 rounded-lg">
+                                        {getPaymentMethodInfo(topup_request.payment_method).icon}
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-gray-600">روش پرداخت</p>
+                                        <p className="text-base font-semibold text-gray-900 mt-1">
+                                            {getPaymentMethodInfo(topup_request.payment_method).label}
+                                        </p>
+                                        {topup_request.payment_method === 'bank_transfer' && (
+                                            <div className="text-sm text-gray-700 mt-2 space-y-1">
+                                                {topup_request.bank_name && <p>بانک: {topup_request.bank_name}</p>}
+                                                {topup_request.account_number && <p>حساب: {topup_request.account_number}</p>}
+                                                {topup_request.reference_number && <p>شناسه/ریف: {topup_request.reference_number}</p>}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        {/* Voucher Image (if any) */}
+                        {topup_request.voucher_image_url && (
+                            <Card>
+                                <CardContent className="p-6">
+                                    <p className="text-sm text-gray-600 mb-3">تصویر/رسید</p>
+                                    <img
+                                        src={topup_request.voucher_image_url}
+                                        alt="Voucher/Receipt"
+                                        className="h-32 w-auto object-contain rounded-md cursor-pointer hover:opacity-80 transition-opacity bg-white border"
+                                        onClick={() => setPreviewSrc(topup_request.voucher_image_url)}
+                                    />
+                                </CardContent>
+                            </Card>
+                        )}
 
                         {/* Created Date */}
                         <Card>
@@ -355,6 +405,32 @@ export default function TopupRequestDetails({ topup_request }) {
 
                 </div>
             </div>
+
+            {/* Image Preview Modal */}
+            {previewSrc && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+                    onClick={() => setPreviewSrc(null)}
+                >
+                    <div className="relative max-w-full max-h-full">
+                        <img
+                            src={previewSrc}
+                            alt="پیش‌نمایش"
+                            className="max-h-[85vh] max-w-[90vw] object-contain rounded shadow-2xl"
+                            onClick={(e) => e.stopPropagation()}
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setPreviewSrc(null)}
+                            className="absolute -top-3 -right-3 w-10 h-10 rounded-full bg-white text-gray-800 shadow-lg flex items-center justify-center hover:bg-gray-100"
+                            aria-label="بستن پیش‌نمایش"
+                            title="بستن"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* Cancel Confirmation Modal */}
             {showCancelModal && (

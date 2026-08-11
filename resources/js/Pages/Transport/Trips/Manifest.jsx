@@ -1,13 +1,10 @@
-import React, { useState, useRef } from 'react';
-import { Head, router } from '@inertiajs/react';
+import React, { useMemo, useState } from 'react';
+import { Head } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
-import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
 import {
     FileText,
-    Download,
-    Printer,
     Bus,
     Calendar,
     Clock,
@@ -19,18 +16,14 @@ import {
     XCircle,
     AlertCircle,
     Users,
-    ArrowRight,
-    RefreshCw,
-    ArrowLeft
+    ArrowLeft,
+    Printer,
+    Download
 } from 'lucide-react';
-import { useReactToPrint } from 'react-to-print';
 import { formatCurrency, formatDate } from '@/Utils/formatters';
+import { useAlert, AlertContainer } from '@/Components/Alert';
 
 export default function Manifest({ trip }) {
-    const printRef = useRef();
-    const [loading, setLoading] = useState(false);
-
-    // بررسی اینکه آیا trip وجود دارد
     if (!trip) {
         return (
             <TransportOperatorLayout>
@@ -45,42 +38,107 @@ export default function Manifest({ trip }) {
         );
     }
 
-    // جمع‌آوری تمام بلیط‌های صادر شده برای این سفر
     const bookings = trip.bookings || [];
-    
-    // محاسبه آمار
-    const stats = {
-        total: bookings.length,
-        confirmed: bookings.filter(b => b.status === 'confirmed').length,
-        pending: bookings.filter(b => b.status === 'pending').length,
-        cancelled: bookings.filter(b => b.status === 'cancelled').length,
-        revenue: bookings
-            .filter(b => b.status === 'confirmed')
-            .reduce((sum, b) => sum + parseFloat(b.final_amount || 0), 0)
+
+    const [actionInProgress, setActionInProgress] = useState(null); // 'print' | 'download' | null
+    const { alerts, showErrorModal, hideAlert } = useAlert();
+
+    const isProcessing = (action) => actionInProgress === action;
+    const isAnyProcessing = actionInProgress !== null;
+
+    const handlePrintManifest = () => {
+        if (isAnyProcessing) {
+            return;
+        }
+
+        try {
+            setActionInProgress('print');
+            const printUrl = `/transport/trips/${trip.id}/manifest/print`;
+            const printWindow = window.open(printUrl, '_blank');
+
+            if (!printWindow || printWindow.closed) {
+                showErrorModal(
+                    'چاپ مانیفست امکان‌پذیر نیست',
+                    'لطفاً پاپ‌آپ‌ها را در مرورگر خود فعال کنید تا چاپ مانیفست انجام شود.',
+                    { duration: 0 }
+                );
+            } else {
+                printWindow.focus();
+            }
+        } catch (error) {
+            console.error('Error printing manifest:', error);
+            showErrorModal(
+                'خطا در چاپ مانیفست',
+                'خطایی در چاپ مانیفست رخ داد. لطفاً دوباره تلاش کنید.',
+                { duration: 0 }
+            );
+        } finally {
+            setActionInProgress(null);
+        }
     };
 
-    // Format date function
-    // const formatDate = (dateString) => {
-    //     if (!dateString) return 'نامشخص';
-    //     try {
-    //         return new Date(dateString).toLocaleDateString('fa-IR');
-    //     } catch (e) {
-    //         return dateString;
-    //     }
-    // };
+    const handleDownloadManifest = async () => {
+        if (isAnyProcessing) {
+            return;
+        }
 
-    // // Format time function
+        try {
+            setActionInProgress('download');
+            const downloadUrl = `/transport/trips/${trip.id}/manifest/download`;
+            const response = await fetch(downloadUrl);
+
+            if (!response.ok) {
+                let message = 'خطا در دانلود مانیفست';
+                try {
+                    const data = await response.json();
+                    if (data?.message) {
+                        message = data.message;
+                    }
+                } catch (jsonError) {
+                    const text = await response.text();
+                    if (text) {
+                        message = text;
+                    }
+                }
+                throw new Error(message);
+            }
+
+            const contentDisposition = response.headers.get('content-disposition');
+            let filename = `manifest-${trip.trip_code || trip.id}.pdf`;
+
+            if (contentDisposition) {
+                const filenameMatch = contentDisposition.match(/filename="?(.+)"?/i);
+                if (filenameMatch && filenameMatch[1]) {
+                    filename = filenameMatch[1];
+                }
+            }
+
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (error) {
+            console.error('Error downloading manifest:', error);
+            showErrorModal(
+                'خطا در دانلود مانیفست',
+                error.message || 'خطایی در دانلود مانیفست رخ داد. لطفاً دوباره تلاش کنید.',
+                { duration: 0 }
+            );
+        } finally {
+            setActionInProgress(null);
+        }
+    };
+
     const formatTime = (timeString) => {
         if (!timeString) return 'نامشخص';
         return timeString;
     };
 
-    // Handle print
-    const handlePrint = useReactToPrint({
-        content: () => printRef.current,
-    });
-
-    // Get status badge
     const getStatusBadge = (status) => {
         const statusConfig = {
             confirmed: { label: 'تأیید شده', color: 'bg-green-100 text-green-800' },
@@ -98,7 +156,6 @@ export default function Manifest({ trip }) {
         );
     };
 
-    // Get payment status badge
     const getPaymentBadge = (paymentStatus) => {
         const paymentConfig = {
             completed: { label: 'پرداخت شده', color: 'bg-green-100 text-green-800' },
@@ -115,13 +172,245 @@ export default function Manifest({ trip }) {
         );
     };
 
+    const sanitizePassengerName = (name) => {
+        if (!name || typeof name !== 'string') return '';
+        return name
+            .replace(/\s-\sمسافر\s\d+/, '')
+            .replace(/\s-\sPassenger\s\d+/i, '')
+            .trim();
+    };
+
+    const formatSeatTypeLabel = (type) => {
+        if (!type) return '';
+        const normalized = String(type).toLowerCase();
+        if (normalized === 'vip') return 'VIP';
+        if (['standard', 'normal', 'regular', 'premium'].includes(normalized)) return '';
+        return type;
+    };
+
+    const getSeatNumbers = (booking) => {
+        if (Array.isArray(booking.all_seats) && booking.all_seats.length > 0) {
+            return Array.from(new Set(booking.all_seats.filter(Boolean)));
+        }
+
+        const metadataSeatSets = Array.isArray(booking.booking_metadata?.seat_details)
+            ? booking.booking_metadata.seat_details
+                  .map((detail) => {
+                      if (!detail) return [];
+                      const seats = [];
+
+                      if (detail.seat_number) seats.push(detail.seat_number);
+                      if (detail.seat_no) seats.push(detail.seat_no);
+                      if (detail.seat_display) seats.push(detail.seat_display);
+                      if (Array.isArray(detail.seat_numbers)) seats.push(...detail.seat_numbers);
+
+                      const uniqueSeats = Array.from(new Set(seats.filter(Boolean).map((value) => String(value).trim())));
+
+                      return {
+                          seats: uniqueSeats,
+                          isSupervisor: detail.is_supervisor === true
+                      };
+                  })
+                  .filter((detail) => detail.seats.length > 0)
+            : [];
+
+        const supervisorSeatSets = metadataSeatSets.filter((detail) => detail.isSupervisor).map((detail) => detail.seats);
+        const companionSeatSets = metadataSeatSets.filter((detail) => !detail.isSupervisor).map((detail) => detail.seats);
+
+        let collectedSeats = [];
+
+        if (supervisorSeatSets.length > 0) {
+            collectedSeats.push(supervisorSeatSets[0]);
+            if (companionSeatSets.length > 0) {
+                collectedSeats.push(...companionSeatSets);
+            }
+        } else if (metadataSeatSets.length > 0) {
+            collectedSeats = metadataSeatSets.map((detail) => detail.seats);
+        }
+
+        if (collectedSeats.length === 0 && Array.isArray(booking.booking_metadata?.seat_details)) {
+            collectedSeats = booking.booking_metadata.seat_details
+                .map((detail) => {
+                    const seats = [];
+
+                    if (detail?.seat_number) seats.push(detail.seat_number);
+                    if (detail?.seat_no) seats.push(detail.seat_no);
+                    if (detail?.seat_display) seats.push(detail.seat_display);
+
+                    return Array.from(new Set(seats.filter(Boolean).map((value) => String(value).trim())));
+                })
+                .filter((seats) => seats.length > 0);
+        }
+
+        if (collectedSeats.length === 0 && Array.isArray(booking.booking_metadata?.companion_passengers)) {
+            collectedSeats = booking.booking_metadata.companion_passengers
+                .map((passenger) => {
+                    const seats = [];
+
+                    if (passenger?.seat_number) seats.push(passenger.seat_number);
+                    if (passenger?.seat_no) seats.push(passenger.seat_no);
+                    if (passenger?.seat_display) seats.push(passenger.seat_display);
+
+                    return Array.from(new Set(seats.filter(Boolean).map((value) => String(value).trim())));
+                })
+                .filter((seats) => seats.length > 0);
+        }
+
+        const flattenedSeats = Array.from(
+            new Set(
+                collectedSeats
+                    .flat()
+                    .filter(Boolean)
+                    .map((value) => String(value).trim())
+            )
+        );
+
+        if (flattenedSeats.length > 0) {
+            return flattenedSeats.sort((a, b) => {
+                const aNum = parseInt(a, 10);
+                const bNum = parseInt(b, 10);
+                if (!isNaN(aNum) && !isNaN(bNum)) {
+                    return aNum - bNum;
+                }
+                return String(a).localeCompare(String(b), undefined, { numeric: true });
+            });
+        }
+
+        const fallbackSeats = [
+            [booking.trip_seat?.seat_no],
+            [booking.seat?.seat_number],
+            [booking.seat_display],
+            [booking.seat_number],
+            Array.isArray(booking?.seat_numbers) ? booking.seat_numbers : null
+        ]
+            .filter(Boolean)
+            .map((seats) =>
+                Array.from(
+                    new Set(
+                        [seats]
+                            .flat()
+                            .filter(Boolean)
+                            .map((value) => String(value).trim())
+                    )
+                )
+            )
+            .filter((seats) => seats.length > 0);
+
+        const fallbackFlattened = Array.from(new Set(fallbackSeats.flat()));
+
+        return fallbackFlattened.sort((a, b) => {
+            const aNum = parseInt(a, 10);
+            const bNum = parseInt(b, 10);
+            if (!isNaN(aNum) && !isNaN(bNum)) {
+                return aNum - bNum;
+            }
+            return String(a).localeCompare(String(b), undefined, { numeric: true });
+        });
+    };
+
+    const getPassengerEntries = (booking) => {
+        const seatDetails = Array.isArray(booking.booking_metadata?.seat_details)
+            ? booking.booking_metadata.seat_details
+            : [];
+
+        const supervisorDetail = seatDetails.find((detail) => detail?.is_supervisor === true);
+        const companionDetails = seatDetails.filter((detail) => detail && detail.is_supervisor === false);
+
+        const entries = [];
+
+        const supervisorName = sanitizePassengerName(
+            supervisorDetail?.passenger_name || booking.passenger_name
+        );
+
+        entries.push({
+            name: supervisorName || 'نامشخص',
+            typeLabel: formatSeatTypeLabel(
+                supervisorDetail?.type ||
+                    booking.trip_seat?.seat_type ||
+                    booking.seat?.seat_type
+            ),
+            role: 'supervisor'
+        });
+
+        const mappedCompanions = companionDetails
+            .map((detail) => ({
+                name: sanitizePassengerName(detail?.passenger_name),
+                typeLabel: formatSeatTypeLabel(detail?.type),
+                role: 'companion'
+            }))
+            .filter((entry) => entry.name);
+
+        if (mappedCompanions.length > 0) {
+            entries.push(...mappedCompanions);
+        } else if (Array.isArray(booking.booking_metadata?.companion_passengers)) {
+            const fallbackCompanions = booking.booking_metadata.companion_passengers
+                .map((passenger) => ({
+                    name: sanitizePassengerName(passenger?.full_name),
+                    typeLabel: formatSeatTypeLabel(passenger?.seat_type || passenger?.type),
+                    role: 'companion'
+                }))
+                .filter((entry) => entry.name);
+
+            entries.push(...fallbackCompanions);
+        }
+
+        const uniqueEntries = [];
+        const seen = new Set();
+
+        entries.forEach((entry) => {
+            const key = `${entry.name}-${entry.typeLabel}-${entry.role}`;
+            if (!seen.has(key)) {
+                seen.add(key);
+                uniqueEntries.push(entry);
+            }
+        });
+
+        return uniqueEntries;
+    };
+
+    const manifestRows = useMemo(() => {
+        return bookings.map((booking) => {
+            const passengers = getPassengerEntries(booking);
+            const seatNumbers = getSeatNumbers(booking);
+
+            return {
+                booking,
+                passengers,
+                seatNumbers
+            };
+        });
+    }, [bookings]);
+
+    const stats = useMemo(() => {
+        const totalPassengers = manifestRows.reduce((sum, row) => {
+            const passengerCount = row.passengers.length || row.booking.group_size || 1;
+            return sum + passengerCount;
+        }, 0);
+
+        const confirmed = manifestRows.filter((row) => row.booking.status === 'confirmed').length;
+        const pending = manifestRows.filter((row) => row.booking.status === 'pending').length;
+        const cancelled = manifestRows.filter((row) => row.booking.status === 'cancelled').length;
+        const revenue = manifestRows
+            .filter((row) => row.booking.status === 'confirmed')
+            .reduce((sum, row) => sum + parseFloat(row.booking.final_amount || 0), 0);
+
+        return {
+            totalPassengers,
+            confirmed,
+            pending,
+            cancelled,
+            revenue
+        };
+    }, [manifestRows]);
+
     return (
         <TransportOperatorLayout>
             <Head title={`مانیفست سفر ${trip.trip_code || trip.id}`} />
 
             <div className="container mx-auto p-6 space-y-6" dir="rtl">
-                {/* Header Section */}
-                <div className="flex items-center justify-between">
+                <AlertContainer alerts={alerts} onClose={hideAlert} />
+
+                <div className="flex items-center justify-between gap-4 flex-wrap">
                     <div>
                         <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
                             <FileText className="w-8 h-8 text-blue-600" />
@@ -131,27 +420,34 @@ export default function Manifest({ trip }) {
                             لیست کامل مسافران و اطلاعات سفر
                         </p>
                     </div>
-                    
-                    <div className="flex gap-3">
-                        <Button
-                            variant="outline"
-                            onClick={handlePrint}
-                            className="flex items-center gap-2"
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={handlePrintManifest}
+                            disabled={isAnyProcessing}
+                            className={`px-5 py-2 rounded-lg font-semibold transition-all duration-200 flex items-center ${
+                                isProcessing('print')
+                                    ? 'bg-blue-200 text-blue-600 cursor-not-allowed'
+                                    : 'bg-blue-600 hover:bg-blue-700 text-white shadow'
+                            }`}
                         >
-                            <Printer className="w-4 h-4" />
-                            چاپ مانیفست
-                        </Button>
-                        <Button
-                            className="flex items-center gap-2"
-                            onClick={handlePrint}
+                            <Printer className="w-4 h-4 ml-2" />
+                            {isProcessing('print') ? 'در حال چاپ...' : 'چاپ مانیفست'}
+                        </button>
+                        <button
+                            onClick={handleDownloadManifest}
+                            disabled={isAnyProcessing}
+                            className={`px-5 py-2 rounded-lg font-semibold transition-all duration-200 flex items-center ${
+                                isProcessing('download')
+                                    ? 'bg-white border border-gray-200 text-gray-400 cursor-not-allowed'
+                                    : 'bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 shadow-sm'
+                            }`}
                         >
-                            <Download className="w-4 h-4" />
-                            دانلود PDF
-                        </Button>
+                            <Download className="w-4 h-4 ml-2" />
+                            {isProcessing('download') ? 'در حال دانلود...' : 'دانلود PDF'}
+                        </button>
                     </div>
                 </div>
 
-                {/* Statistics Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                     <Card>
                         <CardContent className="p-6">
@@ -159,7 +455,7 @@ export default function Manifest({ trip }) {
                                 <div>
                                     <p className="text-sm text-gray-600">کل مسافران</p>
                                     <p className="text-2xl font-bold text-blue-600">
-                                        {stats.total}
+                                        {stats.totalPassengers}
                                     </p>
                                 </div>
                                 <Users className="w-10 h-10 text-blue-500" />
@@ -210,7 +506,6 @@ export default function Manifest({ trip }) {
                     </Card>
                 </div>
 
-                {/* Trip Information Card */}
                 <Card>
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2">
@@ -275,7 +570,6 @@ export default function Manifest({ trip }) {
                     </CardContent>
                 </Card>
 
-                {/* Passengers Table */}
                 <Card>
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2">
@@ -284,7 +578,7 @@ export default function Manifest({ trip }) {
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        {bookings.length === 0 ? (
+                        {manifestRows.length === 0 ? (
                             <div className="text-center py-12">
                                 <AlertCircle className="w-16 h-16 text-gray-400 mx-auto mb-4" />
                                 <p className="text-gray-600 text-lg">هیچ مسافری برای این سفر ثبت نشده است</p>
@@ -295,7 +589,7 @@ export default function Manifest({ trip }) {
                                     <thead className="bg-gray-50 border-b-2 border-gray-200">
                                         <tr>
                                             <th className="px-4 py-3 text-right text-sm font-semibold text-gray-700">ردیف</th>
-                                            <th className="px-4 py-3 text-right text-sm font-semibold text-gray-700">شماره بلیط (PNR)</th>
+                                            <th className="px-4 py-3 text-right text-sm font-semibold text-gray-700">PNR</th>
                                             <th className="px-4 py-3 text-right text-sm font-semibold text-gray-700">نام مسافر</th>
                                             <th className="px-4 py-3 text-right text-sm font-semibold text-gray-700">شماره تماس</th>
                                             <th className="px-4 py-3 text-center text-sm font-semibold text-gray-700">صندلی(ها)</th>
@@ -307,261 +601,90 @@ export default function Manifest({ trip }) {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-200">
-                                        {bookings.map((booking, index) => (
-                                            <tr key={booking.id} className="hover:bg-gray-50 transition-colors">
-                                                <td className="px-4 py-4 text-sm text-gray-900">{index + 1}</td>
-                                                <td className="px-4 py-4">
-                                                    <div className="flex flex-col">
-                                                        <span className="text-sm font-medium text-blue-600">
-                                                            {booking.pnr_code || booking.pnr || 'نامشخص'}
+                                        {manifestRows.map((row, index) => {
+                                            const { booking, passengers, seatNumbers } = row;
+                                            const seatsDisplay =seatNumbers.join(',');
+                                            console.log(row , "row--row");
+                                            const pnrCode = booking.pnr_code || booking.pnr || 'نامشخص';
+
+                                            return (
+                                                <tr key={booking.id} className="hover:bg-gray-50 transition-colors">
+                                                    <td className="px-4 py-4 text-sm text-gray-900 align-top">{index + 1}</td>
+                                                    <td className="px-4 py-4 align-top">
+                                                        <span className="text-sm font-semibold text-blue-600">
+                                                            {pnrCode}
                                                         </span>
-                                                        <span className="text-xs text-gray-500">
-                                                            {booking.booking_reference}
+                                                    </td>
+                                                    <td className="px-4 py-4 align-top">
+                                                        <div className="flex items-start gap-2">
+                                                            <User className="w-4 h-4 text-gray-400 mt-1" />
+                                                            <div className="space-y-1">
+                                                                {passengers.map((passenger, idx) => (
+                                                                    <div key={`${passenger.name}-${idx}`} className="leading-relaxed">
+                                                                        <span
+                                                                            className={`text-sm ${
+                                                                                passenger.role === 'supervisor'
+                                                                                    ? 'font-medium text-gray-900'
+                                                                                    : 'text-gray-700'
+                                                                            }`}
+                                                                        >
+                                                                            {passenger.name || 'نامشخص'}
+                                                                        </span>
+                                                                        {passenger.typeLabel && (
+                                                                            <span className="text-xs text-gray-500 mr-1">
+                                                                                ({passenger.typeLabel})
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-4 py-4">
+                                                        <div className="flex items-center gap-2">
+                                                            <Phone className="w-4 h-4 text-gray-400" />
+                                                            <span className="text-sm text-gray-700" dir="ltr">
+                                                                {booking.passenger_phone}
+                                                            </span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-4 py-4 text-center align-top">
+                                                        <span className="text-sm font-mono text-gray-900" dir="ltr">
+                                                            {seatsDisplay}
                                                         </span>
-                                                    </div>
-                                                </td>
-                                                <td className="px-4 py-4">
-                                                    <div className="flex items-center gap-2">
-                                                        <User className="w-4 h-4 text-gray-400" />
-                                                        <span className="text-sm font-medium text-gray-900">
-                                                            {booking.passenger_name}
-                                                        </span>
-                                                    </div>
-                                                </td>
-                                                <td className="px-4 py-4">
-                                                    <div className="flex items-center gap-2">
-                                                        <Phone className="w-4 h-4 text-gray-400" />
-                                                        <span className="text-sm text-gray-700" dir="ltr">
-                                                            {booking.passenger_phone}
-                                                        </span>
-                                                    </div>
-                                                </td>
-                                                <td className="px-4 py-4 text-center">
-                                                    <div className="flex flex-wrap gap-1 justify-center">
-                                                        {booking.all_seats && booking.all_seats.length > 0 ? (
-                                                            booking.all_seats.map((seat, idx) => (
-                                                                <Badge key={idx} variant="outline" className="font-mono">
-                                                                    {seat}
-                                                                </Badge>
-                                                            ))
-                                                        ) : (
-                                                            <Badge variant="outline" className="font-mono">
-                                                                {booking.trip_seat?.seat_no || booking.seat?.seat_number || booking.seat_display || 'نامشخص'}
+                                                    </td>
+                                                    <td className="px-4 py-4 text-center align-top">
+                                                        {booking.group_size > 1 ? (
+                                                            <Badge className="bg-purple-100 text-purple-800 border-purple-300">
+                                                                {booking.group_size} صندلی
                                                             </Badge>
+                                                        ) : (
+                                                            <span className="text-sm text-gray-500">1</span>
                                                         )}
-                                                    </div>
-                                                </td>
-                                                <td className="px-4 py-4 text-center">
-                                                    {booking.group_size > 1 ? (
-                                                        <Badge className="bg-purple-100 text-purple-800 border-purple-300">
-                                                            {booking.group_size} صندلی
-                                                        </Badge>
-                                                    ) : (
-                                                        <span className="text-sm text-gray-500">1</span>
-                                                    )}
-                                                </td>
-                                                <td className="px-4 py-4 text-sm text-gray-700">
-                                                    {booking.agency?.agency_name || booking.agency?.name || 'نامشخص'}
-                                                </td>
-                                                <td className="px-4 py-4 text-center">
-                                                    {getStatusBadge(booking.status)}
-                                                </td>
-                                                <td className="px-4 py-4 text-center">
-                                                    {getPaymentBadge(booking.payment_status)}
-                                                </td>
-                                                <td className="px-4 py-4 text-center">
-                                                    <span className="text-sm font-semibold text-gray-900">
-                                                        {formatCurrency(booking.final_amount || 0)}
-                                                    </span>
-                                                </td>
-                                            </tr>
-                                        ))}
+                                                    </td>
+                                                    <td className="px-4 py-4 text-sm text-gray-700 align-top">
+                                                        {booking.agency?.agency_name || booking.agency?.name || 'نامشخص'}
+                                                    </td>
+                                                    <td className="px-4 py-4 text-center align-top">
+                                                        {getStatusBadge(booking.status)}
+                                                    </td>
+                                                    <td className="px-4 py-4 text-center align-top">
+                                                        {getPaymentBadge(booking.payment_status)}
+                                                    </td>
+                                                    <td className="px-4 py-4 text-center align-top">
+                                                        <span className="text-sm font-semibold text-gray-900">
+                                                            {formatCurrency(booking.final_amount || 0)}
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
                                     </tbody>
                                 </table>
                             </div>
                         )}
                     </CardContent>
                 </Card>
-
-                {/* Printable Manifest - Hidden on screen */}
-                <div className="hidden print:block" ref={printRef}>
-                    <div className="p-8" dir="rtl">
-                        {/* Print Header */}
-                        <div className="text-center mb-8 border-b-2 border-gray-800 pb-6">
-                            <h1 className="text-4xl font-bold mb-2">مانیفست سفر</h1>
-                            <p className="text-lg text-gray-700">کد سفر: {trip.trip_code || trip.id}</p>
-                            <p className="text-sm text-gray-600 mt-2">تاریخ چاپ: {new Date().toLocaleDateString('fa-IR')}</p>
-                        </div>
-
-                        {/* Print Trip Info */}
-                        <div className="mb-6 grid grid-cols-2 gap-4 text-sm">
-                            <div>
-                                <strong>مسیر:</strong> {trip.route?.origin_city?.name || 'نامشخص'} به {trip.route?.destination_city?.name || 'نامشخص'}
-                            </div>
-                            <div>
-                                <strong>تاریخ حرکت:</strong> {formatDate(trip.departure_date)}
-                            </div>
-                            <div>
-                                <strong>ساعت حرکت:</strong> {formatTime(trip.departure_time)}
-                            </div>
-                            <div>
-                                <strong>نوع اتوبوس:</strong> {trip.bus_type || 'نامشخص'}
-                            </div>
-                            <div>
-                                <strong>شماره اتوبوس:</strong> {trip.bus_number || 'نامشخص'}
-                            </div>
-                            <div>
-                                <strong>ظرفیت کل:</strong> {trip.total_seats} صندلی
-                            </div>
-                        </div>
-
-                        {/* Print Statistics */}
-                        <div className="mb-6 bg-gray-100 p-4 rounded text-sm grid grid-cols-4 gap-4">
-                            <div>
-                                <strong>کل مسافران:</strong> {stats.total}
-                            </div>
-                            <div>
-                                <strong>تایید شده:</strong> {stats.confirmed}
-                            </div>
-                            <div>
-                                <strong>در انتظار:</strong> {stats.pending}
-                            </div>
-                            <div>
-                                <strong>درآمد:</strong> {stats.revenue.toLocaleString('fa-IR')} AFN
-                            </div>
-                        </div>
-
-                        {/* Print Table */}
-                        <table className="w-full border-collapse border border-gray-800 text-sm">
-                            <thead>
-                                <tr className="bg-gray-800 text-white">
-                                    <th className="border border-gray-700 px-2 py-2 text-right">ردیف</th>
-                                    <th className="border border-gray-700 px-2 py-2 text-right">شماره بلیط</th>
-                                    <th className="border border-gray-700 px-2 py-2 text-right">نام مسافر</th>
-                                    <th className="border border-gray-700 px-2 py-2 text-right">شماره تماس</th>
-                                    <th className="border border-gray-700 px-2 py-2 text-center">صندلی(ها)</th>
-                                    <th className="border border-gray-700 px-2 py-2 text-center">تعداد</th>
-                                    <th className="border border-gray-700 px-2 py-2 text-right">آژانس</th>
-                                    <th className="border border-gray-700 px-2 py-2 text-center">وضعیت</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {bookings.map((booking, index) => (
-                                    <tr key={booking.id} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                                        <td className="border border-gray-300 px-2 py-2">{index + 1}</td>
-                                        <td className="border border-gray-300 px-2 py-2 font-mono text-xs">
-                                            {booking.pnr_code || booking.pnr}
-                                        </td>
-                                        <td className="border border-gray-300 px-2 py-2">{booking.passenger_name}</td>
-                                        <td className="border border-gray-300 px-2 py-2" dir="ltr">{booking.passenger_phone}</td>
-                                        <td className="border border-gray-300 px-2 py-2 text-center font-bold">
-                                            {booking.all_seats && booking.all_seats.length > 0 
-                                                ? booking.all_seats.join(', ') 
-                                                : (booking.trip_seat?.seat_no || booking.seat?.seat_number || booking.seat_display || '-')}
-                                        </td>
-                                        <td className="border border-gray-300 px-2 py-2 text-center font-bold">
-                                            {booking.group_size > 1 ? `${booking.group_size} صندلی` : '1'}
-                                        </td>
-                                        <td className="border border-gray-300 px-2 py-2 text-xs">
-                                            {booking.agency?.agency_name || booking.agency?.name || 'نامشخص'}
-                                        </td>
-                                        <td className="border border-gray-300 px-2 py-2 text-center text-xs">
-                                            {booking.status === 'confirmed' ? '✓' : booking.status === 'pending' ? '⏳' : '✗'}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-
-                        {/* Print Footer */}
-                        <div className="mt-8 pt-6 border-t border-gray-400">
-                            <div className="grid grid-cols-2 gap-8">
-                                <div>
-                                    <p className="text-sm font-semibold mb-4">امضای راننده:</p>
-                                    <div className="border-b border-gray-400 w-48"></div>
-                                </div>
-                                <div>
-                                    <p className="text-sm font-semibold mb-4">مهر شرکت:</p>
-                                    <div className="border border-gray-400 w-32 h-32 rounded"></div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="mt-6 text-center text-xs text-gray-600">
-                            <p>این مانیفست توسط سیستم مدیریت حمل و نقل تولید شده است</p>
-                            <p>تاریخ و زمان چاپ: {new Date().toLocaleString('fa-IR')}</p>
-                        </div>
-                    </div>
-                </div>
-
-                <style>{`
-                    @media print {
-                        body * {
-                            visibility: hidden;
-                        }
-                        #printable-manifest, #printable-manifest * {
-                            visibility: visible;
-                        }
-                        #printable-manifest {
-                            position: absolute;
-                            left: 0;
-                            top: 0;
-                            width: 100%;
-                            font-size: 9px !important;
-                        }
-                        @page {
-                            size: A4;
-                            margin: 10mm 8mm;
-                        }
-                        body {
-                            print-color-adjust: exact;
-                            -webkit-print-color-adjust: exact;
-                        }
-                        
-                        /* بهینه‌سازی برای 55 ردیف */
-                        #printable-manifest h1 {
-                            font-size: 18px !important;
-                            margin-bottom: 4px !important;
-                        }
-                        #printable-manifest p {
-                            font-size: 8px !important;
-                            margin: 2px 0 !important;
-                        }
-                        #printable-manifest .mb-6 {
-                            margin-bottom: 8px !important;
-                        }
-                        #printable-manifest .mb-8 {
-                            margin-bottom: 8px !important;
-                        }
-                        #printable-manifest .pb-6 {
-                            padding-bottom: 4px !important;
-                        }
-                        #printable-manifest table {
-                            font-size: 7px !important;
-                        }
-                        #printable-manifest th {
-                            padding: 3px 2px !important;
-                            font-size: 7px !important;
-                        }
-                        #printable-manifest td {
-                            padding: 2px 2px !important;
-                            font-size: 7px !important;
-                            line-height: 1.2 !important;
-                        }
-                        #printable-manifest .grid {
-                            gap: 4px !important;
-                        }
-                        #printable-manifest strong {
-                            font-size: 7px !important;
-                        }
-                        #printable-manifest .mt-8 {
-                            margin-top: 6px !important;
-                        }
-                        #printable-manifest .pt-6 {
-                            padding-top: 4px !important;
-                        }
-                    }
-                `}</style>
             </div>
         </TransportOperatorLayout>
     );

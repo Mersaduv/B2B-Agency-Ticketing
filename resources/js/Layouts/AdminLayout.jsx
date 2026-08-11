@@ -125,6 +125,7 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
             children: [
                 { name: "مدیریت مسیرها", href: "/admin/routes" },
                 { name: "مدیریت سفرها", href: "/admin/trips" },
+                { name: "مدیریت شهرها", href: "/admin/cities" },
                 { name: "گزارشات سفرها", href: "/admin/trips/analytics" },
                 { name: "الگوهای صندلی", href: "/admin/seat-maps" },
                 { name: "آپلود دسته‌ای", href: "/admin/bulk-upload" },
@@ -136,8 +137,8 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
             icon: HiOutlineClipboardDocumentList,
             children: [
                 { name: "همه بلیت‌ها", href: "/admin/bookings" },
+                { name: "مانیفست ها", href: "/admin/manifests" },
                 { name: "عملیات بلیت", href: "/admin/bookings/actions" },
-                { name: "تولید مانیفست", href: "/admin/manifests" },
                 { name: "لاگ اسکن", href: "/admin/scan-logs" },
             ],
         },

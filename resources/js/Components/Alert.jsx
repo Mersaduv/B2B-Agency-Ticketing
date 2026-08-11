@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import ReusableModal from './ReusableModal';
 import { FaCheckCircle, FaExclamationTriangle, FaInfoCircle, FaTimes, FaTimesCircle } from 'react-icons/fa';
 
 const Alert = ({
@@ -111,70 +112,53 @@ const Alert = ({
     if (!isAlertVisible) return null;
 
     if (variant === 'modal') {
-        const handleBackdropClick = (e) => {
-            if (e.target === e.currentTarget && duration === 0) {
-                // Only close on backdrop click if duration is 0 (manual close only)
-                handleClose();
-            }
-        };
-
         return (
-            <div
-                className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[10000] p-4"
-                onClick={handleBackdropClick}
+            <ReusableModal
+                isOpen={isAlertVisible}
+                onClose={handleClose}
+                title={title || 'پیام سیستم'}
+                type={type}
+                size="sm"
+                showHeader={false}
             >
-                <div
-                    dir="rtl"
-                    className={`${getAlertStyles()} ${
-                        isAlertVisible
-                            ? 'opacity-100 translate-y-0 scale-100'
-                            : 'opacity-0 -translate-y-2 scale-95'
-                    }`}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    <div className="p-6">
-                        <div className="flex items-center gap-2 mb-4">
-                            {/* Icon */}
-                            {showIcon && (
-                                <div className="flex-shrink-0">
-                                    <div className={`w-12 h-12 rounded-full flex items-center justify-center ${
-                                        type === 'success' ? 'bg-green-100' :
-                                        type === 'error' ? 'bg-red-100' :
-                                        type === 'warning' ? 'bg-yellow-100' :
-                                        'bg-blue-100'
-                                    }`}>
-                                        {getIcon()}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Content */}
-                            <div className="flex-1">
-                                {title && (
-                                    <h3 className={getTitleStyles()}>
-                                        {title}
-                                    </h3>
-                                )}
-                                {message && (
-                                    <p className={getMessageStyles()}>
-                                        {message}
-                                    </p>
-                                )}
+                <div className="space-y-4" dir="rtl">
+                    <div className="flex items-center gap-3">
+                        {showIcon && (
+                            <div className={`w-12 h-12 rounded-full flex items-center justify-center ${
+                                type === 'success'
+                                    ? 'bg-green-100'
+                                    : type === 'error'
+                                        ? 'bg-red-100'
+                                        : type === 'warning'
+                                            ? 'bg-yellow-100'
+                                            : 'bg-blue-100'
+                            }`}>
+                                {getIcon()}
                             </div>
-                        </div>
-
-                        {/* Action Buttons */}
-                        <div className="flex items-center justify-end space-x-3 space-x-reverse">
-                            <button
-                                onClick={handleClose}
-                                className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors duration-200"
-                            >
-                                بستن
-                            </button>
+                        )}
+                        <div className="flex-1">
+                            {title && (
+                                <h3 className={getTitleStyles()}>
+                                    {title}
+                                </h3>
+                            )}
+                            {message && (
+                                <p className={getMessageStyles()}>
+                                    {message}
+                                </p>
+                            )}
                         </div>
                     </div>
+                    <div className="flex items-center justify-end gap-3">
+                        <button
+                            onClick={handleClose}
+                            className="px-4 py-2 text-sm font-semibold text-gray-600 hover:text-gray-800 transition"
+                        >
+                            بستن
+                        </button>
+                    </div>
                 </div>
-            </div>
+            </ReusableModal>
         );
     }
 

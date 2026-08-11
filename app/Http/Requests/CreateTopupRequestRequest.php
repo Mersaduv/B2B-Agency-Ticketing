@@ -2,18 +2,19 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
-use Illuminate\Support\Facades\Log;
+	use Illuminate\Foundation\Http\FormRequest;
+	use Illuminate\Validation\Rule;
+	use Illuminate\Support\Facades\Log;
+	use Illuminate\Support\Facades\Auth;
 
 class CreateTopupRequestRequest extends FormRequest
 {
     /**
      * Determine if the user is authorized to make this request.
      */
-    public function authorize(): bool
+	public function authorize(): bool
     {
-        return auth()->check() && auth()->user()->agency;
+		return Auth::check() && Auth::user()->agency;
     }
 
     /**
@@ -38,6 +39,12 @@ class CreateTopupRequestRequest extends FormRequest
                 'string',
                 'in:cash,bank_transfer,check',
             ],
+			// Bank transfer specific (voucher only)
+			'voucher_image_url' => [
+				'required_if:payment_method,bank_transfer',
+				'string',
+				'max:1024',
+			],
             'notes' => [
                 'nullable',
                 'string',
@@ -74,6 +81,7 @@ class CreateTopupRequestRequest extends FormRequest
             'amount' => 'مبلغ کریدیت',
             'priority' => 'اولویت درخواست',
             'payment_method' => 'روش پرداخت',
+			'voucher_image_url' => 'تصویر ووچر/رسید بانکی',
             'notes' => 'یادداشت',
         ];
     }
@@ -84,7 +92,7 @@ class CreateTopupRequestRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            $agency = auth()->user()->agency;
+			$agency = Auth::user()->agency;
 
             // Check if agency exists
             if (!$agency) {
@@ -133,7 +141,7 @@ class CreateTopupRequestRequest extends FormRequest
                 }
             } catch (\Exception $e) {
                 // Log error but don't fail validation
-                \Log::warning('Daily limit check failed', ['error' => $e->getMessage(), 'agency_id' => $agency->id]);
+				Log::warning('Daily limit check failed', ['error' => $e->getMessage(), 'agency_id' => $agency->id]);
             }
 
             // Check monthly limit
@@ -147,7 +155,7 @@ class CreateTopupRequestRequest extends FormRequest
                 }
             } catch (\Exception $e) {
                 // Log error but don't fail validation
-                \Log::warning('Monthly limit check failed', ['error' => $e->getMessage(), 'agency_id' => $agency->id]);
+				Log::warning('Monthly limit check failed', ['error' => $e->getMessage(), 'agency_id' => $agency->id]);
             }
 
             // Check for existing pending requests

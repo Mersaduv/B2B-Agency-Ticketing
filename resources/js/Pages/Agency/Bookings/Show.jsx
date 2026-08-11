@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AgencyLayout from '@/Layouts/AgencyLayout';
 import ReusableModal from '@/Components/ReusableModal';
@@ -49,9 +49,10 @@ import {
     AlertCircle,
     ArrowLeft,
     Printer,
-    Share2
+    Share2,
+    Users
 } from 'lucide-react';
-import { formatCurrency, formatDate, formatDateWithTime } from '@/Utils/formatters';
+import { formatCurrency, formatDate, formatDateTime, formatDateWithTime } from '@/Utils/formatters';
 import BackButton from '@/Components/BackButton';
 
 export default function BookingShow({ booking, groupBookings = [] }) {
@@ -59,6 +60,7 @@ export default function BookingShow({ booking, groupBookings = [] }) {
     const [showConfirmModal, setShowConfirmModal] = useState(false);
     const [showCancelModal, setShowCancelModal] = useState(false);
     const [cancelReason, setCancelReason] = useState('');
+    const [printedAt, setPrintedAt] = useState(booking.printed_at);
 
     // Alert system - مشابه پنل Admin
     const {
@@ -165,19 +167,138 @@ export default function BookingShow({ booking, groupBookings = [] }) {
         }
     };
 
-    const handlePrint = () => {
-        window.print();
+    useEffect(() => {
+        setPrintedAt(booking.printed_at);
+    }, [booking.printed_at]);
+
+    const handlePrint = async () => {
+        if (printedAt) {
+            showErrorModal(
+                'چاپ مجدد مجاز نیست',
+                'این بلیت قبلاً چاپ یا دانلود شده است و امکان چاپ مجدد وجود ندارد.',
+                { duration: 4000 }
+            );
+            return;
+        }
+
+        try {
+            setLoading(true);
+            // Open PDF in new window for printing
+            window.open(`/agency/bookings/${booking.id}/print`, '_blank');
+            setPrintedAt(new Date().toISOString());
+        } catch (error) {
+            console.error('Error printing ticket:', error);
+            showErrorModal(
+                'خطا در چاپ بلیط',
+                'خطایی در چاپ بلیط رخ داد. لطفاً دوباره تلاش کنید.',
+                { duration: 3000 }
+            );
+        } finally {
+            setLoading(false);
+        }
     };
 
     const handleDownload = async () => {
+        if (printedAt) {
+            showErrorModal(
+                'دانلود مجدد مجاز نیست',
+                'این بلیت قبلاً چاپ یا دانلود شده است و امکان دانلود مجدد وجود ندارد.',
+                { duration: 4000 }
+            );
+            return;
+        }
+
         try {
+            setLoading(true);
+            // Download PDF file
             const response = await fetch(`/agency/bookings/${booking.id}/download`);
-            const data = await response.json();
-            console.log('Download:', data);
+
+            if (!response.ok) {
+                let message = 'خطا در دانلود بلیط';
+                try {
+                    const data = await response.json();
+                    if (data?.message) {
+                        message = data.message;
+                    }
+                } catch (jsonError) {
+                    const text = await response.text();
+                    if (text) {
+                        message = text;
+                    }
+                }
+                throw new Error(message);
+            }
+
+            // Get filename from Content-Disposition header or use default
+            const contentDisposition = response.headers.get('content-disposition');
+            let filename = `ticket-${booking.pnr_code || booking.booking_reference}.pdf`;
+
+            if (contentDisposition) {
+                const filenameMatch = contentDisposition.match(/filename="?(.+)"?/i);
+                if (filenameMatch && filenameMatch[1]) {
+                    filename = filenameMatch[1];
+                }
+            }
+
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+            setPrintedAt(new Date().toISOString());
         } catch (error) {
-            console.error('Error downloading:', error);
+            console.error('Error downloading ticket:', error);
+            showErrorModal(
+                'خطا در دانلود بلیط',
+                error.message || 'خطایی در دانلود بلیط رخ داد. لطفاً دوباره تلاش کنید.',
+                { duration: 3000 }
+            );
+        } finally {
+            setLoading(false);
         }
     };
+
+    const formatGenderLabel = (gender) => {
+        if (!gender) return 'نامشخص';
+        switch (gender) {
+            case 'male':
+                return 'مرد';
+            case 'female':
+                return 'زن';
+            case 'other':
+                return 'سایر';
+            default:
+                return 'نامشخص';
+        }
+    };
+
+    const seatDetails = booking.booking_metadata?.seat_details || [];
+    let companionPassengers = seatDetails
+        .filter((detail) => detail && detail.is_supervisor === false)
+        .map((detail) => ({
+            seat_id: detail.seat_id,
+            seat_number: detail.seat_number,
+            full_name: detail.passenger_name,
+            gender: detail.passenger_gender,
+        }));
+
+    if (companionPassengers.length === 0 && Array.isArray(booking.booking_metadata?.companion_passengers)) {
+        companionPassengers = booking.booking_metadata.companion_passengers.map((passenger) => ({
+            seat_id: passenger.seat_id,
+            seat_number: passenger.seat_number,
+            full_name: passenger.full_name,
+            gender: passenger.gender,
+        }));
+    }
+
+    const hasCompanionPassengers = companionPassengers.length > 0;
+    const printedAtLabel = printedAt ? formatDateTime(printedAt) : null;
+    const isPrintDownloadDisabled = loading || !!printedAt || booking.status !== 'confirmed';
+    const hidePrintDownload = booking.status !== 'confirmed';
 
     const handleShare = () => {
         if (navigator.share) {
@@ -196,7 +317,7 @@ export default function BookingShow({ booking, groupBookings = [] }) {
 
 
     // Format time
-    const formatTime = (time) => {
+    function formatTime(time) {
         if (!time) return 'نامشخص';
         try {
             return new Intl.DateTimeFormat('fa-IR', {
@@ -206,23 +327,23 @@ export default function BookingShow({ booking, groupBookings = [] }) {
         } catch {
             return time;
         }
-    };
+    }
 
     // Format date and time together
-    const formatDateTime = (datetime) => {
-        if (!datetime) return 'نامشخص';
-        try {
-            return new Intl.DateTimeFormat('fa-IR', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
-            }).format(new Date(datetime));
-        } catch {
-            return datetime;
-        }
-    };
+    // function formatDateTime(datetime) {
+    //     if (!datetime) return 'نامشخص';
+    //     try {
+    //         return new Intl.DateTimeFormat('fa-IR', {
+    //             year: 'numeric',
+    //             month: 'long',
+    //             day: 'numeric',
+    //             hour: '2-digit',
+    //             minute: '2-digit'
+    //         }).format(new Date(datetime));
+    //     } catch {
+    //         return datetime;
+    //     }
+    // }
 
     const getStatusColor = (status) => {
         switch (status) {
@@ -330,7 +451,7 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                                             }
                                             // Single booking
                                             else {
-                                                return `بلیت شماره ${booking.booking_reference}`;
+                                                return `شماره بلیت  ${booking.booking_reference}`;
                                             }
                                         })()}
                                     </h2>
@@ -356,34 +477,67 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                                 </div>
                             </div>
                         </div>
-                        <div className="flex space-x-2 space-x-reverse mt-4 md:mt-0 no-print">
-                            {canBeConfirmed && (
-                                <button
-                                    onClick={() => setShowConfirmModal(true)}
-                                    disabled={loading}
-                                    className="px-6 py-3 bg-green-500 hover:bg-green-600 text-white rounded-xl font-semibold transition-all duration-200 flex items-center disabled:opacity-50"
-                                >
-                                    <CheckCircle className="w-4 h-4 ml-2" />
-                                    تأیید بلیت
-                                </button>
+                        <div className="flex flex-col md:items-end md:justify-center space-y-3 mt-4 md:mt-0 no-print">
+                            <div className="flex space-x-2 space-x-reverse">
+                                {canBeConfirmed && (
+                                    <button
+                                        onClick={() => setShowConfirmModal(true)}
+                                        disabled={loading}
+                                        className="px-6 py-3 bg-green-500 hover:bg-green-600 text-white rounded-xl font-semibold transition-all duration-200 flex items-center disabled:opacity-50"
+                                    >
+                                        <CheckCircle className="w-4 h-4 ml-2" />
+                                        تأیید بلیت
+                                    </button>
+                                )}
+                                {canBeCancelled && (
+                                    <button
+                                        onClick={() => setShowCancelModal(true)}
+                                        disabled={loading}
+                                        className="px-6 py-3 bg-red-500 hover:bg-red-600 text-white rounded-xl font-semibold transition-all duration-200 flex items-center disabled:opacity-50"
+                                    >
+                                        <XCircle className="w-4 h-4 ml-2" />
+                                        لغو بلیت
+                                    </button>
+                                )}
+                                {!hidePrintDownload && (
+                                    <>
+                                        <button
+                                            onClick={handlePrint}
+                                            disabled={isPrintDownloadDisabled}
+                                            className={`px-6 py-3 rounded-xl font-semibold transition-all duration-200 flex items-center ${
+                                                isPrintDownloadDisabled
+                                                    ? 'bg-white/10 cursor-not-allowed text-white/60'
+                                                    : 'bg-white/20 hover:bg-white/30 text-white'
+                                            }`}
+                                        >
+                                            <Printer className="w-4 h-4 ml-2" />
+                                            چاپ بلیط
+                                        </button>
+                                        <button
+                                            onClick={handleDownload}
+                                            disabled={isPrintDownloadDisabled}
+                                            className={`px-6 py-3 rounded-xl font-semibold transition-all duration-200 flex items-center ${
+                                                isPrintDownloadDisabled
+                                                    ? 'bg-white/10 cursor-not-allowed text-white/60'
+                                                    : 'bg-white/20 hover:bg-white/30 text-white'
+                                            }`}
+                                        >
+                                            <Download className="w-4 h-4 ml-2" />
+                                            دانلود PDF
+                                        </button>
+                                    </>
+                                )}
+                            </div>
+                            {printedAtLabel && (
+                                <div className="text-xs text-white/80 bg-white/10 border border-white/20 rounded-lg px-4 py-2">
+                                    این بلیت در تاریخ {printedAtLabel} چاپ/دانلود شده است و امکان چاپ یا دانلود مجدد وجود ندارد.
+                                </div>
                             )}
-                            {canBeCancelled && (
-                                <button
-                                    onClick={() => setShowCancelModal(true)}
-                                    disabled={loading}
-                                    className="px-6 py-3 bg-red-500 hover:bg-red-600 text-white rounded-xl font-semibold transition-all duration-200 flex items-center disabled:opacity-50"
-                                >
-                                    <XCircle className="w-4 h-4 ml-2" />
-                                    لغو بلیت
-                                </button>
+                            {hidePrintDownload && !printedAtLabel && (
+                                <div className="text-xs text-white/80 bg-white/10 border border-white/20 rounded-lg px-4 py-2">
+                                    چاپ و دانلود تنها پس از تأیید بلیت امکان‌پذیر است.
+                                </div>
                             )}
-                            <button
-                                onClick={handlePrint}
-                                className="px-6 py-3 bg-white/20 hover:bg-white/30 text-white rounded-xl font-semibold transition-all duration-200 flex items-center"
-                            >
-                                <Printer className="w-4 h-4 ml-2" />
-                                چاپ
-                            </button>
                         </div>
                     </div>
                 </div>
@@ -606,364 +760,408 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                             )}
                         </CardContent>
                     </Card>
-                </div>
 
-                {/* Payment and Financial Information */}
-                <Card className="mt-6 bg-white rounded-2xl shadow-xl border border-gray-100">
-                    <CardHeader className="bg-gradient-to-r from-yellow-50 to-orange-50 rounded-t-2xl">
-                        <CardTitle className="flex items-center text-gray-800">
-                            <DollarSign className="w-5 h-5 ml-2 text-yellow-600" />
-                                اطلاعات مالی و پرداخت
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-6">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div className="space-y-3">
-                                <h4 className="font-medium text-gray-900 mb-3">جزئیات قیمت</h4>
-
-                                {/* Check for batch booking first (new method) */}
-                                {booking.booking_metadata?.is_batch_booking && booking.booking_metadata?.seat_details ? (
-                                    // NEW: Batch booking from single request
-                                    <>
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-gray-600">تعداد صندلی:</span>
-                                            <span className="font-medium">{booking.booking_metadata.seat_count} صندلی</span>
-                                        </div>
-
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-gray-600">مبلغ پایه کل:</span>
-                                            <span className="font-medium">{formatCurrency(booking.total_amount)}</span>
-                                        </div>
-
-                                        {booking.discount_amount > 0 && (
-                                            <div className="flex justify-between items-center text-green-600">
-                                                <span>تخفیف:</span>
-                                                <span>-{formatCurrency(booking.discount_amount)}</span>
-                                            </div>
-                                        )}
-
-                                        {booking.tax_amount > 0 && (
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-gray-600">مالیات:</span>
-                                                <span className="font-medium">{formatCurrency(booking.tax_amount)}</span>
-                                            </div>
-                                        )}
-
-                                        <div className="flex justify-between items-center text-lg font-bold border-t pt-2">
-                                            <span>{booking.booking_metadata.seat_count > 1 ? 'مجموع کل گروه:' : 'مجموع کل:'}</span>
-                                            <span className="text-green-600">{formatCurrency(booking.final_amount)}</span>
-                                        </div>
-
-                                        {/* Show individual seat breakdown for batch booking */}
-                                        <div className="mt-4 pt-4 border-t border-gray-200">
-                                            <h5 className="font-medium text-gray-700 mb-3">تفکیک صندلی‌ها:</h5>
-                                            <div className="space-y-2">
-                                                {booking.booking_metadata.seat_details.map((seatDetail, index) => (
-                                                    <div key={index} className="flex justify-between items-center text-sm">
-                                                        <span className="text-gray-600">
-                                                            صندلی {seatDetail.seat_number}
-                                                            {String(seatDetail.type || '').toLowerCase() === 'vip' && ' (VIP)'}:
-                                                        </span>
-                                                        <span className="font-medium">{formatCurrency(seatDetail.price)}</span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    </>
-                                ) : groupBookings.length > 0 ? (
-                                    // Group booking pricing - simplified
-                                    <>
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-gray-600">تعداد صندلی:</span>
-                                            <span className="font-medium">{groupBookings.length} صندلی</span>
-                                        </div>
-
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-gray-600">مبلغ پایه کل:</span>
-                                            <span className="font-medium">
-                                                {formatCurrency(groupBookings.reduce((total, booking) => total + (parseFloat(booking.total_amount) || 0), 0))}
-                                            </span>
-                                        </div>
-
-                                        {groupBookings.some(b => b.discount_amount > 0) && (
-                                            <div className="flex justify-between items-center text-green-600">
-                                                <span>تخفیف کل:</span>
-                                                <span>-{formatCurrency(groupBookings.reduce((total, booking) => total + (parseFloat(booking.discount_amount) || 0), 0))}</span>
-                                            </div>
-                                        )}
-
-                                        {groupBookings.some(b => b.tax_amount > 0) && (
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-gray-600">مالیات کل:</span>
-                                                <span className="font-medium">
-                                                    {formatCurrency(groupBookings.reduce((total, booking) => total + (parseFloat(booking.tax_amount) || 0), 0))}
+                    {hasCompanionPassengers && (
+                        <Card className="bg-white rounded-2xl shadow-xl border border-gray-100">
+                            <CardHeader className="bg-gradient-to-r from-indigo-50 to-blue-50 rounded-t-2xl">
+                                <CardTitle className="flex items-center text-gray-800">
+                                    <Users className="w-5 h-5 ml-2 text-indigo-600" />
+                                    اطلاعات مسافران همراه
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="p-6 space-y-4">
+                                {companionPassengers.map((passenger, index) => (
+                                    <div
+                                        key={passenger.seat_id || index}
+                                        className="border border-indigo-100 rounded-xl bg-indigo-50/60 p-4 shadow-sm"
+                                    >
+                                        <div className="flex flex-wrap items-center justify-between gap-3">
+                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                <Badge variant="outline" className="px-3 py-1 text-sm">
+                                                    صندلی {passenger.seat_number || 'نامشخص'}
+                                                </Badge>
+                                                <span className="text-sm font-semibold text-gray-700">
+                                                    مسافر همراه {index + 1}
                                                 </span>
                                             </div>
-                                        )}
-
-                                        <div className="flex justify-between items-center text-lg font-bold border-t pt-2">
-                                            <span>مجموع کل گروه:</span>
-                                            <span className="text-green-600">
-                                                {formatCurrency(groupBookings.reduce((total, booking) => total + (parseFloat(booking.final_amount) || 0), 0))}
-                                            </span>
                                         </div>
-                                    </>
-                                ) : (
-                                    // Single booking pricing
-                                    <>
-                                        <div className="flex justify-between items-center">
-                                            <span className="text-gray-600">مبلغ پایه:</span>
-                                            <span className="font-medium">{formatCurrency(booking.total_amount)}</span>
-                                        </div>
-
-                                        {booking.discount_amount > 0 && (
-                                            <div className="flex justify-between items-center text-green-600">
-                                                <span>تخفیف:</span>
-                                                <span>-{formatCurrency(booking.discount_amount)}</span>
+                                        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div>
+                                                <span className="text-sm text-gray-600">نام و نام خانوادگی</span>
+                                                <p className="font-medium text-gray-900 mt-1">
+                                                    {passenger.full_name || 'نامشخص'}
+                                                </p>
                                             </div>
-                                        )}
-
-                                        {booking.tax_amount > 0 && (
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-gray-600">مالیات:</span>
-                                                <span className="font-medium">{formatCurrency(booking.tax_amount)}</span>
+                                            <div>
+                                                <span className="text-sm text-gray-600">جنسیت</span>
+                                                <p className="font-medium text-gray-900 mt-1">
+                                                    {formatGenderLabel(passenger.gender)}
+                                                </p>
                                             </div>
-                                        )}
-
-                                        <div className="flex justify-between items-center text-lg font-bold border-t pt-2">
-                                            <span>مجموع کل:</span>
-                                            <span className="text-green-600">{formatCurrency(booking.final_amount)}</span>
                                         </div>
-                                    </>
-                                )}
-                            </div>
-
-                            <div className="space-y-4">
-                                <h4 className="font-medium text-gray-900 mb-3">وضعیت پرداخت</h4>
-                                <div>
-                                    <p className="text-sm text-gray-600 mb-1">روش پرداخت</p>
-                                    <p className="font-medium">{booking.payment_method === 'wallet' ? 'کیف پول' : booking.payment_method === 'cash' ? 'نقدی' : booking.payment_method}</p>
-                                </div>
-
-                                <div>
-                                    <p className="text-sm text-gray-600 mb-1">وضعیت پرداخت</p>
-                                    <Badge className={booking.payment_status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}>
-                                        {booking.payment_status === 'completed' ? 'کامل شده' : booking.payment_status === 'pending' ? 'در انتظار' : booking.payment_status}
-                                    </Badge>
-                                </div>
-
-                                {booking.payment_reference && (
-                                    <div>
-                                        <p className="text-sm text-gray-600 mb-1">شماره پرداخت</p>
-                                        <p className="font-medium text-blue-600">{booking.payment_reference}</p>
                                     </div>
-                                )}
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
+                                ))}
+                            </CardContent>
+                        </Card>
+                    )}
 
-                {/* Booking Timeline */}
-                <Card className="mt-6 bg-white rounded-2xl shadow-xl border border-gray-100">
-                    <CardHeader className="bg-gradient-to-r from-sky-50 to-sky-50 rounded-t-2xl">
-                        <CardTitle className="text-gray-800">تاریخچه بلیت</CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-6">
-                        <div className="space-y-4">
-                            <div className="flex items-center space-x-4 space-x-reverse">
-                                <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
-                                <div>
-                                    <p className="font-medium">بلیت ایجاد شد</p>
-                                    <p className="text-sm text-gray-600">{formatDateWithTime(booking.booking_date)}</p>
-                                </div>
-                            </div>
-
-                            {booking.confirmed_at && (
-                                <div className="flex items-center space-x-4 space-x-reverse">
-                                    <div className="w-3 h-3 bg-green-500 rounded-full"></div>
-                                    <div>
-                                        <p className="font-medium">بلیت تأیید شد</p>
-                                        <p className="text-sm text-gray-600">{formatDateWithTime(booking.confirmed_at)}</p>
-                                    </div>
-                                </div>
-                            )}
-
-                            {booking.cancelled_at && (
-                                <div className="flex items-center space-x-4 space-x-reverse">
-                                    <div className="w-3 h-3 bg-red-500 rounded-full"></div>
-                                    <div>
-                                        <p className="font-medium">بلیت لغو شد</p>
-                                        <p className="text-sm text-gray-600">{formatDateWithTime(booking.cancelled_at)}</p>
-                                        {booking.cancellation_reason && (
-                                            <p className="text-sm text-gray-600">دلیل: {booking.cancellation_reason}</p>
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-
-                            {booking.completed_at && (
-                                <div className="flex items-center space-x-4 space-x-reverse">
-                                    <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
-                                    <div>
-                                        <p className="font-medium">سفر تکمیل شد</p>
-                                        <p className="text-sm text-gray-600">{formatDateWithTime(booking.completed_at)}</p>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </CardContent>
-                </Card>
-
-                {/* QR Code */}
-                {booking.qr_code && (
+                    {/* Payment and Financial Information */}
                     <Card className="mt-6 bg-white rounded-2xl shadow-xl border border-gray-100">
-                        <CardHeader className="bg-gradient-to-r from-sky-50 to-sky-50 rounded-t-2xl">
+                        <CardHeader className="bg-gradient-to-r from-yellow-50 to-orange-50 rounded-t-2xl">
                             <CardTitle className="flex items-center text-gray-800">
-                                <QrCode className="w-5 h-5 ml-2 text-sky-600" />
-                                کد QR بلیت
+                                <DollarSign className="w-5 h-5 ml-2 text-yellow-600" />
+                                اطلاعات مالی و پرداخت
                             </CardTitle>
                         </CardHeader>
                         <CardContent className="p-6">
-                            <div className="text-center">
-                                <div className="inline-block p-4 bg-white border-2 border-gray-200 rounded-lg">
-                                    <div className="w-48 h-48 bg-gray-100 rounded flex items-center justify-center">
-                                        <QrCode className="w-24 h-24 text-gray-400" />
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="space-y-3">
+                                    <h4 className="font-medium text-gray-900 mb-3">جزئیات قیمت</h4>
+
+                                    {/* Check for batch booking first (new method) */}
+                                    {booking.booking_metadata?.is_batch_booking && booking.booking_metadata?.seat_details ? (
+                                        // NEW: Batch booking from single request
+                                        <>
+                                            <div className="flex justify-between items-center">
+                                                <span className="text-gray-600">تعداد صندلی:</span>
+                                                <span className="font-medium">{booking.booking_metadata.seat_count} صندلی</span>
+                                            </div>
+
+                                            <div className="flex justify-between items-center">
+                                                <span className="text-gray-600">مبلغ پایه کل:</span>
+                                                <span className="font-medium">{formatCurrency(booking.total_amount)}</span>
+                                            </div>
+
+                                            {booking.discount_amount > 0 && (
+                                                <div className="flex justify-between items-center text-green-600">
+                                                    <span>تخفیف:</span>
+                                                    <span>-{formatCurrency(booking.discount_amount)}</span>
+                                                </div>
+                                            )}
+
+                                            {booking.tax_amount > 0 && (
+                                                <div className="flex justify-between items-center">
+                                                    <span className="text-gray-600">مالیات:</span>
+                                                    <span className="font-medium">{formatCurrency(booking.tax_amount)}</span>
+                                                </div>
+                                            )}
+
+                                            <div className="flex justify-between items-center text-lg font-bold border-t pt-2">
+                                                <span>{booking.booking_metadata.seat_count > 1 ? 'مجموع کل گروه:' : 'مجموع کل:'}</span>
+                                                <span className="text-green-600">{formatCurrency(booking.final_amount)}</span>
+                                            </div>
+
+                                            {/* Show individual seat breakdown for batch booking */}
+                                            <div className="mt-4 pt-4 border-t border-gray-200">
+                                                <h5 className="font-medium text-gray-700 mb-3">تفکیک صندلی‌ها:</h5>
+                                                <div className="space-y-2">
+                                                    {booking.booking_metadata.seat_details.map((seatDetail, index) => (
+                                                        <div key={index} className="flex justify-between items-center text-sm">
+                                                            <span className="text-gray-600">
+                                                                صندلی {seatDetail.seat_number}
+                                                                {String(seatDetail.type || '').toLowerCase() === 'vip' && ' (VIP)'}:
+                                                            </span>
+                                                            <span className="font-medium">{formatCurrency(seatDetail.price)}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </>
+                                    ) : groupBookings.length > 0 ? (
+                                        // Group booking pricing - simplified
+                                        <>
+                                            <div className="flex justify-between items-center">
+                                                <span className="text-gray-600">تعداد صندلی:</span>
+                                                <span className="font-medium">{groupBookings.length} صندلی</span>
+                                            </div>
+
+                                            <div className="flex justify-between items-center">
+                                                <span className="text-gray-600">مبلغ پایه کل:</span>
+                                                <span className="font-medium">
+                                                    {formatCurrency(groupBookings.reduce((total, booking) => total + (parseFloat(booking.total_amount) || 0), 0))}
+                                                </span>
+                                            </div>
+
+                                            {groupBookings.some(b => b.discount_amount > 0) && (
+                                                <div className="flex justify-between items-center text-green-600">
+                                                    <span>تخفیف کل:</span>
+                                                    <span>-{formatCurrency(groupBookings.reduce((total, booking) => total + (parseFloat(booking.discount_amount) || 0), 0))}</span>
+                                                </div>
+                                            )}
+
+                                            {groupBookings.some(b => b.tax_amount > 0) && (
+                                                <div className="flex justify-between items-center">
+                                                    <span className="text-gray-600">مالیات کل:</span>
+                                                    <span className="font-medium">
+                                                        {formatCurrency(groupBookings.reduce((total, booking) => total + (parseFloat(booking.tax_amount) || 0), 0))}
+                                                    </span>
+                                                </div>
+                                            )}
+
+                                            <div className="flex justify-between items-center text-lg font-bold border-t pt-2">
+                                                <span>مجموع کل گروه:</span>
+                                                <span className="text-green-600">
+                                                    {formatCurrency(groupBookings.reduce((total, booking) => total + (parseFloat(booking.final_amount) || 0), 0))}
+                                                </span>
+                                            </div>
+                                        </>
+                                    ) : (
+                                        // Single booking pricing
+                                        <>
+                                            <div className="flex justify-between items-center">
+                                                <span className="text-gray-600">مبلغ پایه:</span>
+                                                <span className="font-medium">{formatCurrency(booking.total_amount)}</span>
+                                            </div>
+
+                                            {booking.discount_amount > 0 && (
+                                                <div className="flex justify-between items-center text-green-600">
+                                                    <span>تخفیف:</span>
+                                                    <span>-{formatCurrency(booking.discount_amount)}</span>
+                                                </div>
+                                            )}
+
+                                            {booking.tax_amount > 0 && (
+                                                <div className="flex justify-between items-center">
+                                                    <span className="text-gray-600">مالیات:</span>
+                                                    <span className="font-medium">{formatCurrency(booking.tax_amount)}</span>
+                                                </div>
+                                            )}
+
+                                            <div className="flex justify-between items-center text-lg font-bold border-t pt-2">
+                                                <span>مجموع کل:</span>
+                                                <span className="text-green-600">{formatCurrency(booking.final_amount)}</span>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+
+                                <div className="space-y-4">
+                                    <h4 className="font-medium text-gray-900 mb-3">وضعیت پرداخت</h4>
+                                    <div>
+                                        <p className="text-sm text-gray-600 mb-1">روش پرداخت</p>
+                                        <p className="font-medium">{booking.payment_method === 'wallet' ? 'کیف پول' : booking.payment_method === 'cash' ? 'نقدی' : booking.payment_method}</p>
+                                    </div>
+
+                                    <div>
+                                        <p className="text-sm text-gray-600 mb-1">وضعیت پرداخت</p>
+                                        <Badge className={booking.payment_status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}>
+                                            {booking.payment_status === 'completed' ? 'کامل شده' : booking.payment_status === 'pending' ? 'در انتظار' : booking.payment_status}
+                                        </Badge>
+                                    </div>
+
+                                    {booking.payment_reference && (
+                                        <div>
+                                            <p className="text-sm text-gray-600 mb-1">شماره پرداخت</p>
+                                            <p className="font-medium text-blue-600">{booking.payment_reference}</p>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* Booking Timeline */}
+                    <Card className="mt-6 bg-white rounded-2xl shadow-xl border border-gray-100">
+                        <CardHeader className="bg-gradient-to-r from-sky-50 to-sky-50 rounded-t-2xl">
+                            <CardTitle className="text-gray-800">تاریخچه بلیت</CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-6">
+                            <div className="space-y-4">
+                                <div className="flex items-center space-x-4 space-x-reverse">
+                                    <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
+                                    <div>
+                                        <p className="font-medium">بلیت ایجاد شد</p>
+                                        <p className="text-sm text-gray-600">{formatDateWithTime(booking.booking_date)}</p>
                                     </div>
                                 </div>
-                                <p className="text-sm text-gray-600 mt-4">
-                                    این کد QR را در زمان سوار شدن نشان دهید
-                                </p>
-                                {booking.qr_code_data && (
-                                    <div className="mt-4 p-4 bg-gray-50 rounded-lg text-right">
-                                        <h4 className="font-medium text-gray-900 mb-2">جزئیات بلیت:</h4>
-                                        <div className="text-sm space-y-1">
-                                            {(() => {
-                                                try {
-                                                    const qrData = JSON.parse(booking.qr_code_data);
-                                                    return Object.entries(qrData).map(([key, value]) => (
-                                                        <div key={key} className="flex justify-between">
-                                                            <span className="font-medium">{key}:</span>
-                                                            <span>{value}</span>
-                                                        </div>
-                                                    ));
-                                                } catch (e) {
-                                                    return <span>خطا در پردازش اطلاعات</span>;
-                                                }
-                                            })()}
+
+                                {booking.confirmed_at && (
+                                    <div className="flex items-center space-x-4 space-x-reverse">
+                                        <div className="w-3 h-3 bg-green-500 rounded-full"></div>
+                                        <div>
+                                            <p className="font-medium">بلیت تأیید شد</p>
+                                            <p className="text-sm text-gray-600">{formatDateWithTime(booking.confirmed_at)}</p>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {booking.cancelled_at && (
+                                    <div className="flex items-center space-x-4 space-x-reverse">
+                                        <div className="w-3 h-3 bg-red-500 rounded-full"></div>
+                                        <div>
+                                            <p className="font-medium">بلیت لغو شد</p>
+                                            <p className="text-sm text-gray-600">{formatDateWithTime(booking.cancelled_at)}</p>
+                                            {booking.cancellation_reason && (
+                                                <p className="text-sm text-gray-600">دلیل: {booking.cancellation_reason}</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {booking.completed_at && (
+                                    <div className="flex items-center space-x-4 space-x-reverse">
+                                        <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
+                                        <div>
+                                            <p className="font-medium">سفر تکمیل شد</p>
+                                            <p className="text-sm text-gray-600">{formatDateWithTime(booking.completed_at)}</p>
                                         </div>
                                     </div>
                                 )}
                             </div>
                         </CardContent>
                     </Card>
-                )}
+
+                    {/* QR Code */}
+                    {booking.qr_code && (
+                        <Card className="mt-6 bg-white rounded-2xl shadow-xl border border-gray-100">
+                            <CardHeader className="bg-gradient-to-r from-sky-50 to-sky-50 rounded-t-2xl">
+                                <CardTitle className="flex items-center text-gray-800">
+                                    <QrCode className="w-5 h-5 ml-2 text-sky-600" />
+                                    کد QR بلیت
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="p-6">
+                                <div className="text-center">
+                                    <div className="inline-block p-4 bg-white border-2 border-gray-200 rounded-lg">
+                                        <div className="w-48 h-48 bg-gray-100 rounded flex items-center justify-center">
+                                            <QrCode className="w-24 h-24 text-gray-400" />
+                                        </div>
+                                    </div>
+                                    {/* <p className="text-sm text-gray-600 mt-4">
+                                        این کد QR را در زمان سوار شدن نشان دهید
+                                    </p> */}
+                                    {booking.qr_code_data && (
+                                        <div className="mt-4 p-4 bg-gray-50 rounded-lg text-right">
+                                            <h4 className="font-medium text-gray-900 mb-2">جزئیات بلیت:</h4>
+                                            <div className="text-sm space-y-1">
+                                                {(() => {
+                                                    try {
+                                                        const qrData = JSON.parse(booking.qr_code_data);
+                                                        return Object.entries(qrData).map(([key, value]) => (
+                                                            <div key={key} className="flex justify-between">
+                                                                <span className="font-medium">{key}:</span>
+                                                                <span>{value}</span>
+                                                            </div>
+                                                        ));
+                                                    } catch (e) {
+                                                        return <span>خطا در پردازش اطلاعات</span>;
+                                                    }
+                                                })()}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </CardContent>
+                        </Card>
+                    )}
+                </div>
+
+                {/* Confirmation Modals */}
+                <ReusableModal
+                    isOpen={showConfirmModal}
+                    onClose={() => setShowConfirmModal(false)}
+                    title="تأیید بلیت"
+                    type="info"
+                    size="md"
+                >
+                    <div className="text-center">
+                        <div className="mb-4">
+                            <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
+                            <p className="text-lg font-semibold text-gray-900 mb-2">
+                                آیا از تأیید این بلیت اطمینان دارید؟
+                            </p>
+                            <p className="text-sm text-gray-600">
+                                بعد از تأیید، وضعیت بلیت به "تأیید شده" تغییر خواهد کرد
+                            </p>
+                        </div>
+                        <div className="flex justify-center space-x-4">
+                            <button
+                                onClick={() => setShowConfirmModal(false)}
+                                className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                            >
+                                انصراف
+                            </button>
+                            <button
+                                onClick={handleConfirm}
+                                disabled={loading}
+                                className="px-6 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors disabled:opacity-50 flex items-center"
+                            >
+                                {loading ? (
+                                    <>
+                                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin ml-2"></div>
+                                        در حال پردازش...
+                                    </>
+                                ) : (
+                                    'تأیید بلیت'
+                                )}
+                            </button>
+                        </div>
+                    </div>
+                </ReusableModal>
+
+                <ReusableModal
+                    isOpen={showCancelModal}
+                    onClose={() => setShowCancelModal(false)}
+                    title="لغو بلیت"
+                    type="warning"
+                    size="md"
+                >
+                    <div>
+                        <div className="mb-4 text-center">
+                            <XCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
+                            <p className="text-lg font-semibold text-gray-900 mb-2">
+                                آیا از لغو این بلیت اطمینان دارید؟
+                            </p>
+                            <p className="text-sm text-gray-600 mb-4">
+                                لطفاً دلیل لغو را مشخص کنید
+                            </p>
+                        </div>
+
+                        <div className="mb-6">
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                دلیل لغو *
+                            </label>
+                            <textarea
+                                value={cancelReason}
+                                onChange={(e) => setCancelReason(e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none"
+                                rows="3"
+                                placeholder="دلیل لغو بلیت را وارد کنید..."
+                                required
+                            />
+                        </div>
+
+                        <div className="flex justify-center space-x-4 space-x-reverse">
+                            <button
+                                onClick={() => {
+                                    setShowCancelModal(false);
+                                    setCancelReason('');
+                                }}
+                                className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
+                            >
+                                انصراف
+                            </button>
+                            <button
+                                onClick={handleCancel}
+                                disabled={loading || !cancelReason.trim()}
+                                className="px-6 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50 flex items-center"
+                            >
+                                {loading ? (
+                                    <>
+                                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin ml-2"></div>
+                                        در حال پردازش...
+                                    </>
+                                ) : (
+                                    'لغو بلیت'
+                                )}
+                            </button>
+                        </div>
+                    </div>
+                </ReusableModal>
+
+                {/* Alert Container */}
+                <AlertContainer alerts={alerts} onClose={hideAlert} />
             </div>
-
-            {/* Confirmation Modals */}
-            <ReusableModal
-                isOpen={showConfirmModal}
-                onClose={() => setShowConfirmModal(false)}
-                title="تأیید بلیت"
-                type="info"
-                size="md"
-            >
-                <div className="text-center">
-                    <div className="mb-4">
-                        <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
-                        <p className="text-lg font-semibold text-gray-900 mb-2">
-                            آیا از تأیید این بلیت اطمینان دارید؟
-                        </p>
-                        <p className="text-sm text-gray-600">
-                            بعد از تأیید، وضعیت بلیت به "تأیید شده" تغییر خواهد کرد
-                        </p>
-                    </div>
-                    <div className="flex justify-center space-x-4 space-x-reverse">
-                        <button
-                            onClick={() => setShowConfirmModal(false)}
-                            className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
-                        >
-                            انصراف
-                        </button>
-                        <button
-                            onClick={handleConfirm}
-                            disabled={loading}
-                            className="px-6 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors disabled:opacity-50 flex items-center"
-                        >
-                            {loading ? (
-                                <>
-                                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin ml-2"></div>
-                                    در حال پردازش...
-                                </>
-                            ) : (
-                                'تأیید بلیت'
-                            )}
-                        </button>
-                    </div>
-                </div>
-            </ReusableModal>
-
-            <ReusableModal
-                isOpen={showCancelModal}
-                onClose={() => setShowCancelModal(false)}
-                title="لغو بلیت"
-                type="warning"
-                size="md"
-            >
-                <div>
-                    <div className="mb-4 text-center">
-                        <XCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
-                        <p className="text-lg font-semibold text-gray-900 mb-2">
-                            آیا از لغو این بلیت اطمینان دارید؟
-                        </p>
-                        <p className="text-sm text-gray-600 mb-4">
-                            لطفاً دلیل لغو را مشخص کنید
-                        </p>
-                    </div>
-
-                    <div className="mb-6">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                            دلیل لغو *
-                        </label>
-                        <textarea
-                            value={cancelReason}
-                            onChange={(e) => setCancelReason(e.target.value)}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none"
-                            rows="3"
-                            placeholder="دلیل لغو بلیت را وارد کنید..."
-                            required
-                        />
-                    </div>
-
-                    <div className="flex justify-center space-x-4 space-x-reverse">
-                        <button
-                            onClick={() => {
-                                setShowCancelModal(false);
-                                setCancelReason('');
-                            }}
-                            className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors"
-                        >
-                            انصراف
-                        </button>
-                        <button
-                            onClick={handleCancel}
-                            disabled={loading || !cancelReason.trim()}
-                            className="px-6 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50 flex items-center"
-                        >
-                            {loading ? (
-                                <>
-                                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin ml-2"></div>
-                                    در حال پردازش...
-                                </>
-                            ) : (
-                                'لغو بلیت'
-                            )}
-                        </button>
-                    </div>
-                </div>
-            </ReusableModal>
-
-            {/* Alert Container */}
-            <AlertContainer alerts={alerts} onClose={hideAlert} />
         </AgencyLayout>
     );
 }

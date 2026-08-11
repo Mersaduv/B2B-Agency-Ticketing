@@ -12,6 +12,7 @@ class City extends Model
     protected $fillable = [
         'name',
         'name_en',
+        'code',
         'province_id',
         'province', // Keep for backward compatibility
         'country',

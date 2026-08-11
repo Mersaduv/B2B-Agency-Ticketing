@@ -55,7 +55,7 @@ class TopupService
             throw new Exception('No approval workflow found for this amount');
         }
 
-        return DB::transaction(function () use ($agency, $amount, $notes, $securityData, $fraudCheck, $workflow, $priority) {
+        return DB::transaction(function () use ($agency, $amount, $notes, $securityData, $fraudCheck, $workflow, $priority, $request) {
             // Create topup request
             $topupRequest = TopupRequest::create([
                 'agency_id' => $agency->id,
@@ -70,6 +70,11 @@ class TopupService
                 'approval_chain' => $workflow->approval_chain,
                 'expires_at' => $workflow->getApprovalTimeout(),
                 'is_fraud_suspected' => $fraudCheck['risk_score'] >= 70,
+                'payment_method' => $request?->input('payment_method', 'cash'),
+                'bank_name' => $request?->input('bank_name'),
+                'account_number' => $request?->input('account_number'),
+                'reference_number' => $request?->input('reference_number'),
+                'voucher_image_url' => $request?->input('voucher_image_url'),
             ]);
 
             // Generate tokens
@@ -204,7 +209,7 @@ class TopupService
     {
         if (!$topupRequest->canBeProcessed()) {
             // Log the issue for debugging
-            \Log::error('Topup request cannot be processed', [
+            Log::error('Topup request cannot be processed', [
                 'topup_request_id' => $topupRequest->id,
                 'status' => $topupRequest->status,
                 'requires_dual_approval' => $topupRequest->requires_dual_approval,

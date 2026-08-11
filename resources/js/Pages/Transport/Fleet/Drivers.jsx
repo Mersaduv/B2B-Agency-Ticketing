@@ -193,7 +193,7 @@ export default function FleetDrivers({ drivers, flash }) {
     ];
 
     return (
-        <TransportOperatorLayout title="مدیریت ناوگان - رانندگان">
+        <TransportOperatorLayout title="مدیریت وسایط - رانندگان">
             <Head title="لیست رانندگان" />
 
             <div className="py-6">
@@ -203,7 +203,7 @@ export default function FleetDrivers({ drivers, flash }) {
                         <div className="flex justify-between items-center">
                             <div>
                                 <h1 className="text-3xl font-bold text-gray-900">مدیریت رانندگان</h1>
-                                <p className="mt-2 text-gray-600">مدیریت رانندگان و اطلاعات ناوگان شرکت</p>
+                                <p className="mt-2 text-gray-600">مدیریت رانندگان و اطلاعات وسایط شرکت</p>
                             </div>
                             <Link
                                 href="/transport/fleet/drivers/create"

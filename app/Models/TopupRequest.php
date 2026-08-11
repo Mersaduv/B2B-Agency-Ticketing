@@ -37,6 +37,10 @@ class TopupRequest extends Model
         'second_approved_at',
         'second_approval_token',
         'transaction_hash',
+		'bank_name',
+		'account_number',
+		'reference_number',
+		'voucher_image_url',
     ];
 
     protected $casts = [

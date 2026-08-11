@@ -105,7 +105,7 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
             current: true,
         },
         {
-            name: "مدیریت ناوگان",
+            name: "مدیریت وسایط",
             href: "/transport/fleet",
             icon: FaBus,
             children: [
@@ -114,6 +114,22 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
                 { name: "سرویس‌ها و تعمیرات", href: "/transport/fleet/maintenance" },
                 { name: "مدیریت رانندگان", href: "/transport/fleet/drivers" },
                 { name: "تخصیص راننده", href: "/transport/fleet/assign-driver" },
+            ],
+        },
+        {
+            name: "مدیریت و کارکنان",
+            href: "/transport/staff",
+            icon: FaUserCog,
+            hasWarning: !isVerificationApproved() && (isVerificationPending() || isVerificationRejected() || isVerificationUnderReview()),
+            children: [
+                {
+                    name: "احراز هویت",
+                    href: "/transport/staff/verification",
+                    hasWarning: !isVerificationApproved() && (isVerificationPending() || isVerificationRejected() || isVerificationUnderReview())
+                },
+                { name: "پروفایل شرکت", href: "/transport/staff/company-profile" },
+                { name: "مدیریت کارکنان", href: "/transport/staff" },
+                { name: "کاربران و نقش‌ها", href: "/transport/staff/users-roles" },
             ],
         },
         {
@@ -136,6 +152,7 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
             children: [
                 { name: "سفرهای آینده", href: "/transport/trips/upcoming" },
                 { name: "لغو شده‌ها", href: "/transport/trips/cancelled" },
+                { name: "وضعیت سفرها", href: "/transport/trips/status" },
                 { name: "ایجاد سفر جدید", href: "/transport/trips/create" },
                 { name: "ویرایش نقشه صندلی", href: "/transport/trips/seat-map" },
                 { name: "مانیفست سفر", href: "/transport/trips/manifest" },
@@ -212,22 +229,6 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
             children: [
                 { name: "آپلود لایسنسها", href: "/transport/compliance/certificates" },
                 { name: "ردیابی حسابرسی", href: "/transport/compliance/audit-trail" },
-            ],
-        },
-        {
-            name: "مدیریت و کارکنان",
-            href: "/transport/staff",
-            icon: FaUserCog,
-            hasWarning: !isVerificationApproved() && (isVerificationPending() || isVerificationRejected() || isVerificationUnderReview()),
-            children: [
-                {
-                    name: "احراز هویت",
-                    href: "/transport/staff/verification",
-                    hasWarning: !isVerificationApproved() && (isVerificationPending() || isVerificationRejected() || isVerificationUnderReview())
-                },
-                { name: "پروفایل شرکت", href: "/transport/staff/company-profile" },
-                { name: "مدیریت کارکنان", href: "/transport/staff" },
-                { name: "کاربران و نقش‌ها", href: "/transport/staff/users-roles" },
             ],
         },
         {

@@ -39,6 +39,6 @@ class Driver extends Model
 
     public function trips()
     {
-        return $this->hasManyThrough(Trip::class, Vehicle::class);
+        return $this->hasMany(Trip::class);
     }
 }

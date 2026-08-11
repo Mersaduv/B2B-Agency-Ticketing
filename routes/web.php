@@ -5,6 +5,7 @@ use App\Http\Controllers\PublicController;
 use App\Http\Controllers\Admin\AgencyManagementController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\Admin\CityController;
 use App\Http\Controllers\Agency\KycController;
 use App\Http\Controllers\Agency\DashboardController;
 use App\Http\Controllers\Agency\UserController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Agency\UserManagementController;
 use App\Http\Controllers\Agency\PermissionController as AgencyPermissionController;
 use App\Http\Controllers\Agency\WalletController;
 use App\Http\Controllers\Admin\WalletManagementController;
+use App\Http\Controllers\Admin\ManifestController;
 use App\Http\Controllers\Api\ImageUploadController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -143,6 +145,12 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
         Route::get('/api/stats', [App\Http\Controllers\Admin\TripController::class, 'getStats'])->name('admin.trips.stats');
     });
 
+    // Cities Management Routes
+    Route::get('/cities', [CityController::class, 'index'])->name('admin.cities.index');
+    Route::post('/cities', [CityController::class, 'store'])->name('admin.cities.store');
+    Route::put('/cities/{city}', [CityController::class, 'update'])->name('admin.cities.update');
+    Route::delete('/cities/{city}', [CityController::class, 'destroy'])->name('admin.cities.destroy');
+
     // Booking Management Routes (All Tickets)
     Route::prefix('bookings')->group(function () {
         Route::get('/', [App\Http\Controllers\Admin\BookingController::class, 'index'])->name('admin.bookings.index');
@@ -151,6 +159,9 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
         Route::post('/bulk/update-status', [App\Http\Controllers\Admin\BookingController::class, 'bulkUpdateStatus'])->name('admin.bookings.bulk-update-status');
         Route::get('/api/analytics', [App\Http\Controllers\Admin\BookingController::class, 'analytics'])->name('admin.bookings.analytics');
     });
+
+    Route::get('/manifests', [ManifestController::class, 'index'])->name('admin.manifests.index');
+    Route::get('/manifests/{trip}', [ManifestController::class, 'show'])->name('admin.manifests.show');
 
     // Approval Workflows Management Routes
     Route::prefix('approval-workflows')->group(function () {
@@ -213,11 +224,15 @@ Route::prefix('transport')->middleware(['auth', 'role:transport_admin,transport_
     Route::post('/trips/uncancel-exception', [App\Http\Controllers\Transport\TripController::class, 'uncancel'])->name('transport.trips.uncancel-exception');
     Route::post('/trips/{trip}/cancel', [App\Http\Controllers\Transport\TripController::class, 'cancel'])->name('transport.trips.cancel');
     Route::post('/trips/{trip}/uncancel', [App\Http\Controllers\Transport\TripController::class, 'uncancel'])->name('transport.trips.uncancel');
+    Route::get('/trips/status', [App\Http\Controllers\Transport\TripController::class, 'statusIndex'])->name('transport.trips.status');
+    Route::get('/trips/status/{trip}', [App\Http\Controllers\Transport\TripController::class, 'statusShow'])->name('transport.trips.status.show');
     Route::get('/trips/{trip}', [App\Http\Controllers\Transport\TripController::class, 'show'])->name('transport.trips.show');
     Route::get('/trips/{trip}/edit', [App\Http\Controllers\Transport\TripController::class, 'edit'])->name('transport.trips.edit');
     Route::put('/trips/{trip}', [App\Http\Controllers\Transport\TripController::class, 'update'])->name('transport.trips.update');
     Route::delete('/trips/{trip}', [App\Http\Controllers\Transport\TripController::class, 'destroy'])->name('transport.trips.destroy');
     Route::get('/trips/{trip}/manifest', [App\Http\Controllers\Transport\TripController::class, 'manifest'])->name('transport.trips.manifest');
+    Route::get('/trips/{trip}/manifest/print', [App\Http\Controllers\Transport\TripController::class, 'printManifest'])->name('transport.trips.manifest.print');
+    Route::get('/trips/{trip}/manifest/download', [App\Http\Controllers\Transport\TripController::class, 'downloadManifest'])->name('transport.trips.manifest.download');
 
     // Seat Management
     Route::get('/trips/{trip}/seat-map', [App\Http\Controllers\Transport\TripController::class, 'seatMap'])->name('transport.trips.seat-map');
@@ -391,6 +406,7 @@ Route::prefix('agency')->middleware(['auth', 'role:agency_manager,agency_agent,a
         Route::post('/batch', [App\Http\Controllers\Agency\BookingController::class, 'storeBatch'])->name('agency.bookings.store.batch');
         Route::get('/{id}', [App\Http\Controllers\Agency\BookingController::class, 'show'])->name('agency.bookings.show');
         Route::get('/{id}/download', [App\Http\Controllers\Agency\BookingController::class, 'download'])->name('agency.bookings.download');
+        Route::get('/{id}/print', [App\Http\Controllers\Agency\BookingController::class, 'print'])->name('agency.bookings.print');
         Route::post('/{id}/confirm', [App\Http\Controllers\Agency\BookingController::class, 'confirm'])->name('agency.bookings.confirm');
         Route::post('/{id}/cancel', [App\Http\Controllers\Agency\BookingController::class, 'cancel'])->name('agency.bookings.cancel');
         Route::get('/api/bookings', [App\Http\Controllers\Agency\BookingController::class, 'getBookings'])->name('agency.bookings.api');

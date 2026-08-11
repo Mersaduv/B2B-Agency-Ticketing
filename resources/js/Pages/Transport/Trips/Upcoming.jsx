@@ -2,9 +2,10 @@ import { Head, Link, useForm, router } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FaBus, FaPlus, FaEdit, FaTrash, FaEye, FaCalendarAlt, FaClock, FaUsers, FaMapMarkerAlt, FaTicketAlt, FaSearch, FaFilter, FaSort, FaSortUp, FaSortDown, FaCog, FaEllipsisV, FaCheckCircle, FaExclamationTriangle, FaTimesCircle, FaRedo } from 'react-icons/fa';
+import { FaBus, FaPlus, FaEdit, FaTrash, FaEye, FaCalendarAlt, FaClock, FaUsers, FaMapMarkerAlt, FaTicketAlt, FaSearch, FaFilter, FaSort, FaSortUp, FaSortDown, FaCog, FaEllipsisV, FaCheckCircle, FaExclamationTriangle, FaTimesCircle, FaRedo, FaExclamationCircle } from 'react-icons/fa';
 import ModernPagination from '@/Components/ModernPagination';
 import { useAlert, AlertContainer } from '@/Components/Alert';
+import ReusableModal from '@/Components/ReusableModal';
 import DatePicker from 'react-multi-date-picker';
 import persian from 'react-date-object/calendars/persian';
 import persian_fa from 'react-date-object/locales/persian_fa';
@@ -217,8 +218,50 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
         }
     }, [trips]);
 
-    // Use server-side filtered trips
-    const filteredTrips = trips.data || [];
+    // Use server-side filtered trips and remove duplicates (same route/date/time/bus)
+    const tripsData = trips?.data || [];
+    const filteredTrips = useMemo(() => {
+        const seenComposite = new Set();
+        const seenSchedules = new Set();
+
+        const sortedTrips = [...tripsData].sort((a, b) => {
+            const dateA = a.departure_date ? new Date(a.departure_date) : new Date(0);
+            const dateB = b.departure_date ? new Date(b.departure_date) : new Date(0);
+
+            if (dateA.getTime() !== dateB.getTime()) {
+                return dateA.getTime() - dateB.getTime();
+            }
+
+            const timeA = a.departure_time || '';
+            const timeB = b.departure_time || '';
+            return timeA.localeCompare(timeB);
+        });
+
+        return sortedTrips.filter((trip) => {
+            if (trip.schedule_id) {
+                if (seenSchedules.has(trip.schedule_id)) {
+                    return false;
+                }
+
+                seenSchedules.add(trip.schedule_id);
+                return true;
+            }
+
+            const key = [
+                trip.route_id ?? trip.route?.id ?? 'unknown-route',
+                trip.departure_date ?? '',
+                trip.departure_time ?? '',
+                trip.bus_number ?? ''
+            ].join('|');
+
+            if (seenComposite.has(key)) {
+                return false;
+            }
+
+            seenComposite.add(key);
+            return true;
+        });
+    }, [tripsData]);
 
     const handleSort = (field) => {
         setIsLoading(true);
@@ -253,7 +296,7 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                 setIsDeleting(false);
                 showSuccessModal(
                     'سفر حذف شد',
-                    `سفر "${tripToDelete.route?.origin} ← ${tripToDelete.route?.destination}" با موفقیت حذف شد.`,
+                    ``,
                     { duration: 0 }
                 );
             },
@@ -296,6 +339,14 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                 {config.label}
             </span>
         );
+    };
+
+    const formatPercentage = (value, decimals = 2) => {
+        const number = parseFloat(value);
+        if (Number.isNaN(number)) {
+            return (0).toFixed(decimals);
+        }
+        return number.toFixed(decimals);
     };
 
     const getOccupancyColor = (occupancy) => {
@@ -394,7 +445,7 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                 </div>
                                 <div className="mr-4">
                                     <p className="text-sm font-medium text-gray-600">میانگین اشغال</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats?.avg_occupancy || 0}%</p>
+                                    <p className="text-2xl font-bold text-gray-900">{formatPercentage(stats?.avg_occupancy)}%</p>
                                 </div>
                             </div>
                         </div>
@@ -633,7 +684,7 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                         <div className="flex items-center space-x-2 space-x-reverse">
                                             <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
                                             <span className="text-sm font-medium text-gray-700">
-                                                {trips?.total || 0} نتیجه یافت شد
+                                                {filteredTrips.length} نتیجه یافت شد
                                             </span>
                                         </div>
                                     </div>
@@ -963,55 +1014,114 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
             )}
 
             {/* Delete Confirmation Modal */}
-            {showDeleteModal && createPortal(
-                <div dir="rtl" className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[10000] p-4">
-                    <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full mx-4 transform transition-all duration-300 scale-100">
-                        <div className="p-6">
-                            <div className="flex items-center gap-2 mb-4">
-                                <div className="flex-shrink-0">
-                                    <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
-                                        <FaTrash className="w-6 h-6 text-red-600" />
-                                    </div>
-                                </div>
-                                <div className="flex-1">
-                                    <h3 className="text-lg font-semibold text-gray-900">تأیید حذف سفر</h3>
-                                    <p className="text-sm text-gray-600 mt-1">
-                                        آیا از حذف سفر "{tripToDelete?.route?.origin_city?.name} ← {tripToDelete?.route?.destination_city?.name}" اطمینان دارید؟
-                                    </p>
-                                </div>
-                            </div>
+            <ReusableModal
+                isOpen={showDeleteModal}
+                onClose={handleDeleteCancel}
+                title="تأیید حذف سفر"
+                type="warning"
+                size="md"
+                closeOnBackdrop={!isDeleting}
+                showCloseButton={!isDeleting}
+            >
+                <div dir="rtl" className="space-y-4">
+                    {/* Warning Message */}
+                    <div className="flex items-start space-x-3 space-x-reverse p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+                        <FaExclamationCircle className="w-5 h-5 text-yellow-600 mt-0.5 flex-shrink-0" />
+                        <div className="flex-1">
+                            <p className="text-sm font-medium text-yellow-800">
+                                آیا از حذف این سفر اطمینان دارید؟
+                            </p>
+                            <p className="text-sm text-yellow-700 mt-1">
+                                این عملیات غیرقابل بازگشت است و تمام اطلاعات مرتبط با این سفر نیز حذف خواهند شد.
+                            </p>
+                        </div>
+                    </div>
 
-                            <div className="flex items-center justify-end space-x-3 space-x-reverse">
-                                <button
-                                    onClick={handleDeleteCancel}
-                                    disabled={isDeleting}
-                                    className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                    انصراف
-                                </button>
-                                <button
-                                    onClick={handleDeleteConfirm}
-                                    disabled={isDeleting}
-                                    className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2 space-x-reverse"
-                                >
-                                    {isDeleting ? (
-                                        <>
-                                            <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
-                                            <span>در حال حذف...</span>
-                                        </>
+                    {/* Trip Information */}
+                    {tripToDelete && (
+                        <div className="bg-gray-50 rounded-lg p-4 space-y-3">
+
+
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm font-medium text-gray-600">مسیر:</span>
+                                <span className="text-sm font-semibold text-gray-900">
+                                    {tripToDelete.route?.origin_city?.name} ← {tripToDelete.route?.destination_city?.name}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm font-medium text-gray-600">تاریخ حرکت:</span>
+                                <span className="text-sm text-gray-900">
+                                    {tripToDelete.schedule_id ? (
+                                        <span className="text-purple-700 font-semibold italic">هر روز</span>
                                     ) : (
-                                        <>
-                                            <FaTrash className="w-4 h-4" />
-                                            <span>حذف</span>
-                                        </>
+                                        new Date(tripToDelete.departure_date).toLocaleDateString('fa-IR')
                                     )}
-                                </button>
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm font-medium text-gray-600">زمان حرکت:</span>
+                                <span className="text-sm text-gray-900">
+                                    {tripToDelete.departure_time} - {tripToDelete.arrival_time}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm font-medium text-gray-600">شماره اتوبوس:</span>
+                                <span className="text-sm text-gray-900">{tripToDelete.bus_number}</span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm font-medium text-gray-600">نوع اتوبوس:</span>
+                                <span className="text-sm text-gray-900">{tripToDelete.bus_type}</span>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Warning about dependencies */}
+                    <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                        <div className="flex items-start space-x-2 space-x-reverse">
+                            <FaExclamationTriangle className="w-5 h-5 text-red-600 mt-0.5 flex-shrink-0" />
+                            <div className="flex-1">
+                                <p className="text-sm font-medium text-red-800 mb-2">
+                                    با حذف این سفر، موارد زیر نیز حذف خواهند شد:
+                                </p>
+                                <ul className="text-sm text-red-700 space-y-1 list-disc list-inside">
+                                    <li>همه رزروها (bookings)</li>
+                                    <li>همه صندلی‌ها (seats)</li>
+                                    <li>همه رزروها (booking_holds)</li>
+                                    <li>همه مانیفست‌ها (manifests)</li>
+                                </ul>
                             </div>
                         </div>
                     </div>
-                </div>,
-                document.body
-            )}
+
+                    {/* Action Buttons */}
+                    <div className="flex items-center justify-end space-x-3 space-x-reverse pt-4 border-t border-gray-200">
+                        <button
+                            onClick={handleDeleteCancel}
+                            disabled={isDeleting}
+                            className="px-6 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            انصراف
+                        </button>
+                        <button
+                            onClick={handleDeleteConfirm}
+                            disabled={isDeleting}
+                            className="px-6 py-2.5 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2 space-x-reverse shadow-sm hover:shadow-md"
+                        >
+                            {isDeleting ? (
+                                <>
+                                    <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
+                                    <span>در حال حذف...</span>
+                                </>
+                            ) : (
+                                <>
+                                    <FaTrash className="w-4 h-4" />
+                                    <span>حذف سفر</span>
+                                </>
+                            )}
+                        </button>
+                    </div>
+                </div>
+            </ReusableModal>
 
             {/* Alert Container */}
             <AlertContainer

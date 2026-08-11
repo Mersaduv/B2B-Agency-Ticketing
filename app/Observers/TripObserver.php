@@ -12,6 +12,19 @@ class TripObserver
      */
     public function created(Trip $trip): void
     {
+        // CRITICAL FIX: Check if seats already exist before creating
+        // This prevents duplicate seats when seats are created manually (e.g., in TripController)
+        $existingSeatsCount = TripSeat::where('trip_id', $trip->id)->count();
+
+        if ($existingSeatsCount > 0) {
+            // Seats already exist, skip creation
+            \Illuminate\Support\Facades\Log::info("TripObserver: Seats already exist for trip {$trip->id}, skipping creation", [
+                'trip_id' => $trip->id,
+                'existing_seats_count' => $existingSeatsCount
+            ]);
+            return;
+        }
+
         $this->createSeatsForTrip($trip);
     }
 
@@ -46,7 +59,7 @@ class TripObserver
             $seatsInThisRow = min($seatsPerRow, $totalSeats - ($row - 1) * $seatsPerRow);
 
             for ($col = 1; $col <= $seatsInThisRow; $col++) {
-                $seatType = 'standard';
+                $seatType = 'standard'; // All seats default to standard - VIP must be set explicitly via seat_config
                 $seatPosition = 'middle';
 
                 // Window seats (first and last column)
@@ -58,10 +71,8 @@ class TripObserver
                     $seatPosition = 'aisle';
                 }
 
-                // VIP seats (first row)
-                if ($row == 1) {
-                    $seatType = 'premium';
-                }
+                // Removed automatic VIP assignment for first row
+                // VIP seats must be explicitly configured via seat_config in TripController
 
                 TripSeat::create([
                     'trip_id' => $trip->id,
@@ -72,11 +83,11 @@ class TripObserver
                         'position' => $seatPosition,
                         'row' => $row,
                         'column' => $col,
-                        'price' => $trip->base_price + ($seatType === 'premium' ? 50 : 0),
+                        'price' => $trip->base_price ?? 0,
                         'accessible' => false,
-                        'power_outlet' => $seatType === 'premium',
-                        'wifi' => $seatType === 'premium',
-                        'amenities' => $seatType === 'premium' ? ['power', 'wifi', 'extra_legroom'] : []
+                        'power_outlet' => false,
+                        'wifi' => false,
+                        'amenities' => []
                     ]
                 ]);
 

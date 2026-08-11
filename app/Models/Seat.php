@@ -81,11 +81,13 @@ class Seat extends Model
 
     public function getEffectivePrice(): float
     {
-        if ($this->premium_price && $this->seat_type === 'premium') {
-            return $this->premium_price;
+        if ($this->premium_price && $this->seat_type === 'vip') {
+            return (float) $this->premium_price;
         }
 
-        return $this->base_price ?? $this->price;
+        $effective = $this->base_price ?? $this->price ?? 0;
+
+        return (float) $effective;
     }
 
     public function getSeatPosition(): string

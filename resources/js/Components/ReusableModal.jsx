@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { Fragment, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 const ReusableModal = ({
     isOpen,
@@ -9,12 +10,12 @@ const ReusableModal = ({
     size = 'md', // 'sm', 'md', 'lg', 'xl'
     showCloseButton = true,
     closeOnBackdrop = true,
-    className = ''
+    className = '',
+    showHeader = true,
 }) => {
-    // Handle escape key
     useEffect(() => {
-        const handleEscape = (e) => {
-            if (e.key === 'Escape' && isOpen) {
+        const handleEscape = (event) => {
+            if (event.key === 'Escape' && isOpen) {
                 onClose();
             }
         };
@@ -26,11 +27,13 @@ const ReusableModal = ({
 
         return () => {
             document.removeEventListener('keydown', handleEscape);
-            document.body.style.overflow = 'unset';
+            document.body.style.overflow = '';
         };
     }, [isOpen, onClose]);
 
-    if (!isOpen) return null;
+    if (!isOpen) {
+        return null;
+    }
 
     const getTypeStyles = () => {
         switch (type) {
@@ -43,7 +46,7 @@ const ReusableModal = ({
                     ),
                     iconBg: 'bg-green-100',
                     borderColor: 'border-green-200',
-                    titleColor: 'text-green-800'
+                    titleColor: 'text-green-800',
                 };
             case 'error':
                 return {
@@ -54,7 +57,7 @@ const ReusableModal = ({
                     ),
                     iconBg: 'bg-red-100',
                     borderColor: 'border-red-200',
-                    titleColor: 'text-red-800'
+                    titleColor: 'text-red-800',
                 };
             case 'warning':
                 return {
@@ -65,7 +68,7 @@ const ReusableModal = ({
                     ),
                     iconBg: 'bg-yellow-100',
                     borderColor: 'border-yellow-200',
-                    titleColor: 'text-yellow-800'
+                    titleColor: 'text-yellow-800',
                 };
             case 'info':
                 return {
@@ -76,14 +79,14 @@ const ReusableModal = ({
                     ),
                     iconBg: 'bg-blue-100',
                     borderColor: 'border-blue-200',
-                    titleColor: 'text-blue-800'
+                    titleColor: 'text-blue-800',
                 };
             default:
                 return {
                     icon: null,
                     iconBg: 'bg-gray-100',
                     borderColor: 'border-gray-200',
-                    titleColor: 'text-gray-800'
+                    titleColor: 'text-gray-800',
                 };
         }
     };
@@ -93,62 +96,74 @@ const ReusableModal = ({
             case 'sm':
                 return 'max-w-md';
             case 'md':
-                return 'max-w-lg';
+                return 'max-w-xl';
             case 'lg':
-                return 'max-w-2xl';
+                return 'max-w-3xl';
             case 'xl':
-                return 'max-w-4xl';
+                return 'max-w-5xl';
             default:
-                return 'max-w-lg';
+                return 'max-w-xl';
         }
     };
 
     const typeStyles = getTypeStyles();
     const sizeStyles = getSizeStyles();
 
-    const handleBackdropClick = (e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) {
+    const handleBackdropClick = (event) => {
+        if (closeOnBackdrop && event.target === event.currentTarget) {
             onClose();
         }
     };
 
-    return (
-        <div
-            className="fixed inset-0 bg-black bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4"
-            onClick={handleBackdropClick}
-        >
-            <div className={`relative bg-white rounded-lg shadow-xl w-full ${sizeStyles} ${className}`}>
-                {/* Header */}
-                <div className={`flex items-center justify-between p-6 border-b ${typeStyles.borderColor}`}>
-                    <div className="flex items-center space-x-3 space-x-reverse">
-                        {typeStyles.icon && (
-                            <div className={`p-2 rounded-full ${typeStyles.iconBg}`}>
-                                {typeStyles.icon}
+    const modalContent = (
+        <div className="fixed inset-0 z-[1000]" role="dialog" aria-modal="true">
+            <div
+                className="absolute inset-0 bg-black/60 backdrop-blur-[1px]"
+                onClick={handleBackdropClick}
+            />
+            <div className="absolute inset-0 flex items-center justify-center">
+                <div
+                    className={`relative mx-4 sm:mx-6 my-6 sm:my-10 w-full ${sizeStyles} ${className}`}
+                >
+                    <div className={`flex h-full max-h-[92vh] flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl`}>
+                        {showHeader && (
+                            <div className={`flex items-start justify-between gap-4 border-b px-6 py-5 ${typeStyles.borderColor}`}>
+                            <div className="flex items-center gap-3">
+                                {typeStyles.icon && (
+                                    <div className={`p-2 rounded-full ${typeStyles.iconBg}`}>
+                                        {typeStyles.icon}
+                                    </div>
+                                )}
+                                <h3 className={`text-lg font-semibold ${typeStyles.titleColor}`}>
+                                    {title}
+                                </h3>
                             </div>
-                        )}
-                        <h3 className={`text-lg font-semibold ${typeStyles.titleColor}`}>
-                            {title}
-                        </h3>
-                    </div>
-                    {showCloseButton && (
-                        <button
-                            onClick={onClose}
-                            className="text-gray-400 hover:text-gray-600 transition-colors"
-                        >
-                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                        </button>
-                    )}
-                </div>
+                            {showCloseButton && (
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    className="rounded-full p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                >
+                                    <span className="sr-only">بستن</span>
+                                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                    </svg>
+                                </button>
+                            )}
+                        </div>
+                       )}
 
-                {/* Content */}
-                <div className="p-6">
-                    {children}
+                        {/* content */}
+                        <div className="overflow-y-auto px-6 py-5">
+                            {children}
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
     );
+
+    return createPortal(<Fragment>{modalContent}</Fragment>, document.body);
 };
 
 export default ReusableModal;

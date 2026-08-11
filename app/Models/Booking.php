@@ -7,8 +7,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
+use Carbon\Carbon;
 use App\Traits\Auditable;
 use App\Models\TripSeat;
+use App\Models\Company;
+use App\Models\WalletTransaction;
+use App\Models\User;
+use App\Models\BookingEvent;
+use App\Services\ScheduleService;
 
 class Booking extends Model
 {
@@ -16,6 +22,7 @@ class Booking extends Model
 
     protected $fillable = [
         'agency_id',
+        'operator_id',
         'trip_id',
         'seat_id',
         'passenger_name',
@@ -27,28 +34,37 @@ class Booking extends Model
         'passenger_address',
         'emergency_contact_name',
         'emergency_contact_phone',
+        'contact_phone',
         'booking_reference',
+        'idempotency_key',
         'pnr',
         'pnr_code',
         'qr_code',
         'qr_code_data',
+        'qr_signature',
         'total_amount',
         'discount_amount',
         'tax_amount',
         'final_amount',
+        'fare_breakdown',
         'status',
         'booking_type',
         'special_requirements',
+        'notes',
         'seat_preferences',
         'payment_method',
         'payment_status',
         'payment_reference',
+        'financial_status',
+        'wallet_transaction_id',
         'booking_metadata',
         'booking_source',
         'booking_channel',
         'booking_ip',
         'user_agent',
         'booking_date',
+        'issued_at',
+        'printed_at',
         'confirmed_at',
         'cancelled_at',
         'completed_at',
@@ -60,7 +76,9 @@ class Booking extends Model
         'group_size',
         'agency_commission',
         'company_commission',
+        'settlement_run_id',
         'created_by',
+        'issued_by',
         'updated_by',
         'confirmed_by',
         'cancelled_by',
@@ -76,6 +94,8 @@ class Booking extends Model
         'agency_commission' => 'decimal:2',
         'company_commission' => 'decimal:2',
         'booking_date' => 'datetime',
+        'issued_at' => 'datetime',
+        'printed_at' => 'datetime',
         'passenger_birth_date' => 'date',
         'confirmed_at' => 'datetime',
         'cancelled_at' => 'datetime',
@@ -83,11 +103,30 @@ class Booking extends Model
         'expires_at' => 'datetime',
         'seat_preferences' => 'array',
         'booking_metadata' => 'array',
+        'fare_breakdown' => 'array',
     ];
+
+    protected static function booted(): void
+    {
+        static::created(function (Booking $booking) {
+            if ($booking->trip_id) {
+                $trip = Trip::find($booking->trip_id);
+
+                if ($trip) {
+                    app(ScheduleService::class)->markTripAsPermanent($trip);
+                }
+            }
+        });
+    }
 
     public function agency(): BelongsTo
     {
         return $this->belongsTo(Agency::class);
+    }
+
+    public function operator(): BelongsTo
+    {
+        return $this->belongsTo(Company::class, 'operator_id');
     }
 
     public function trip(): BelongsTo
@@ -103,6 +142,16 @@ class Booking extends Model
     public function tripSeat(): BelongsTo
     {
         return $this->belongsTo(TripSeat::class, 'seat_id');
+    }
+
+    public function walletTransaction(): BelongsTo
+    {
+        return $this->belongsTo(WalletTransaction::class, 'wallet_transaction_id');
+    }
+
+    public function issuedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'issued_by');
     }
 
     public function manifest(): HasOne
@@ -281,7 +330,11 @@ class Booking extends Model
             return null;
         }
 
-        return $this->passenger_birth_date->diffInYears(now());
+        $birthDate = $this->passenger_birth_date instanceof Carbon
+            ? $this->passenger_birth_date
+            : Carbon::parse($this->passenger_birth_date);
+
+        return $birthDate->diffInYears(now());
     }
 
     public function getPassengerCategory(): string
@@ -411,15 +464,15 @@ class Booking extends Model
         return base64_encode(json_encode($payload));
     }
 
-    public function signQrPayload($payload = null)
+    public function signQrPayload($payload = null): string
     {
         $payload = $payload ?? $this->generateQrPayload();
-        $secret = config('ticketing.qr_secret');
+        $secret = config('ticketing.qr_secret', config('app.key'));
 
         return hash_hmac('sha256', $payload, $secret);
     }
 
-    public function verifyQrSignature($payload, $signature)
+    public function verifyQrSignature($payload, $signature): bool
     {
         $expectedSignature = $this->signQrPayload($payload);
         return hash_equals($expectedSignature, $signature);
@@ -434,7 +487,7 @@ class Booking extends Model
     {
         $this->update(['status' => 'used']);
 
-        BookingEvent::logUsed($this->id, $scannerId, $location);
+        BookingEvent::logUsed($this->getKey(), $scannerId, $location);
     }
 
     public function refund($amount = null, $reason = null)
@@ -444,6 +497,7 @@ class Booking extends Model
         }
 
         $refundAmount = $amount ?? $this->total_amount;
+        $bookingId = $this->getKey();
 
         $this->update([
             'status' => 'refunded',
@@ -452,7 +506,7 @@ class Booking extends Model
             'refund_reason' => $reason
         ]);
 
-        BookingEvent::logRefunded($this->id, auth()->id() ?? 0, $refundAmount, $reason);
+        BookingEvent::logRefunded($bookingId, auth()->id() ?? 0, $refundAmount, $reason);
 
         return true;
     }

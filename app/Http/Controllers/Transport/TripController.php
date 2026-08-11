@@ -13,15 +13,22 @@ use App\Models\TripSchedule;
 use App\Models\VehicleType;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\View;
+use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
+use Mpdf\Mpdf;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Pagination\LengthAwarePaginator;
+use App\Services\ManifestFormatter;
 
 class TripController extends Controller
 {
     public function upcoming(Request $request)
     {
-        $companyId = auth()->user()->company_id;
+        $companyId = Auth::user()->company_id;
 
         // Get filter parameters
         $search = $request->get('search', '');
@@ -32,10 +39,20 @@ class TripController extends Controller
         $sortBy = $request->get('sort_by', 'departure_date');
         $sortOrder = $request->get('sort_order', 'asc');
 
-        // Build query - include cancelled trips for today and future dates
+        $now = now();
+        $today = $now->toDateString();
+        $currentTime = $now->format('H:i:s');
+
+        // Build query - include trips from later today and future dates
         $query = Trip::with(['route.originCity', 'route.destinationCity', 'vehicle', 'tripSeats', 'schedule'])
             ->where('company_id', $companyId)
-            ->where('departure_date', '>=', now()->toDateString());
+            ->where(function($builder) use ($today, $currentTime) {
+                $builder->where('departure_date', '>', $today)
+                    ->orWhere(function($sameDayQuery) use ($today, $currentTime) {
+                        $sameDayQuery->whereDate('departure_date', $today)
+                            ->where('departure_time', '>=', $currentTime);
+                    });
+            });
 
         // Apply search filter
         if (!empty($search)) {
@@ -90,20 +107,25 @@ class TripController extends Controller
             ->get();
 
         // Calculate statistics
+        $upcomingBaseQuery = Trip::where('company_id', $companyId)
+            ->where(function($builder) use ($today, $currentTime) {
+                $builder->where('departure_date', '>', $today)
+                    ->orWhere(function($sameDayQuery) use ($today, $currentTime) {
+                        $sameDayQuery->whereDate('departure_date', $today)
+                            ->where('departure_time', '>=', $currentTime);
+                    });
+            });
+
         $stats = [
-            'total' => Trip::where('company_id', $companyId)
-                ->where('departure_date', '>=', now()->toDateString())
-                ->count(),
-            'active' => Trip::where('company_id', $companyId)
-                ->where('departure_date', '>=', now()->toDateString())
+            'total' => (clone $upcomingBaseQuery)->count(),
+            'active' => (clone $upcomingBaseQuery)
                 ->where('status', 'active')
                 ->count(),
             'today' => Trip::where('company_id', $companyId)
-                ->whereDate('departure_date', now()->toDateString())
+                ->whereDate('departure_date', $today)
+                ->where('departure_time', '>=', $currentTime)
                 ->count(),
-            'avg_occupancy' => Trip::where('company_id', $companyId)
-                ->where('departure_date', '>=', now()->toDateString())
-                ->get()
+            'avg_occupancy' => (clone $upcomingBaseQuery)->get()
                 ->avg(function($trip) {
                     return $trip->total_seats > 0
                         ? round((($trip->total_seats - $trip->available_seats) / $trip->total_seats) * 100, 1)
@@ -135,9 +157,625 @@ class TripController extends Controller
         ]);
     }
 
+    public function statusIndex(Request $request)
+    {
+        $companyId = Auth::user()->company_id;
+
+        $search = $request->get('search', '');
+        $routeFilter = $request->get('route', 'all');
+        $statusFilter = $request->get('live_status', 'all');
+        $perPage = max((int) $request->get('per_page', 15), 1);
+
+        $defaultFrom = now()->subDays(2)->toDateString();
+        $defaultTo = now()->addDay()->toDateString();
+
+        $dateFrom = $request->get('date_from', $defaultFrom);
+        $dateTo = $request->get('date_to', $defaultTo);
+
+        $baseQuery = Trip::with([
+                'route.originCity',
+                'route.destinationCity',
+                'vehicle',
+                'latestScanLog',
+            ])
+            ->where('company_id', $companyId)
+            ->whereHas('bookings', function($query) {
+                $query->whereIn('status', ['pending', 'confirmed', 'completed']);
+            })
+            ->withCount([
+                'bookings as passengers_count' => function($query) {
+                    $query->whereIn('status', ['pending', 'confirmed', 'completed']);
+                },
+                'bookings as confirmed_passengers_count' => function($query) {
+                    $query->whereIn('status', ['confirmed', 'completed']);
+                },
+                'bookings as pending_passengers_count' => function($query) {
+                    $query->where('status', 'pending');
+                },
+                'bookings as cancelled_passengers_count' => function($query) {
+                    $query->where('status', 'cancelled');
+                },
+            ]);
+
+        if (!empty($search)) {
+            $baseQuery->where(function($q) use ($search) {
+                $q->where('bus_number', 'like', "%{$search}%")
+                  ->orWhere('bus_type', 'like', "%{$search}%")
+                  ->orWhere('trip_code', 'like', "%{$search}%")
+                  ->orWhereHas('route', function($routeQuery) use ($search) {
+                      $routeQuery->whereHas('originCity', function($cityQuery) use ($search) {
+                          $cityQuery->where('name', 'like', "%{$search}%");
+                      })->orWhereHas('destinationCity', function($cityQuery) use ($search) {
+                          $cityQuery->where('name', 'like', "%{$search}%");
+                      });
+                  });
+            });
+        }
+
+        if ($routeFilter !== 'all') {
+            $baseQuery->where('route_id', $routeFilter);
+        }
+
+        if (!empty($dateFrom)) {
+            $baseQuery->whereDate('departure_date', '>=', $dateFrom);
+        }
+
+        if (!empty($dateTo)) {
+            $baseQuery->whereDate('departure_date', '<=', $dateTo);
+        }
+
+        $tripsCollection = $baseQuery
+            ->orderBy('departure_date')
+            ->orderBy('departure_time')
+            ->get();
+
+        $now = Carbon::now();
+
+        $transformed = $tripsCollection->map(function(Trip $trip) use ($now) {
+            return $this->transformTripForStatus($trip, $now);
+        });
+
+        if ($statusFilter !== 'all') {
+            $transformed = $transformed->filter(function(array $trip) use ($statusFilter) {
+                return ($trip['live_status']['key'] ?? 'unknown') === $statusFilter;
+            })->values();
+        }
+
+        $statusSummary = $transformed
+            ->groupBy(function(array $trip) {
+                return $trip['live_status']['key'] ?? 'unknown';
+            })
+            ->map(function($items, $key) {
+                $first = $items->first();
+
+                return [
+                    'key' => $key,
+                    'label' => $first['live_status']['label'] ?? 'نامشخص',
+                    'count' => $items->count(),
+                ];
+            })
+            ->values()
+            ->toArray();
+
+        $totalPassengers = (int) $transformed->sum('passengers_count');
+        $totalTrips = $transformed->count();
+
+        $page = max((int) $request->get('page', 1), 1);
+
+        $currentPageItems = $transformed->forPage($page, $perPage)->values();
+
+        $paginator = new LengthAwarePaginator(
+            $currentPageItems,
+            $totalTrips,
+            $perPage,
+            $page,
+            [
+                'path' => $request->url(),
+                'query' => $request->query(),
+            ]
+        );
+
+        $paginator->appends($request->query());
+
+        $routes = Route::with(['originCity', 'destinationCity'])
+            ->where('company_id', $companyId)
+            ->where('is_active', true)
+            ->get();
+
+        return Inertia::render('Transport/Trips/Status/Index', [
+            'trips' => $paginator,
+            'routes' => $routes,
+            'stats' => [
+                'total_trips' => $totalTrips,
+                'total_passengers' => $totalPassengers,
+                'status_breakdown' => $statusSummary,
+            ],
+            'filters' => [
+                'search' => $search,
+                'route' => $routeFilter,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+                'live_status' => $statusFilter,
+                'per_page' => $perPage,
+            ],
+            'now' => $now->toDateTimeString(),
+        ]);
+    }
+
+    public function statusShow(Request $request, Trip $trip)
+    {
+        $companyId = Auth::user()->company_id;
+
+        if ($trip->company_id !== $companyId) {
+            abort(403, 'شما دسترسی به این سفر ندارید.');
+        }
+
+        $trip->load([
+            'route.originCity',
+            'route.destinationCity',
+            'vehicle',
+            'driver',
+            'coDriver',
+            'latestScanLog',
+            'bookings' => function($query) {
+                $query->select([
+                        'id',
+                        'trip_id',
+                        'passenger_name',
+                        'status',
+                        'seat_id',
+                        'booking_reference',
+                        'pnr_code',
+                        'pnr',
+                        'contact_phone',
+                        'group_booking_id',
+                        'group_size',
+                        'booking_metadata',
+                        'final_amount',
+                        'payment_status',
+                        'agency_id',
+                        'created_at'
+                    ])
+                    ->whereIn('status', ['pending', 'confirmed', 'completed'])
+                    ->with([
+                        'tripSeat:id,trip_id,seat_no',
+                        'seat:id,seat_number,seat_type',
+                        'agency:id,name'
+                    ])
+                    ->orderBy('created_at', 'asc');
+            },
+        ]);
+
+        $trip->bookings->transform(function($booking) {
+            if ($booking->tripSeat) {
+                $booking->seat_display = $booking->tripSeat->seat_no;
+            } elseif ($booking->seat) {
+                $booking->seat_display = $booking->seat->seat_number ?? $booking->seat->seat_no ?? 'نامشخص';
+            } else {
+                $booking->seat_display = 'نامشخص';
+            }
+
+            $booking->all_seats = static::resolveSeatNumbersForBooking($booking);
+
+            return $booking;
+        });
+
+        $passengerGroupsCollection = $trip->bookings->map(function($booking) {
+            $passengers = static::buildPassengerEntriesForBooking($booking);
+            $seatNumbers = static::resolveSeatNumbersForBooking($booking);
+            $count = count($passengers) ?: ($booking->group_size ?? 1) ?: 1;
+
+            return [
+                'id' => $booking->id,
+                'pnr' => $booking->pnr_code ?? $booking->pnr ?? null,
+                'booking_reference' => $booking->booking_reference,
+                'passengers' => $passengers,
+                'seat_numbers' => $seatNumbers,
+                'count' => $count,
+                'status' => $booking->status,
+                'payment_status' => $booking->payment_status,
+                'contact_phone' => $booking->contact_phone,
+                'agency' => optional($booking->agency)->name,
+                'created_at' => optional($booking->created_at)->toDateTimeString(),
+            ];
+        })->values();
+
+        $trip->passengers_count = (int) $passengerGroupsCollection->sum('count');
+        $trip->confirmed_passengers_count = (int) $passengerGroupsCollection
+            ->filter(function ($group) {
+                return in_array($group['status'], ['confirmed', 'completed'], true);
+            })
+            ->sum('count');
+        $trip->pending_passengers_count = (int) $passengerGroupsCollection
+            ->filter(function ($group) {
+                return $group['status'] === 'pending';
+            })
+            ->sum('count');
+
+        $now = Carbon::now();
+        $tripSummary = $this->transformTripForStatus($trip, $now);
+
+        $scanLogModels = $trip->scanLogs()
+            ->with([
+                'booking:id,trip_id,passenger_name,seat_id,status',
+                'booking.tripSeat:id,trip_id,seat_no',
+            ])
+            ->orderBy('scanned_at')
+            ->get();
+
+        $scanLogs = $scanLogModels->map(function($log) {
+            return [
+                'id' => $log->id,
+                'passenger_name' => $log->booking->passenger_name ?? null,
+                'seat_no' => $log->booking->tripSeat->seat_no ?? null,
+                'scanner_type' => $log->scanner_type,
+                'scanner_label' => $log->scanner_type_label,
+                'latitude' => $log->latitude,
+                'longitude' => $log->longitude,
+                'location_name' => $log->location_name,
+                'scanned_at' => optional($log->scanned_at)->toDateTimeString(),
+                'has_coordinates' => $log->latitude !== null && $log->longitude !== null,
+            ];
+        })->values();
+
+        $routePath = $this->buildRoutePath($trip, $scanLogModels);
+
+        $passengerGroups = $passengerGroupsCollection
+            ->map(function ($group) {
+                $group['seat_numbers'] = array_values($group['seat_numbers'] ?? []);
+                $group['passengers'] = array_values($group['passengers'] ?? []);
+                return $group;
+            })
+            ->all();
+
+        return Inertia::render('Transport/Trips/Status/Show', [
+            'trip' => $tripSummary,
+            'passengerGroups' => $passengerGroups,
+            'scanLogs' => $scanLogs,
+            'routePath' => $routePath,
+        ]);
+    }
+
+    private function transformTripForStatus(Trip $trip, Carbon $now): array
+    {
+        $departureDate = $trip->departure_date instanceof Carbon
+            ? $trip->departure_date->toDateString()
+            : $trip->departure_date;
+
+        $rawDepartureTime = $trip->getRawOriginal('departure_time') ?? ($trip->departure_time instanceof Carbon
+            ? $trip->departure_time->format('H:i:s')
+            : $trip->departure_time);
+
+        $rawArrivalTime = $trip->getRawOriginal('arrival_time') ?? ($trip->arrival_time instanceof Carbon
+            ? $trip->arrival_time->format('H:i:s')
+            : $trip->arrival_time);
+
+        $departureDateTime = ($departureDate && $rawDepartureTime)
+            ? Carbon::parse("{$departureDate} {$rawDepartureTime}")
+            : null;
+
+        $arrivalDateTime = ($departureDate && $rawArrivalTime)
+            ? Carbon::parse("{$departureDate} {$rawArrivalTime}")
+            : null;
+
+        if ($arrivalDateTime && $departureDateTime && $arrivalDateTime->lt($departureDateTime)) {
+            $arrivalDateTime = $arrivalDateTime->addDay();
+        }
+
+        $boardingMinutes = $trip->boarding_time_minutes ?? 15;
+        $boardingStart = $departureDateTime
+            ? $departureDateTime->copy()->subMinutes($boardingMinutes)
+            : null;
+
+        $liveStatus = $this->calculateTripLiveStatus($trip, $now, $departureDateTime, $arrivalDateTime, $boardingStart);
+
+        $latestScan = $trip->latestScanLog;
+
+        $occupiedSeats = max(0, ($trip->total_seats ?? 0) - ($trip->available_seats ?? 0));
+        $occupancyRate = ($trip->total_seats ?? 0) > 0
+            ? round(($occupiedSeats / $trip->total_seats) * 100, 1)
+            : null;
+
+        $route = $trip->route;
+        $originCity = optional($route)->originCity;
+        $destinationCity = optional($route)->destinationCity;
+        $vehicle = optional($trip->vehicle);
+
+        return [
+            'id' => $trip->id,
+            'trip_code' => $trip->trip_code,
+            'trip_title' => $trip->trip_title,
+            'bus_number' => $trip->bus_number,
+            'bus_type' => $trip->bus_type,
+            'route' => [
+                'id' => $trip->route_id,
+                'name' => $route
+                    ? sprintf(
+                        '%s ← %s',
+                        $destinationCity->name ?? 'نامشخص',
+                        $originCity->name ?? 'نامشخص'
+                    )
+                    : null,
+                'origin' => [
+                    'name' => $originCity->name ?? null,
+                    'latitude' => $originCity->latitude ?? null,
+                    'longitude' => $originCity->longitude ?? null,
+                ],
+                'destination' => [
+                    'name' => $destinationCity->name ?? null,
+                    'latitude' => $destinationCity->latitude ?? null,
+                    'longitude' => $destinationCity->longitude ?? null,
+                ],
+            ],
+            'vehicle' => [
+                'id' => $vehicle->id ?? null,
+                'model' => $vehicle->model ?? null,
+                'plate_number' => $vehicle->plate_number ?? null,
+            ],
+            'departure_date' => $departureDate,
+            'departure_time' => $departureDateTime?->format('H:i'),
+            'arrival_time' => $arrivalDateTime?->format('H:i'),
+            'departure_datetime' => $departureDateTime?->toDateTimeString(),
+            'arrival_estimated_datetime' => $arrivalDateTime?->toDateTimeString(),
+            'boarding_start' => $boardingStart?->toDateTimeString(),
+            'boarding_time_minutes' => $boardingMinutes,
+            'total_seats' => $trip->total_seats,
+            'available_seats' => $trip->available_seats,
+            'passengers_count' => (int) ($trip->passengers_count ?? 0),
+            'confirmed_passengers_count' => (int) ($trip->confirmed_passengers_count ?? 0),
+            'pending_passengers_count' => (int) ($trip->pending_passengers_count ?? 0),
+            'occupancy_rate' => $occupancyRate,
+            'status_raw' => $trip->status,
+            'live_status' => $liveStatus,
+            'latest_scan' => $latestScan ? [
+                'id' => $latestScan->id,
+                'latitude' => $latestScan->latitude,
+                'longitude' => $latestScan->longitude,
+                'location_name' => $latestScan->location_name,
+                'scanned_at' => optional($latestScan->scanned_at)->toDateTimeString(),
+                'scanner_type' => $latestScan->scanner_type,
+                'scanner_label' => $latestScan->scanner_type_label,
+            ] : null,
+            'has_live_tracking' => $latestScan && $latestScan->latitude !== null && $latestScan->longitude !== null,
+        ];
+    }
+
+    private function calculateTripLiveStatus(
+        Trip $trip,
+        Carbon $now,
+        ?Carbon $departureDateTime,
+        ?Carbon $arrivalDateTime,
+        ?Carbon $boardingStart
+    ): array {
+        $statuses = [
+            'draft' => [
+                'label' => 'پیش‌نویس',
+                'badge_class' => 'bg-gray-100 text-gray-700',
+                'description' => 'این سفر هنوز منتشر نشده است.',
+            ],
+            'cancelled' => [
+                'label' => 'لغو شده',
+                'badge_class' => 'bg-red-100 text-red-700',
+                'description' => 'سفر لغو شده است و اجرا نخواهد شد.',
+            ],
+            'upcoming' => [
+                'label' => 'آماده حرکت',
+                'badge_class' => 'bg-blue-100 text-blue-700',
+                'description' => 'سفر برنامه‌ریزی شده و هنوز شروع نشده است.',
+            ],
+            'boarding' => [
+                'label' => 'چک‌این در جریان',
+                'badge_class' => 'bg-indigo-100 text-indigo-700',
+                'description' => 'فرآیند چک‌این و سوار شدن مسافران در حال انجام است.',
+            ],
+            'in_progress' => [
+                'label' => 'در مسیر',
+                'badge_class' => 'bg-green-100 text-green-700',
+                'description' => 'سفر در حال انجام است.',
+            ],
+            'completed' => [
+                'label' => 'اتمام یافته',
+                'badge_class' => 'bg-gray-100 text-gray-600',
+                'description' => 'سفر به مقصد رسیده است.',
+            ],
+            'unknown' => [
+                'label' => 'نامشخص',
+                'badge_class' => 'bg-yellow-100 text-yellow-700',
+                'description' => 'وضعیت سفر مشخص نیست.',
+            ],
+        ];
+
+        if ($trip->status === 'draft') {
+            return array_merge(['key' => 'draft'], $statuses['draft']);
+        }
+
+        if ($trip->status === 'cancelled') {
+            return array_merge(['key' => 'cancelled'], $statuses['cancelled']);
+        }
+
+        if ($trip->status === 'completed') {
+            return array_merge(['key' => 'completed'], $statuses['completed']);
+        }
+
+        if (!$departureDateTime) {
+            return array_merge(['key' => 'unknown'], $statuses['unknown']);
+        }
+
+        if ($arrivalDateTime && $now->greaterThanOrEqualTo($arrivalDateTime)) {
+            return array_merge(['key' => 'completed'], $statuses['completed']);
+        }
+
+        if ($boardingStart && $now->lessThan($boardingStart)) {
+            return array_merge(['key' => 'upcoming'], $statuses['upcoming']);
+        }
+
+        if ($boardingStart && $now->between($boardingStart, $departureDateTime)) {
+            return array_merge(['key' => 'boarding'], $statuses['boarding']);
+        }
+
+        if ($arrivalDateTime && $now->between($departureDateTime, $arrivalDateTime)) {
+            return array_merge(['key' => 'in_progress'], $statuses['in_progress']);
+        }
+
+        if ($now->greaterThanOrEqualTo($departureDateTime)) {
+            return array_merge(['key' => 'in_progress'], $statuses['in_progress']);
+        }
+
+        return array_merge(['key' => 'upcoming'], $statuses['upcoming']);
+    }
+
+    private function buildRoutePath(Trip $trip, $scanLogs): array
+    {
+        $origin = null;
+        $destination = null;
+        $polylinePoints = collect();
+        $viaPoints = collect();
+        $checkpointPoints = collect();
+
+        $route = $trip->route;
+
+        if ($route && $route->originCity && $route->originCity->latitude !== null && $route->originCity->longitude !== null) {
+            $origin = [
+                'lat' => (float) $route->originCity->latitude,
+                'lng' => (float) $route->originCity->longitude,
+                'label' => $route->originCity->name,
+            ];
+            $polylinePoints->push([
+                'lat' => $origin['lat'],
+                'lng' => $origin['lng'],
+            ]);
+        }
+
+        $viaPointsRaw = $route ? ($route->via_points ?? []) : [];
+        if (is_string($viaPointsRaw)) {
+            $decoded = json_decode($viaPointsRaw, true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                $viaPointsRaw = $decoded;
+            } else {
+                $viaPointsRaw = [];
+            }
+        }
+
+        if (is_array($viaPointsRaw)) {
+            foreach ($viaPointsRaw as $index => $point) {
+                $lat = $point['lat'] ?? $point['latitude'] ?? null;
+                $lng = $point['lng'] ?? $point['longitude'] ?? null;
+
+                if ($lat !== null && $lng !== null) {
+                    $viaPoint = [
+                        'lat' => (float) $lat,
+                        'lng' => (float) $lng,
+                        'label' => $point['name'] ?? ('نقطه عبوری ' . ($index + 1)),
+                    ];
+
+                    $viaPoints->push($viaPoint);
+                    $polylinePoints->push([
+                        'lat' => $viaPoint['lat'],
+                        'lng' => $viaPoint['lng'],
+                    ]);
+                }
+            }
+        }
+
+        if ($route && $route->destinationCity && $route->destinationCity->latitude !== null && $route->destinationCity->longitude !== null) {
+            $destination = [
+                'lat' => (float) $route->destinationCity->latitude,
+                'lng' => (float) $route->destinationCity->longitude,
+                'label' => $route->destinationCity->name,
+            ];
+            $polylinePoints->push([
+                'lat' => $destination['lat'],
+                'lng' => $destination['lng'],
+            ]);
+        }
+
+        collect($scanLogs)->each(function($log) use ($checkpointPoints) {
+            if ($log->latitude !== null && $log->longitude !== null) {
+                $checkpointPoints->push([
+                    'lat' => (float) $log->latitude,
+                    'lng' => (float) $log->longitude,
+                    'label' => $log->location_name ?? 'نقطه ثبت شده',
+                    'scanned_at' => optional($log->scanned_at)->toDateTimeString(),
+                    'scanner_type' => $log->scanner_type,
+                    'scanner_label' => $log->scanner_type_label,
+                    'passenger_name' => $log->booking->passenger_name ?? null,
+                ]);
+            }
+        });
+
+        $officialPolyline = [];
+        if ($origin && $destination) {
+            $officialPolyline = $this->fetchOfficialRoutePath($origin, $destination, $viaPoints);
+            if (!empty($officialPolyline)) {
+                $polylinePoints = collect($officialPolyline);
+            }
+        }
+
+        return [
+            'origin' => $origin,
+            'destination' => $destination,
+            'via' => $viaPoints->values()->all(),
+            'polyline' => $polylinePoints->values()->all(),
+            'checkpoints' => $checkpointPoints->values()->all(),
+        ];
+    }
+
+    private function fetchOfficialRoutePath(array $origin, array $destination, \Illuminate\Support\Collection $viaPoints): array
+    {
+        try {
+            $waypoints = collect([$origin])
+                ->merge($viaPoints->take(20))
+                ->push($destination)
+                ->filter(fn($point) => isset($point['lat'], $point['lng']))
+                ->values();
+
+            if ($waypoints->count() < 2) {
+                return [];
+            }
+
+            $coordinateString = $waypoints
+                ->map(fn($point) => number_format((float) $point['lng'], 6, '.', '') . ',' . number_format((float) $point['lat'], 6, '.', ''))
+                ->implode(';');
+
+            $response = Http::timeout(10)
+                ->retry(1, 250)
+                ->get("https://router.project-osrm.org/route/v1/driving/{$coordinateString}", [
+                    'overview' => 'full',
+                    'geometries' => 'geojson',
+                ]);
+
+            if (!$response->successful()) {
+                return [];
+            }
+
+            $data = $response->json();
+
+            if (empty($data['routes'][0]['geometry']['coordinates'])) {
+                return [];
+            }
+
+            return collect($data['routes'][0]['geometry']['coordinates'])
+                ->map(function($coordinate) {
+                    return [
+                        'lat' => isset($coordinate[1]) ? (float) $coordinate[1] : null,
+                        'lng' => isset($coordinate[0]) ? (float) $coordinate[0] : null,
+                    ];
+                })
+                ->filter(fn($point) => $point['lat'] !== null && $point['lng'] !== null)
+                ->values()
+                ->all();
+        } catch (\Throwable $exception) {
+            Log::warning('Failed to fetch official route path', [
+                'message' => $exception->getMessage(),
+            ]);
+
+            return [];
+        }
+    }
+
     public function cancelled(Request $request)
     {
-        $companyId = auth()->user()->company_id;
+        $companyId = Auth::user()->company_id;
 
         // Get filter parameters
         $search = $request->get('search', '');
@@ -557,19 +1195,81 @@ class TripController extends Controller
 
     public function showCancelForm()
     {
-        $companyId = auth()->user()->company_id;
+        $companyId = Auth::user()->company_id;
+
+        $now = now();
+        $today = $now->toDateString();
+        $currentTime = $now->format('H:i:s');
 
         // Get upcoming trips that can be cancelled (for cancel form)
-        $upcomingTripsForCancel = Trip::with(['route.originCity', 'route.destinationCity', 'bookings'])
+        $rawUpcomingTrips = Trip::with(['route.originCity', 'route.destinationCity', 'schedule'])
             ->where('company_id', $companyId)
-            ->where('departure_date', '>=', now()->toDateString())
+            ->where(function($builder) use ($today, $currentTime) {
+                $builder->where('departure_date', '>', $today)
+                    ->orWhere(function($sameDayQuery) use ($today, $currentTime) {
+                        $sameDayQuery->whereDate('departure_date', $today)
+                            ->where('departure_time', '>=', $currentTime);
+                    });
+            })
             ->where('status', '!=', 'cancelled')
             ->orderBy('departure_date', 'asc')
             ->orderBy('departure_time', 'asc')
-            ->limit(200)
-            ->get()
-            ->map(function($trip) {
-                $bookingsCount = $trip->bookings()->whereIn('status', ['pending', 'confirmed'])->count();
+            ->withCount([
+                'bookings as active_bookings_count' => function($query) {
+                    $query->whereIn('status', ['pending', 'confirmed']);
+                }
+            ])
+            ->get();
+
+        $seenSchedules = [];
+        $seenComposite = [];
+
+        $filteredTrips = $rawUpcomingTrips
+            ->sortBy(function($trip) {
+                return sprintf(
+                    '%s_%s_%s',
+                    $trip->departure_date ?? '9999-12-31',
+                    $trip->departure_time ?? '23:59:59',
+                    $trip->id
+                );
+            })
+            ->filter(function($trip) use (&$seenSchedules, &$seenComposite) {
+                if ($trip->schedule_id) {
+                    if (in_array($trip->schedule_id, $seenSchedules, true)) {
+                        return false;
+                    }
+
+                    $seenSchedules[] = $trip->schedule_id;
+                    return true;
+                }
+
+                $compositeKey = implode('|', [
+                    $trip->route_id ?? $trip->route?->id ?? 'unknown-route',
+                    $trip->departure_date ?? '',
+                    $trip->departure_time ?? '',
+                    $trip->bus_number ?? '',
+                ]);
+
+                if (in_array($compositeKey, $seenComposite, true)) {
+                    return false;
+                }
+
+                $seenComposite[] = $compositeKey;
+                return true;
+            })
+            ->values();
+
+        $upcomingTripsForCancel = $filteredTrips->map(function($trip) {
+                $statusLabels = [
+                    'scheduled' => 'برنامه‌ریزی شده',
+                    'active' => 'فعال',
+                    'completed' => 'تکمیل شده',
+                    'cancelled' => 'لغو شده',
+                ];
+
+                $bookingsCount = $trip->active_bookings_count ?? 0;
+                $status = $trip->status ?? 'scheduled';
+
                 return [
                     'id' => $trip->id,
                     'trip_code' => $trip->trip_code,
@@ -583,6 +1283,8 @@ class TripController extends Controller
                     'schedule_id' => $trip->schedule_id,
                     'bookings_count' => $bookingsCount,
                     'can_cancel' => $bookingsCount === 0,
+                    'status' => $status,
+                    'status_label' => $statusLabels[$status] ?? $statusLabels['scheduled'],
                 ];
             });
 
@@ -593,7 +1295,7 @@ class TripController extends Controller
 
     public function create()
     {
-        $companyId = auth()->user()->company_id;
+        $companyId = Auth::user()->company_id;
 
         $routes = Route::with(['originCity', 'destinationCity'])
             ->where('company_id', $companyId)
@@ -668,48 +1370,78 @@ class TripController extends Controller
             'seat_config' => 'nullable|array',
             'seat_config.*' => 'nullable|array',
             'seat_config.*.price' => 'nullable|numeric|min:0',
-            'seat_config.*.type' => 'nullable|string|in:standard,vip,premium,accessible',
+            'seat_config.*.type' => 'nullable|string|in:standard,vip,accessible',
             'seat_config.*.status' => 'nullable|string|in:free,blocked',
         ]);
 
         // Generate trip code
         $tripCode = 'TRP' . date('Ymd') . strtoupper(substr(md5(uniqid()), 0, 4));
 
-        $trip = Trip::create([
-            'company_id' => auth()->user()->company_id,
-            'route_id' => $request->route_id,
-            'vehicle_id' => $request->vehicle_id,
-            'driver_id' => $request->driver_id,
-            'co_driver_id' => $request->co_driver_id,
-            'trip_code' => $tripCode,
-            'bus_number' => $request->bus_number,
-            'bus_type' => $request->bus_type,
-            'departure_time' => $request->departure_time,
-            'arrival_time' => $request->arrival_time,
-            'departure_date' => $request->departure_date ?? now()->toDateString(), // Default to today if not provided
-            'departure_terminal_id' => $request->departure_terminal_id,
-            'arrival_terminal_id' => $request->arrival_terminal_id,
-            'price' => $request->price,
-            'base_price' => $request->base_price ?? $request->price,
-            'child_price' => $request->child_price,
-            'senior_price' => $request->senior_price,
-            'student_price' => $request->student_price,
-            'tax_percentage' => $request->tax_percentage,
-            'agent_commission_percent' => $request->agent_commission_percent,
-            'total_seats' => $request->total_seats,
-            'available_seats' => $request->total_seats,
-            'cancellation_hours' => $request->cancellation_hours ?? 24,
-            'notes_public' => $request->notes_public,
-            'refund_rules' => $request->refund_rules,
-            'trip_type' => $request->trip_type,
-            'trip_title' => $request->trip_title,
-            'notes_internal' => $request->notes_internal,
-            'is_active' => $request->status === 'published',
-            'status' => $request->status === 'published' ? 'scheduled' : 'draft',
-        ]);
+        // CRITICAL FIX: Create trip without triggering TripObserver
+        // We'll create seats manually with custom configuration
+        $trip = Trip::withoutEvents(function () use ($request, $tripCode) {
+            return Trip::create([
+                'company_id' => Auth::user()->company_id,
+                'route_id' => $request->route_id,
+                'vehicle_id' => $request->vehicle_id,
+                'driver_id' => $request->driver_id,
+                'co_driver_id' => $request->co_driver_id,
+                'trip_code' => $tripCode,
+                'bus_number' => $request->bus_number,
+                'bus_type' => $request->bus_type,
+                'departure_time' => $request->departure_time,
+                'arrival_time' => $request->arrival_time,
+                'departure_date' => $request->departure_date ?? now()->toDateString(), // Default to today if not provided
+                'departure_terminal_id' => $request->departure_terminal_id,
+                'arrival_terminal_id' => $request->arrival_terminal_id,
+                'price' => $request->price,
+                'base_price' => $request->base_price ?? $request->price,
+                'child_price' => $request->child_price,
+                'senior_price' => $request->senior_price,
+                'student_price' => $request->student_price,
+                'tax_percentage' => $request->tax_percentage,
+                'agent_commission_percent' => $request->agent_commission_percent,
+                'total_seats' => $request->total_seats,
+                'available_seats' => $request->total_seats,
+                'cancellation_hours' => $request->cancellation_hours ?? 24,
+                'notes_public' => $request->notes_public,
+                'refund_rules' => $request->refund_rules,
+                'trip_type' => $request->trip_type,
+                'trip_title' => $request->trip_title,
+                'notes_internal' => $request->notes_internal,
+                'is_active' => $request->status === 'published',
+                'status' => $request->status === 'published' ? 'scheduled' : 'draft',
+            ]);
+        });
 
-        // Create seats for the trip using TripSeat model
-        $this->createSeatsForTrip($trip, $request->total_seats, $request->price, $request->seat_config ?? []);
+        // Normalize seat_config to only include non-standard types
+        $normalizedSeatConfig = collect($request->input('seat_config', []))
+            ->mapWithKeys(function ($config, $seatNumber) {
+                if (!is_array($config)) {
+                    return [];
+                }
+
+                $normalized = [];
+
+                if (array_key_exists('price', $config) && $config['price'] !== '' && $config['price'] !== null) {
+                    $normalized['price'] = (float) $config['price'];
+                }
+
+                // Only include type if it's not 'standard' (VIP or accessible)
+                if (!empty($config['type']) && $config['type'] !== 'standard') {
+                    $normalized['type'] = $config['type'];
+                }
+
+                if (!empty($config['status']) && $config['status'] === 'blocked') {
+                    $normalized['status'] = 'blocked';
+                }
+
+                return !empty($normalized) ? [(int) $seatNumber => $normalized] : [];
+            })
+            ->toArray();
+
+        // Create seats for the trip using TripSeat model (without triggering observer)
+        $this->createSeatsForTrip($trip, $request->total_seats, $request->price, $normalizedSeatConfig);
 
         // Handle recurring trips - create TripSchedule if is_recurring is true
         if ($request->boolean('is_recurring')) {
@@ -732,7 +1464,7 @@ class TripController extends Controller
 
             // Create a recurring schedule with daily recurrence
             $schedule = TripSchedule::create([
-                'operator_id' => auth()->user()->company_id,
+                'operator_id' => Auth::user()->company_id,
                 'route_id' => $request->route_id,
                 'vehicle_type_id' => $vehicleType->id,
                 'departure_terminal_id' => $request->departure_terminal_id,
@@ -771,44 +1503,313 @@ class TripController extends Controller
 
     public function edit(Trip $trip)
     {
-        $routes = Route::where('company_id', auth()->user()->company_id)
+        $companyId = Auth::user()->company_id;
+
+        if ($trip->company_id !== $companyId) {
+            abort(403, 'شما دسترسی به این سفر ندارید.');
+        }
+
+        $trip->load(['route.originCity', 'route.destinationCity', 'vehicle', 'tripSeats' => function ($query) {
+            $query->orderBy('seat_no');
+        }]);
+
+        $routes = Route::with(['originCity', 'destinationCity'])
+            ->where('company_id', $companyId)
             ->where('is_active', true)
             ->get();
 
-        $vehicles = Vehicle::where('company_id', auth()->user()->company_id)
+        $vehicles = Vehicle::where('company_id', $companyId)
             ->where('status', 'active')
             ->get();
 
+        $drivers = Driver::where('company_id', $companyId)
+            ->where('status', 'active')
+            ->get();
+
+        $terminals = Terminal::byCompany($companyId)
+            ->active()
+            ->with('city')
+            ->get();
+
+        $basePrice = $trip->base_price ?? $trip->price;
+        $seatConfig = [];
+
+        foreach ($trip->tripSeats as $seat) {
+            $metadata = $seat->seat_metadata ?? [];
+            $config = [];
+
+            $seatType = $metadata['type'] ?? 'standard';
+            if ($seatType !== 'standard') {
+                $config['type'] = $seatType;
+            }
+
+            $seatPrice = $metadata['price'] ?? $basePrice;
+            if ($seatPrice !== null && $basePrice !== null && (float) $seatPrice !== (float) $basePrice) {
+                $config['price'] = (float) $seatPrice;
+            }
+
+            if ($seat->status === 'blocked') {
+                $config['status'] = 'blocked';
+            }
+
+            if (!empty($config)) {
+                $seatConfig[$seat->seat_no] = $config;
+            }
+        }
+
+        $tripData = $trip->toArray();
+        $tripData['seat_config'] = $seatConfig;
+        $tripData['is_recurring'] = (bool) $trip->schedule_id;
+
         return Inertia::render('Transport/Trips/Edit', [
-            'trip' => $trip,
+            'trip' => $tripData,
             'routes' => $routes,
-            'vehicles' => $vehicles
+            'vehicles' => $vehicles,
+            'drivers' => $drivers,
+            'terminals' => $terminals,
         ]);
     }
 
     public function update(Request $request, Trip $trip)
     {
-        $request->validate([
+        $companyId = Auth::user()->company_id;
+
+        if ($trip->company_id !== $companyId) {
+            abort(403, 'شما دسترسی به این سفر ندارید.');
+        }
+
+        $priceForRules = $request->input('price');
+        $maxPriceRule = $priceForRules !== null
+            ? 'nullable|numeric|min:0|max:' . $priceForRules
+            : 'nullable|numeric|min:0';
+
+        $validated = $request->validate([
             'route_id' => 'required|exists:routes,id',
+            'trip_type' => 'required|in:one_way,round_trip,charter',
+            'trip_title' => 'nullable|string|max:255',
+            'notes_internal' => 'nullable|string|max:1000',
             'vehicle_id' => 'required|exists:vehicles,id',
+            'driver_id' => 'nullable|exists:drivers,id',
+            'co_driver_id' => 'nullable|exists:drivers,id',
             'bus_number' => 'required|string|max:50',
             'bus_type' => 'required|string|max:100',
+            'total_seats' => 'required|integer|min:1|max:100',
+            'departure_date' => $request->boolean('is_recurring')
+                ? 'nullable|date|after_or_equal:today'
+                : 'required|date|after_or_equal:today',
             'departure_time' => 'required|date_format:H:i',
-            'arrival_time' => 'required|date_format:H:i',
-            'departure_date' => 'required|date',
-            'price' => 'required|numeric|min:0',
-            'is_active' => 'boolean',
+            'arrival_time' => 'required|date_format:H:i|after:departure_time',
+            'departure_terminal_id' => 'required|exists:terminals,id',
+            'arrival_terminal_id' => 'required|exists:terminals,id|different:departure_terminal_id',
+            'is_recurring' => 'nullable|boolean',
+            'price' => 'required|numeric|min:0|max:1000000',
+            'base_price' => 'nullable|numeric|min:0',
+            'child_price' => $maxPriceRule,
+            'senior_price' => $maxPriceRule,
+            'student_price' => $maxPriceRule,
+            'tax_percentage' => 'nullable|numeric|min:0|max:100',
+            'agent_commission_percent' => 'nullable|numeric|min:0|max:50',
+            'cancellation_hours' => 'nullable|integer|min:1|max:168',
+            'notes_public' => 'nullable|string|max:1000',
+            'refund_rules' => 'nullable|string|max:1000',
+            'status' => 'required|in:draft,published',
+            'is_online_booking' => 'nullable|boolean',
+            'is_agency_booking' => 'nullable|boolean',
+            'allow_cancellation' => 'nullable|boolean',
+            'seat_config' => 'nullable|array',
+            'seat_config.*' => 'nullable|array',
+            'seat_config.*.price' => 'nullable|numeric|min:0',
+            'seat_config.*.type' => 'nullable|string|in:standard,vip,accessible',
+            'seat_config.*.status' => 'nullable|string|in:free,blocked',
         ]);
 
-        $trip->update($request->all());
+        $normalizedSeatConfig = collect($request->input('seat_config', []))
+            ->mapWithKeys(function ($config, $seatNumber) use ($validated) {
+                if (!is_array($config)) {
+                    return [];
+                }
 
-        return redirect()->route('transport.trips.upcoming')
+                $normalized = [];
+
+                if (array_key_exists('price', $config) && $config['price'] !== '' && $config['price'] !== null) {
+                    $normalized['price'] = (float) $config['price'];
+                }
+
+                if (!empty($config['type']) && $config['type'] !== 'standard') {
+                    $normalized['type'] = $config['type'];
+                }
+
+                if (!empty($config['status']) && $config['status'] === 'blocked') {
+                    $normalized['status'] = 'blocked';
+                }
+
+                return !empty($normalized)
+                    ? [(int) $seatNumber => $normalized]
+                    : [];
+            })
+            ->toArray();
+
+        $basePrice = $validated['base_price'] ?? $validated['price'];
+
+        $currentDepartureDate = $trip->departure_date instanceof Carbon
+            ? $trip->departure_date->format('Y-m-d')
+            : ($trip->departure_date ?? null);
+
+        $departureDateValue = $request->boolean('is_recurring')
+            ? ($request->input('departure_date') ?: $currentDepartureDate ?: now()->toDateString())
+            : $validated['departure_date'];
+
+        DB::transaction(function () use ($trip, $request, $validated, $normalizedSeatConfig, $basePrice, $departureDateValue, $companyId) {
+            $trip->update([
+                'route_id' => $validated['route_id'],
+                'vehicle_id' => $validated['vehicle_id'],
+                'driver_id' => $request->input('driver_id'),
+                'co_driver_id' => $request->input('co_driver_id'),
+                'trip_type' => $validated['trip_type'],
+                'trip_title' => $validated['trip_title'] ?? null,
+                'notes_internal' => $validated['notes_internal'] ?? null,
+                'bus_number' => $validated['bus_number'],
+                'bus_type' => $validated['bus_type'],
+                'total_seats' => (int) $validated['total_seats'],
+                'departure_time' => $validated['departure_time'],
+                'arrival_time' => $validated['arrival_time'],
+                'departure_date' => $departureDateValue,
+                'departure_terminal_id' => $validated['departure_terminal_id'],
+                'arrival_terminal_id' => $validated['arrival_terminal_id'],
+                'price' => $validated['price'],
+                'base_price' => $validated['base_price'] ?? $validated['price'],
+                'child_price' => $request->input('child_price'),
+                'senior_price' => $request->input('senior_price'),
+                'student_price' => $request->input('student_price'),
+                'tax_percentage' => $request->input('tax_percentage'),
+                'agent_commission_percent' => $request->input('agent_commission_percent'),
+                'cancellation_hours' => $request->input('cancellation_hours') ?? 24,
+                'notes_public' => $request->input('notes_public'),
+                'refund_rules' => $request->input('refund_rules'),
+                'is_online_booking' => $request->boolean('is_online_booking', true),
+                'is_agency_booking' => $request->boolean('is_agency_booking', true),
+                'allow_cancellation' => $request->boolean('allow_cancellation', true),
+                'is_active' => $validated['status'] === 'published',
+                'status' => $validated['status'] === 'published' ? 'scheduled' : 'draft',
+            ]);
+
+            if ($request->boolean('is_recurring')) {
+                $vehicleType = VehicleType::firstOrCreate(
+                    ['name' => $validated['bus_type']],
+                    [
+                        'name_en' => $validated['bus_type'],
+                        'min_capacity' => 1,
+                        'max_capacity' => (int) $validated['total_seats'],
+                        'base_price_multiplier' => 1.00,
+                        'is_active' => true,
+                    ]
+                );
+
+                $scheduleData = [
+                    'route_id' => $validated['route_id'],
+                    'vehicle_type_id' => $vehicleType->id,
+                    'departure_terminal_id' => $validated['departure_terminal_id'],
+                    'arrival_terminal_id' => $validated['arrival_terminal_id'],
+                    'departure_time' => $validated['departure_time'],
+                    'arrival_estimated_time' => $validated['arrival_time'],
+                    'base_price' => $validated['price'],
+                    'commission_percent' => $request->input('agent_commission_percent') ?? 0.00,
+                    'notes' => $request->input('notes_internal'),
+                    'is_active' => true,
+                    'valid_from' => $request->input('departure_date') ?: $departureDateValue,
+                ];
+
+                if ($trip->schedule_id) {
+                    $schedule = TripSchedule::find($trip->schedule_id);
+                    if ($schedule) {
+                        $schedule->update($scheduleData);
+                    } else {
+                        $schedule = TripSchedule::create(array_merge($scheduleData, [
+                            'operator_id' => $companyId,
+                        ]));
+                        $trip->update(['schedule_id' => $schedule->id]);
+                    }
+                } else {
+                    $schedule = TripSchedule::create(array_merge($scheduleData, [
+                        'operator_id' => $companyId,
+                        'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
+                        'recurrence_type' => 'daily',
+                    ]));
+                    $trip->update(['schedule_id' => $schedule->id]);
+                }
+
+                $trip->update(['vehicle_type_id' => $vehicleType->id]);
+            } else {
+                if ($trip->schedule_id) {
+                    TripSchedule::where('id', $trip->schedule_id)->update(['is_active' => false]);
+                    $trip->update([
+                        'schedule_id' => null,
+                        'vehicle_type_id' => null,
+                    ]);
+                }
+            }
+
+            $trip->refresh();
+            $existingSeats = $trip->tripSeats()->orderBy('seat_no')->get();
+
+            if ($existingSeats->count() !== (int) $validated['total_seats']) {
+                $hasActiveSeats = $trip->tripSeats()
+                    ->whereIn('status', ['hold', 'paid', 'booked'])
+                    ->exists();
+
+                if ($hasActiveSeats) {
+                    throw ValidationException::withMessages([
+                        'total_seats' => 'امکان تغییر تعداد صندلی‌ها وجود ندارد زیرا رزرو فعال برای این سفر ثبت شده است.',
+                    ]);
+                }
+
+                $trip->tripSeats()->delete();
+                $trip->refresh();
+
+                $this->createSeatsForTrip($trip, (int) $validated['total_seats'], (float) $validated['price'], $normalizedSeatConfig);
+            } else {
+                foreach ($existingSeats as $seat) {
+                    $seatNumber = (int) $seat->seat_no;
+                    $config = $normalizedSeatConfig[$seatNumber] ?? null;
+
+                    $metadata = $seat->seat_metadata ?? [];
+                    $newType = $config['type'] ?? ($metadata['type'] ?? 'standard');
+                    $newPrice = $config['price'] ?? ($metadata['price'] ?? $basePrice);
+
+                    $metadata['type'] = $newType;
+                    $metadata['price'] = $newPrice;
+                    $metadata['accessible'] = $newType === 'accessible';
+                    $metadata['power_outlet'] = $newType === 'vip';
+                    $metadata['wifi'] = $newType === 'vip';
+                    $metadata['amenities'] = $newType === 'vip'
+                        ? ['power', 'wifi', 'extra_legroom']
+                        : ($newType === 'accessible' ? ['accessible'] : []);
+
+                    if ($config && isset($config['status'])) {
+                        if (in_array($seat->status, ['free', 'blocked'])) {
+                            $seat->status = $config['status'];
+                        }
+                    } elseif ($seat->status === 'blocked') {
+                        $seat->status = 'free';
+                    }
+
+                    $seat->seat_metadata = $metadata;
+                    $seat->save();
+                }
+            }
+
+            $trip->refresh();
+            $trip->updateSeatAvailability();
+        });
+
+        return redirect()
+            ->route('transport.trips.upcoming')
             ->with('success', 'سفر با موفقیت به‌روزرسانی شد.');
     }
 
     public function cancel(Request $request, Trip $trip)
     {
-        $companyId = auth()->user()->company_id;
+        $companyId = Auth::user()->company_id;
 
         // Verify trip belongs to company
         if ($trip->company_id !== $companyId) {
@@ -909,7 +1910,7 @@ class TripController extends Controller
                 if ($bookingsCount === 0) {
                     $updateResult = $trip->update([
                         'status' => 'cancelled',
-                        'updated_by' => auth()->user()->id
+                        'updated_by' => Auth::id()
                     ]);
 
                     Log::info('Trip update executed', [
@@ -1043,7 +2044,7 @@ class TripController extends Controller
                     // Cancel the trip for this date
                     $updateResult = $existingTrip->update([
                         'status' => 'cancelled',
-                        'updated_by' => auth()->user()->id
+                        'updated_by' => Auth::id()
                     ]);
 
                     Log::info('Existing recurring trip cancelled', [
@@ -1187,7 +2188,7 @@ class TripController extends Controller
                 if ($trip->status !== 'cancelled') {
                     $updateResult = $trip->update([
                         'status' => 'cancelled',
-                        'updated_by' => auth()->user()->id
+                        'updated_by' => Auth::id()
                     ]);
 
                     Log::info('Trip cancelled (no dates provided)', [
@@ -1282,7 +2283,7 @@ class TripController extends Controller
                     // Cancel the trip
                     $result = $trip->update([
                         'status' => 'cancelled',
-                        'updated_by' => auth()->user()->id
+                        'updated_by' => Auth::id()
                     ]);
 
                     Log::info('Trip cancellation update', [
@@ -1336,7 +2337,7 @@ class TripController extends Controller
                 // Cancel the trip (user selected it, so they want to cancel it)
                 $updateResult = $trip->update([
                     'status' => 'cancelled',
-                    'updated_by' => auth()->user()->id
+                    'updated_by' => Auth::id()
                 ]);
 
                 Log::info('Trip cancelled (date not matched)', [
@@ -1407,7 +2408,7 @@ class TripController extends Controller
                     // Cancel the trip
                     $tripOnDate->update([
                         'status' => 'cancelled',
-                        'updated_by' => auth()->user()->id
+                        'updated_by' => Auth::id()
                     ]);
 
                     // Release all seats
@@ -1449,7 +2450,7 @@ class TripController extends Controller
 
     public function uncancel(Request $request, Trip $trip = null)
     {
-        $companyId = auth()->user()->company_id;
+        $companyId = Auth::user()->company_id;
 
         // Handle virtual trips (from exception_dates)
         if ($request->has('schedule_id') && $request->has('date')) {
@@ -1481,7 +2482,7 @@ class TripController extends Controller
         $trip->update([
             'status' => 'scheduled',
             'is_active' => true,
-            'updated_by' => auth()->user()->id
+            'updated_by' => Auth::id()
         ]);
 
         // Update seat availability
@@ -1550,7 +2551,7 @@ class TripController extends Controller
                 $existingTrip->update([
                     'status' => 'scheduled',
                     'is_active' => true,
-                    'updated_by' => auth()->user()->id
+                    'updated_by' => Auth::id()
                 ]);
                 $existingTrip->updateSeatAvailability();
 
@@ -1574,83 +2575,291 @@ class TripController extends Controller
 
     public function destroy(Trip $trip)
     {
-        $trip->delete();
+        try {
+            $companyId = Auth::user()->company_id;
+
+            Log::info('Trip deletion started', [
+                'trip_id' => $trip->id,
+                'trip_code' => $trip->trip_code,
+                'company_id' => $companyId,
+                'trip_company_id' => $trip->company_id,
+                'schedule_id' => $trip->schedule_id,
+            ]);
+
+            // بررسی دسترسی
+            if ($trip->company_id !== $companyId) {
+                Log::warning('Trip deletion denied - access denied', [
+                    'trip_id' => $trip->id,
+                    'user_company_id' => $companyId,
+                    'trip_company_id' => $trip->company_id,
+                ]);
+                return back()->withErrors(['trip' => 'شما دسترسی به این سفر ندارید.']);
+            }
+
+            // هشدار برای سفرهای همیشگی (اما اجازه حذف می‌دهیم)
+            if ($trip->schedule_id) {
+                Log::warning('Trip deletion - recurring trip warning', [
+                    'trip_id' => $trip->id,
+                    'schedule_id' => $trip->schedule_id,
+                    'note' => 'This is a recurring trip, but deletion is allowed',
+                ]);
+            }
+
+            // بررسی اینکه آیا سفر دارای رزرو فعال است یا نه
+            $bookingsCount = $trip->bookings()->whereIn('status', ['pending', 'confirmed'])->count();
+            Log::info('Trip deletion - checking bookings', [
+                'trip_id' => $trip->id,
+                'active_bookings_count' => $bookingsCount,
+            ]);
+
+            if ($bookingsCount > 0) {
+                Log::warning('Trip deletion denied - has active bookings', [
+                    'trip_id' => $trip->id,
+                    'active_bookings_count' => $bookingsCount,
+                ]);
+                return back()->withErrors([
+                    'trip' => 'نمی‌توانید سفرهایی که دارای رزرو فعال هستند را حذف کنید.'
+                ]);
+            }
+
+            // شمارش وابستگی‌ها قبل از حذف
+            $bookingsTotal = $trip->bookings()->count();
+            $tripSeatsCount = $trip->tripSeats()->count();
+            $seatsCount = $trip->seats()->count();
+            $bookingHoldsCount = $trip->bookingHolds()->count();
+            $manifestsCount = $trip->manifests()->count();
+
+            // اگر سفر همیشگی است، تمام سفرهای دیگر با همان schedule_id را هم پیدا می‌کنیم
+            $relatedTripsCount = 0;
+            $scheduleId = null;
+            $deletedRelatedTripsCount = 0;
+            if ($trip->schedule_id) {
+                $scheduleId = $trip->schedule_id;
+                $relatedTripsCount = Trip::where('schedule_id', $scheduleId)->count();
+                // تعداد سفرهای دیگر (غیر از سفر اصلی)
+                $deletedRelatedTripsCount = $relatedTripsCount > 0 ? $relatedTripsCount - 1 : 0;
+                Log::info('Trip deletion - recurring trip detected', [
+                    'trip_id' => $trip->id,
+                    'schedule_id' => $scheduleId,
+                    'related_trips_count' => $relatedTripsCount,
+                    'other_trips_count' => $deletedRelatedTripsCount,
+                ]);
+            }
+
+            Log::info('Trip deletion - dependencies count', [
+                'trip_id' => $trip->id,
+                'bookings' => $bookingsTotal,
+                'trip_seats' => $tripSeatsCount,
+                'seats' => $seatsCount,
+                'booking_holds' => $bookingHoldsCount,
+                'manifests' => $manifestsCount,
+                'schedule_id' => $scheduleId,
+                'related_trips_count' => $relatedTripsCount,
+            ]);
+
+            // حذف کامل سفر با همه وابستگی‌هایش در یک transaction
+            DB::transaction(function () use ($trip, $bookingsTotal, $tripSeatsCount, $seatsCount, $bookingHoldsCount, $manifestsCount, $scheduleId) {
+                try {
+                    // غیرفعال کردن موقت foreign key checks برای اطمینان از حذف کامل
+                    DB::statement('SET FOREIGN_KEY_CHECKS=0');
+
+                    try {
+                        // اگر سفر همیشگی است، ابتدا تمام سفرهای دیگر با همان schedule_id را حذف می‌کنیم
+                        if ($scheduleId) {
+                            // پیدا کردن تمام سفرهای مرتبط (شامل سفر اصلی هم می‌شود)
+                            $relatedTrips = Trip::where('schedule_id', $scheduleId)->get();
+
+                            foreach ($relatedTrips as $relatedTrip) {
+                                // اگر این سفر همان سفر اصلی است، آن را skip می‌کنیم (بعداً حذف می‌شود)
+                                if ($relatedTrip->id === $trip->id) {
+                                    continue;
+                                }
+
+                                Log::info('Trip deletion - deleting related trip', [
+                                    'trip_id' => $relatedTrip->id,
+                                    'schedule_id' => $scheduleId,
+                                ]);
+
+                                // حذف وابستگی‌های هر سفر مرتبط
+                                $relatedTrip->manifests()->delete();
+                                $relatedTrip->bookingHolds()->delete();
+                                $relatedTrip->bookings()->delete();
+                                $relatedTrip->tripSeats()->delete();
+                                $relatedTrip->seats()->delete();
+
+                                // حذف خود سفر مرتبط
+                                $relatedTrip->delete();
+                            }
+
+                            Log::info('Trip deletion - all related trips deleted', [
+                                'schedule_id' => $scheduleId,
+                                'total_related_trips' => $relatedTrips->count(),
+                            ]);
+
+                            // حذف schedule
+                            $schedule = TripSchedule::find($scheduleId);
+                            if ($schedule) {
+                                // بررسی دسترسی به schedule
+                                if ($schedule->operator_id === Auth::user()->company_id) {
+                                    $schedule->delete();
+                                    Log::info('Trip deletion - schedule deleted', [
+                                        'schedule_id' => $scheduleId,
+                                    ]);
+                                } else {
+                                    Log::warning('Trip deletion - schedule access denied', [
+                                        'schedule_id' => $scheduleId,
+                                        'schedule_operator_id' => $schedule->operator_id,
+                                        'user_company_id' => Auth::user()->company_id,
+                                    ]);
+                                }
+                            }
+                        }
+
+                        // ترتیب حذف مهم است: ابتدا جداولی که به جداول دیگر وابسته‌اند را حذف می‌کنیم
+
+                        // 1. حذف manifests (وابسته به bookings)
+                        $deletedManifests = $trip->manifests()->delete();
+                        Log::info('Trip deletion - manifests deleted', [
+                            'trip_id' => $trip->id,
+                            'deleted_count' => $deletedManifests,
+                            'expected_count' => $manifestsCount,
+                        ]);
+
+                        // 2. حذف booking_holds (وابسته به seats)
+                        $deletedBookingHolds = $trip->bookingHolds()->delete();
+                        Log::info('Trip deletion - booking_holds deleted', [
+                            'trip_id' => $trip->id,
+                            'deleted_count' => $deletedBookingHolds,
+                            'expected_count' => $bookingHoldsCount,
+                        ]);
+
+                        // 3. حذف bookings (وابسته به seats)
+                        $deletedBookings = $trip->bookings()->delete();
+                        Log::info('Trip deletion - bookings deleted', [
+                            'trip_id' => $trip->id,
+                            'deleted_count' => $deletedBookings,
+                            'expected_count' => $bookingsTotal,
+                        ]);
+
+                        // 4. حذف trip_seats
+                        $deletedTripSeats = $trip->tripSeats()->delete();
+                        Log::info('Trip deletion - trip_seats deleted', [
+                            'trip_id' => $trip->id,
+                            'deleted_count' => $deletedTripSeats,
+                            'expected_count' => $tripSeatsCount,
+                        ]);
+
+                        // 5. حذف seats (باید بعد از booking_holds و bookings حذف شود)
+                        $deletedSeats = $trip->seats()->delete();
+                        Log::info('Trip deletion - seats deleted', [
+                            'trip_id' => $trip->id,
+                            'deleted_count' => $deletedSeats,
+                            'expected_count' => $seatsCount,
+                        ]);
+
+                        // 6. در نهایت حذف خود سفر (اگر هنوز وجود دارد)
+                        if ($trip->exists) {
+                            $tripDeleted = $trip->delete();
+                            Log::info('Trip deletion - trip deleted', [
+                                'trip_id' => $trip->id,
+                                'deleted' => $tripDeleted,
+                            ]);
+                        }
+                    } finally {
+                        // فعال کردن مجدد foreign key checks
+                        DB::statement('SET FOREIGN_KEY_CHECKS=1');
+                    }
+                } catch (\Exception $e) {
+                    Log::error('Trip deletion - error in transaction', [
+                        'trip_id' => $trip->id,
+                        'error' => $e->getMessage(),
+                        'file' => $e->getFile(),
+                        'line' => $e->getLine(),
+                        'trace' => $e->getTraceAsString(),
+                    ]);
+                    throw $e;
+                }
+            });
+
+            // پیام موفقیت
+            $successMessage = 'سفر با موفقیت حذف شد و تمام وابستگی‌های آن نیز پاک شدند.';
+            if ($scheduleId && $deletedRelatedTripsCount > 0) {
+                $successMessage .= " همچنین تمام {$deletedRelatedTripsCount} سفر دیگر مرتبط با این برنامه همیشگی و خود برنامه نیز حذف شدند.";
+            } elseif ($scheduleId) {
+                $successMessage .= " همچنین برنامه همیشگی این سفر نیز حذف شد و دیگر سفرهای آینده تولید نخواهند شد.";
+            }
+
+            Log::info('Trip deletion completed successfully', [
+                'trip_id' => $trip->id,
+                'schedule_id' => $scheduleId,
+                'related_trips_deleted' => $deletedRelatedTripsCount,
+            ]);
 
         return redirect()->route('transport.trips.upcoming')
-            ->with('success', 'سفر با موفقیت حذف شد.');
+                ->with('success', $successMessage);
+        } catch (\Exception $e) {
+            Log::error('Trip deletion failed', [
+                'trip_id' => $trip->id ?? null,
+                'error' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            return back()->withErrors([
+                'trip' => 'خطا در حذف سفر: ' . $e->getMessage()
+            ]);
+        }
     }
 
     public function manifest(Trip $trip)
     {
-        // بررسی دسترسی - فقط شرکت مالک سفر می‌تواند مانیفست را ببیند
-        if ($trip->company_id !== auth()->user()->company_id) {
+        if ($trip->company_id !== Auth::user()->company_id) {
             abort(403, 'شما اجازه دسترسی به این مانیفست را ندارید.');
         }
 
-        // بارگذاری تمام روابط مورد نیاز برای مانیفست
-        $trip->load([
-            'route.originCity',
-            'route.destinationCity',
-            'vehicle',
-            'company',
-            'tripSeats',
-            'bookings' => function ($query) {
-                $query->with(['tripSeat', 'seat', 'agency'])
-                    ->whereIn('status', ['pending', 'confirmed', 'completed'])
-                    ->orderBy('created_at', 'asc');
-            }
-        ]);
+        $context = ManifestFormatter::buildTripContext($trip);
 
-        // اضافه کردن اطلاعات seat_display به هر booking
-        $trip->bookings->transform(function ($booking) {
-            // شماره صندلی فعلی
-            if ($booking->tripSeat) {
-                $booking->seat_display = $booking->tripSeat->seat_no;
-            } elseif ($booking->seat) {
-                $booking->seat_display = $booking->seat->seat_number ?? $booking->seat->seat_no ?? 'نامشخص';
-            } else {
-                $booking->seat_display = 'نامشخص';
-            }
-
-            // اگر booking گروهی است، تمام صندلی‌های گروه را پیدا کن
-            if ($booking->group_booking_id && $booking->group_size > 1) {
-                // پیدا کردن تمام bookings در این گروه
-                $groupBookings = \App\Models\Booking::where('group_booking_id', $booking->group_booking_id)
-                    ->where('trip_id', $booking->trip_id)
-                    ->with(['tripSeat', 'seat'])
-                    ->get();
-
-                // جمع‌آوری همه شماره صندلی‌ها
-                $seatNumbers = $groupBookings->map(function ($gb) {
-                    if ($gb->tripSeat) {
-                        return $gb->tripSeat->seat_no;
-                    } elseif ($gb->seat) {
-                        return $gb->seat->seat_number ?? $gb->seat->seat_no;
-                    }
-                    return null;
-                })->filter()->sort()->values()->toArray();
-
-                $booking->all_seats = $seatNumbers;
-            } else {
-                $booking->all_seats = [$booking->seat_display];
-            }
-
-            return $booking;
-        });
-
-        // Log برای debug
-        Log::info('Manifest loaded', [
-            'trip_id' => $trip->id,
-            'bookings_count' => $trip->bookings->count(),
-            'route' => $trip->route ? [
-                'origin' => $trip->route->originCity?->name,
-                'destination' => $trip->route->destinationCity?->name,
-            ] : null
-        ]);
-
-        // استفاده از صفحه اصلی با استایل کامل
         return Inertia::render('Transport/Trips/Manifest', [
-            'trip' => $trip
+            'trip' => $context['trip'],
+            'stats' => $context['stats'],
+            'seatSummary' => $context['seat_summary'],
+            'generatedAt' => $context['generated_at'],
+            'meta' => $context['meta'],
+        ]);
+    }
+
+    public function printManifest(Trip $trip)
+    {
+        if ($trip->company_id !== Auth::user()->company_id) {
+            abort(403, 'شما اجازه دسترسی به این مانیفست را ندارید.');
+        }
+
+        $context = $this->prepareManifestContext($trip);
+        $pdf = $this->generateManifestPdf($context);
+
+        $fileName = 'manifest-' . ($trip->trip_code ?? $trip->id) . '.pdf';
+
+        return response($pdf->Output($fileName, 'I'), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $fileName . '"',
+        ]);
+    }
+
+    public function downloadManifest(Trip $trip)
+    {
+        if ($trip->company_id !== Auth::user()->company_id) {
+            abort(403, 'شما اجازه دسترسی به این مانیفست را ندارید.');
+        }
+
+        $context = $this->prepareManifestContext($trip);
+        $pdf = $this->generateManifestPdf($context);
+
+        $fileName = 'manifest-' . ($trip->trip_code ?? $trip->id) . '.pdf';
+
+        return response($pdf->Output($fileName, 'D'), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
         ]);
     }
 
@@ -1717,17 +2926,13 @@ class TripController extends Controller
                     $seatPosition = 'aisle';
                 }
 
-                // Remove automatic premium assignment entirely
+                // Default to standard seats unless overridden explicitly
 
                 // Check if this seat has custom configuration (support both string and int keys)
                 $customConfig = $seatConfig[$seatNumber] ?? $seatConfig[(string)$seatNumber] ?? null;
 
                 // Use custom settings if available, otherwise use defaults
                 $finalSeatType = $customConfig['type'] ?? $seatType;
-                if ($finalSeatType === 'premium') {
-                    // Premium type removed from system; coerce to standard
-                    $finalSeatType = 'standard';
-                }
                 $finalStatus = $customConfig['status'] ?? 'free';
                 $finalPrice = isset($customConfig['price']) ? (float)$customConfig['price'] : $basePrice;
 
@@ -1750,6 +2955,74 @@ class TripController extends Controller
 
                 $seatNumber++;
             }
+
         }
     }
+
+    private static function resolveSeatNumbersForBooking($booking): array
+    {
+        return ManifestFormatter::resolveSeatNumbersForBooking($booking);
+    }
+
+    private static function sanitizePassengerName(?string $name): string
+    {
+        return ManifestFormatter::sanitizePassengerName($name);
+    }
+
+    private static function formatPassengerSeatType(?string $type): ?string
+    {
+        return ManifestFormatter::formatPassengerSeatType($type);
+    }
+
+    private static function buildPassengerEntriesForBooking($booking): array
+    {
+        return ManifestFormatter::buildPassengerEntriesForBooking($booking);
+    }
+
+    private function prepareManifestContext(Trip $trip): array
+    {
+        return ManifestFormatter::buildTripContext($trip);
+    }
+
+    private function generateManifestPdf(array $context): Mpdf
+    {
+        /** @var Trip $trip */
+        $trip = $context['trip'];
+
+        $html = View::make('transport.manifest.pdf', [
+            'trip' => $trip,
+            'bookings' => $context['bookings'],
+            'stats' => $context['stats'],
+            'seatSummary' => $context['seat_summary'],
+            'generatedAt' => $context['generated_at']->format('Y-m-d H:i:s'),
+            'meta' => $context['meta'] ?? [],
+        ])->render();
+
+        $mpdf = new Mpdf([
+            'mode' => 'utf-8',
+            'format' => 'A4',
+            'orientation' => 'L',
+            'margin_left' => 6,
+            'margin_right' => 6,
+            'margin_top' => 6,
+            'margin_bottom' => 8,
+            'margin_header' => 0,
+            'margin_footer' => 0,
+            'default_font' => 'dejavusans',
+            'default_font_size' => 9,
+            'directionality' => 'rtl',
+            'autoScriptToLang' => true,
+            'autoLangToFont' => true,
+            'tempDir' => storage_path('app/temp'),
+            'shrink_tables_to_fit' => 1,
+            'use_kwt' => true,
+            'keep_table_proportions' => true,
+        ]);
+
+        $mpdf->WriteHTML($html);
+
+        return $mpdf;
+    }
+
 }
+

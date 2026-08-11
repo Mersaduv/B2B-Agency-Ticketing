@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 
 class Trip extends Model
 {
@@ -122,6 +124,30 @@ class Trip extends Model
         return $this->hasMany(TripSeat::class);
     }
 
+    public function scanLogs(): HasManyThrough
+    {
+        return $this->hasManyThrough(
+            ScanLog::class,
+            Booking::class,
+            'trip_id',   // Foreign key on bookings table
+            'booking_id', // Foreign key on scan_logs table
+            'id',         // Local key on trips table
+            'id'          // Local key on bookings table
+        )->orderBy('scanned_at');
+    }
+
+    public function latestScanLog(): HasOneThrough
+    {
+        return $this->hasOneThrough(
+            ScanLog::class,
+            Booking::class,
+            'trip_id',
+            'booking_id',
+            'id',
+            'id'
+        )->latestOfMany('scanned_at');
+    }
+
     public function schedule(): BelongsTo
     {
         return $this->belongsTo(TripSchedule::class, 'schedule_id');
@@ -130,6 +156,16 @@ class Trip extends Model
     public function vehicleType(): BelongsTo
     {
         return $this->belongsTo(VehicleType::class);
+    }
+
+    public function driver(): BelongsTo
+    {
+        return $this->belongsTo(Driver::class, 'driver_id');
+    }
+
+    public function coDriver(): BelongsTo
+    {
+        return $this->belongsTo(Driver::class, 'co_driver_id');
     }
 
     public function isAvailable(): bool
@@ -141,9 +177,29 @@ class Trip extends Model
     {
         $now = now();
         $bookingStarts = $this->booking_starts_at ?? $this->created_at;
-        $bookingEnds = $this->booking_ends_at ?? $this->departure_date;
 
-        return $now->between($bookingStarts, $bookingEnds);
+        // اگر booking_ends_at null باشد، از departure_date استفاده می‌کنیم
+        // اما باید آن را به datetime تبدیل کنیم تا مقایسه درست انجام شود
+        if ($this->booking_ends_at) {
+            $bookingEnds = $this->booking_ends_at;
+        } else {
+            // اگر departure_date آینده است، booking_ends_at را تا یک ساعت قبل از حرکت تنظیم می‌کنیم
+            $departureDateTime = \Carbon\Carbon::parse($this->departure_date)
+                ->setTimeFromTimeString($this->departure_time ?? '00:00');
+            $bookingEnds = $departureDateTime->copy()->subHour();
+        }
+
+        // اگر booking_ends_at در گذشته باشد، booking باز نیست
+        if ($bookingEnds && $now->gt($bookingEnds)) {
+            return false;
+        }
+
+        // اگر booking_starts_at در آینده باشد، booking باز نیست
+        if ($bookingStarts && $now->lt($bookingStarts)) {
+            return false;
+        }
+
+        return true;
     }
 
     public function isBoardingOpen(): bool
@@ -235,11 +291,17 @@ class Trip extends Model
     {
         $now = now();
         return $query->where(function ($q) use ($now) {
+            // اگر booking_starts_at null باشد یا در گذشته باشد
             $q->whereNull('booking_starts_at')
               ->orWhere('booking_starts_at', '<=', $now);
         })->where(function ($q) use ($now) {
+            // اگر booking_ends_at null باشد، بررسی می‌کنیم که departure_date در آینده باشد
             $q->whereNull('booking_ends_at')
               ->orWhere('booking_ends_at', '>=', $now);
+        })->where(function ($q) use ($now) {
+            // اگر booking_ends_at null باشد، مطمئن می‌شویم که departure_date در آینده است
+            $q->whereNotNull('booking_ends_at')
+              ->orWhere('departure_date', '>=', $now->toDateString());
         });
     }
 }

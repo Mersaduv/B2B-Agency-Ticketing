@@ -31,6 +31,6 @@ class AppServiceProvider extends ServiceProvider
         Vite::prefetch(concurrency: 3);
 
         // Register observers
-        // Trip::observe(TripObserver::class); // Disabled - seats are created in TripController
+        Trip::observe(TripObserver::class); // Enable - seats are created automatically when trips are created
     }
 }

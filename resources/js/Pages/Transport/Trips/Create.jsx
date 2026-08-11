@@ -686,22 +686,31 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                                                         <select
                                                             value={formData.seatConfig?.[editingSeat]?.type || 'standard'}
                                                             onChange={(e) => {
-                                                                setFormData(prev => ({
-                                                                    ...prev,
-                                                                    seatConfig: {
-                                                                        ...prev.seatConfig,
-                                                                        [editingSeat]: {
-                                                                            ...prev.seatConfig?.[editingSeat],
-                                                                            type: e.target.value
-                                                                        }
+                                                                const newType = e.target.value;
+                                                                setFormData(prev => {
+                                                                    const currentConfig = prev.seatConfig?.[editingSeat] || {};
+                                                                    const newConfig = { ...currentConfig, type: newType };
+
+                                                                    // If type is 'standard' and no other custom settings, remove from seatConfig
+                                                                    if (newType === 'standard' && !currentConfig.price && currentConfig.status !== 'blocked') {
+                                                                        const updatedConfig = { ...prev.seatConfig };
+                                                                        delete updatedConfig[editingSeat];
+                                                                        return { ...prev, seatConfig: updatedConfig };
                                                                     }
-                                                                }));
+
+                                                                    return {
+                                                                        ...prev,
+                                                                        seatConfig: {
+                                                                            ...prev.seatConfig,
+                                                                            [editingSeat]: newConfig
+                                                                        }
+                                                                    };
+                                                                });
                                                             }}
                                                             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                                                         >
                                                             <option value="standard">استاندارد</option>
                                                             <option value="vip">VIP</option>
-                                                            <option value="premium">پریمیوم</option>
                                                             <option value="accessible">معلولین</option>
                                                         </select>
                                                     </div>
@@ -1545,22 +1554,31 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                                                     <select
                                                         value={formData.seatConfig?.[editingSeat]?.type || 'standard'}
                                                         onChange={(e) => {
-                                                            setFormData(prev => ({
-                                                                ...prev,
-                                                                seatConfig: {
-                                                                    ...prev.seatConfig,
-                                                                    [editingSeat]: {
-                                                                        ...prev.seatConfig?.[editingSeat],
-                                                                        type: e.target.value
-                                                                    }
+                                                            const newType = e.target.value;
+                                                            setFormData(prev => {
+                                                                const currentConfig = prev.seatConfig?.[editingSeat] || {};
+                                                                const newConfig = { ...currentConfig, type: newType };
+
+                                                                // If type is 'standard' and no other custom settings, remove from seatConfig
+                                                                if (newType === 'standard' && !currentConfig.price && currentConfig.status !== 'blocked') {
+                                                                    const updatedConfig = { ...prev.seatConfig };
+                                                                    delete updatedConfig[editingSeat];
+                                                                    return { ...prev, seatConfig: updatedConfig };
                                                                 }
-                                                            }));
+
+                                                                return {
+                                                                    ...prev,
+                                                                    seatConfig: {
+                                                                        ...prev.seatConfig,
+                                                                        [editingSeat]: newConfig
+                                                                    }
+                                                                };
+                                                            });
                                                         }}
                                                         className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                                                     >
                                                         <option value="standard">استاندارد</option>
                                                         <option value="vip">VIP</option>
-                                                        <option value="premium">پریمیوم</option>
                                                         <option value="accessible">معلولین</option>
                                                     </select>
                                                 </div>

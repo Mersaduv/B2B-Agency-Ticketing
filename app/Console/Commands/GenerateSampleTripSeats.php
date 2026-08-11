@@ -55,7 +55,7 @@ class GenerateSampleTripSeats extends Command
 
                 // VIP seats (first row)
                 if ($row == 1) {
-                    $seatType = 'premium';
+                    $seatType = 'vip';
                 }
 
                 TripSeat::create([
@@ -67,11 +67,11 @@ class GenerateSampleTripSeats extends Command
                         'position' => $seatPosition,
                         'row' => $row,
                         'column' => $col,
-                        'price' => $trip->base_price + ($seatType === 'premium' ? 50 : 0),
+                        'price' => $trip->base_price + ($seatType === 'vip' ? 50 : 0),
                         'accessible' => false,
-                        'power_outlet' => $seatType === 'premium',
-                        'wifi' => $seatType === 'premium',
-                        'amenities' => $seatType === 'premium' ? ['power', 'wifi', 'extra_legroom'] : []
+                        'power_outlet' => $seatType === 'vip',
+                        'wifi' => $seatType === 'vip',
+                        'amenities' => $seatType === 'vip' ? ['power', 'wifi', 'extra_legroom'] : []
                     ]
                 ]);
 

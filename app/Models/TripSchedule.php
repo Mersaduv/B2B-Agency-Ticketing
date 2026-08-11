@@ -93,12 +93,17 @@ class TripSchedule extends Model
 
     public function scopeValidForDate($query, $date)
     {
-        return $query->where(function($q) use ($date) {
+        // تبدیل تاریخ به Carbon برای مقایسه درست
+        $carbonDate = $date instanceof Carbon ? $date : Carbon::parse($date);
+
+        return $query->where(function($q) use ($carbonDate) {
+            // اگر valid_from null باشد یا تاریخ بعد از valid_from باشد
             $q->whereNull('valid_from')
-              ->orWhere('valid_from', '<=', $date);
-        })->where(function($q) use ($date) {
+              ->orWhereDate('valid_from', '<=', $carbonDate->format('Y-m-d'));
+        })->where(function($q) use ($carbonDate) {
+            // اگر valid_until null باشد (همیشگی) یا تاریخ قبل از valid_until باشد
             $q->whereNull('valid_until')
-              ->orWhere('valid_until', '>=', $date);
+              ->orWhereDate('valid_until', '>=', $carbonDate->format('Y-m-d'));
         });
     }
 
@@ -117,11 +122,14 @@ class TripSchedule extends Model
     {
         $carbonDate = Carbon::parse($date);
 
-        if ($this->valid_from && $carbonDate->lt($this->valid_from)) {
+        // اگر valid_from تنظیم شده باشد و تاریخ قبل از آن باشد، معتبر نیست
+        if ($this->valid_from && $carbonDate->lt(Carbon::parse($this->valid_from)->startOfDay())) {
             return false;
         }
 
-        if ($this->valid_until && $carbonDate->gt($this->valid_until)) {
+        // اگر valid_until تنظیم شده باشد و تاریخ بعد از آن باشد، معتبر نیست
+        // اگر valid_until null باشد، یعنی سفر همیشگی است و برای همه تاریخ‌های آینده معتبر است
+        if ($this->valid_until && $carbonDate->gt(Carbon::parse($this->valid_until)->endOfDay())) {
             return false;
         }
 
@@ -154,21 +162,80 @@ class TripSchedule extends Model
         $carbonDate = Carbon::parse($date);
         $departureDateTime = $carbonDate->setTimeFromTimeString($this->departure_time);
 
-        $trip = Trip::create([
+        $templateTrip = $this->generatedTrips()
+            ->orderBy('created_at', 'asc')
+            ->first();
+
+        $applyOverrides = function (array $attributes, array $overrides) {
+            foreach ($overrides as $key => $value) {
+                if ($value !== null) {
+                    $attributes[$key] = $value;
+                }
+            }
+
+            return $attributes;
+        };
+
+        $departureDate = $carbonDate->format('Y-m-d');
+
+        $tripAttributes = [
             'company_id' => $this->operator_id,
             'route_id' => $this->route_id,
             'schedule_id' => $this->id,
             'vehicle_type_id' => $this->vehicle_type_id,
             'departure_terminal_id' => $this->departure_terminal_id,
             'arrival_terminal_id' => $this->arrival_terminal_id,
-            'departure_date' => $carbonDate->format('Y-m-d'),
+            'departure_date' => $departureDate,
             'departure_time' => $this->departure_time,
-            'arrival_estimated_time' => $this->arrival_estimated_time,
-            'base_fare' => $this->base_price,
-            'commission_percent' => $this->commission_percent,
+            'arrival_time' => $this->arrival_estimated_time,
             'status' => 'draft',
-            'trip_code' => $this->generateTripCode($carbonDate)
-        ]);
+            'is_active' => true,
+            'booking_starts_at' => $carbonDate->copy()->startOfDay(),
+            'booking_ends_at' => $departureDate
+                ? $carbonDate->copy()->setTimeFromTimeString($this->departure_time)->subHour()
+                : null,
+            'trip_code' => $this->generateTripCode($carbonDate),
+            'notes_internal' => $this->notes,
+        ];
+
+        $defaults = [
+            'trip_type' => 'one_way',
+            'base_price' => $this->base_price,
+            'price' => $this->base_price,
+            'agent_commission_percent' => $this->commission_percent ?? 0,
+            'is_online_booking' => true,
+            'is_agency_booking' => true,
+            'allow_cancellation' => true,
+            'cancellation_hours' => 24,
+        ];
+
+        $tripAttributes = $applyOverrides($tripAttributes, $defaults);
+
+        if ($templateTrip) {
+            $templateOverrides = [
+                'trip_type' => $templateTrip->trip_type ?? null,
+                'trip_title' => $templateTrip->trip_title,
+                'notes_internal' => $templateTrip->notes_internal,
+                'notes_public' => $templateTrip->notes_public,
+                'refund_rules' => $templateTrip->refund_rules,
+                'base_price' => $templateTrip->base_price,
+                'price' => $templateTrip->price,
+                'agent_commission_percent' => $templateTrip->agent_commission_percent,
+                'tax_percentage' => $templateTrip->tax_percentage,
+                'child_price' => $templateTrip->child_price,
+                'senior_price' => $templateTrip->senior_price,
+                'student_price' => $templateTrip->student_price,
+                'is_online_booking' => $templateTrip->is_online_booking,
+                'is_agency_booking' => $templateTrip->is_agency_booking,
+                'allow_cancellation' => $templateTrip->allow_cancellation,
+                'cancellation_hours' => $templateTrip->cancellation_hours,
+                'trip_metadata' => $templateTrip->trip_metadata,
+            ];
+
+            $tripAttributes = $applyOverrides($tripAttributes, $templateOverrides);
+        }
+
+        $trip = Trip::create($tripAttributes);
 
         return $trip;
     }
