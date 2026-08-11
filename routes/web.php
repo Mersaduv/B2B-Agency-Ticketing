@@ -399,6 +399,7 @@ Route::prefix('agency')->middleware(['auth', 'role:agency_manager,agency_agent,a
         Route::get('/search', [App\Http\Controllers\Agency\BookingController::class, 'search'])->name('agency.bookings.search');
         Route::get('/create', [App\Http\Controllers\Agency\BookingController::class, 'create'])->name('agency.bookings.create');
         Route::post('/search-trips', [App\Http\Controllers\Agency\BookingController::class, 'searchTrips'])->name('agency.bookings.search-trips');
+        Route::post('/materialize-trip', [App\Http\Controllers\Agency\BookingController::class, 'materializeTrip'])->name('agency.bookings.materialize-trip');
         Route::get('/trips/{trip}/seats', [App\Http\Controllers\Agency\BookingController::class, 'getSeats'])->name('agency.bookings.trips.seats');
         Route::post('/hold-seat', [App\Http\Controllers\Agency\BookingController::class, 'holdSeat'])->name('agency.bookings.hold-seat');
         Route::post('/release-seat', [App\Http\Controllers\Agency\BookingController::class, 'releaseSeat'])->name('agency.bookings.release-seat');

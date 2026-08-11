@@ -23,9 +23,16 @@ use Mpdf\Mpdf;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Pagination\LengthAwarePaginator;
 use App\Services\ManifestFormatter;
+use App\Services\BookingService;
 
 class TripController extends Controller
 {
+    protected BookingService $bookingService;
+
+    public function __construct(BookingService $bookingService)
+    {
+        $this->bookingService = $bookingService;
+    }
     public function upcoming(Request $request)
     {
         $companyId = Auth::user()->company_id;
@@ -42,15 +49,20 @@ class TripController extends Controller
         $now = now();
         $today = $now->toDateString();
         $currentTime = $now->format('H:i:s');
+        $recentCreationThreshold = $now->copy()->subMinutes(45);
+        $recentCreationThreshold = $now->copy()->subMinutes(45);
 
         // Build query - include trips from later today and future dates
         $query = Trip::with(['route.originCity', 'route.destinationCity', 'vehicle', 'tripSeats', 'schedule'])
             ->where('company_id', $companyId)
-            ->where(function($builder) use ($today, $currentTime) {
+            ->where(function($builder) use ($today, $currentTime, $recentCreationThreshold) {
                 $builder->where('departure_date', '>', $today)
-                    ->orWhere(function($sameDayQuery) use ($today, $currentTime) {
+                    ->orWhere(function($sameDayQuery) use ($today, $currentTime, $recentCreationThreshold) {
                         $sameDayQuery->whereDate('departure_date', $today)
-                            ->where('departure_time', '>=', $currentTime);
+                            ->where(function($timeQuery) use ($currentTime, $recentCreationThreshold) {
+                                $timeQuery->where('departure_time', '>=', $currentTime)
+                                    ->orWhere('created_at', '>=', $recentCreationThreshold);
+                            });
                     });
             });
 
@@ -108,11 +120,14 @@ class TripController extends Controller
 
         // Calculate statistics
         $upcomingBaseQuery = Trip::where('company_id', $companyId)
-            ->where(function($builder) use ($today, $currentTime) {
+            ->where(function($builder) use ($today, $currentTime, $recentCreationThreshold) {
                 $builder->where('departure_date', '>', $today)
-                    ->orWhere(function($sameDayQuery) use ($today, $currentTime) {
+                    ->orWhere(function($sameDayQuery) use ($today, $currentTime, $recentCreationThreshold) {
                         $sameDayQuery->whereDate('departure_date', $today)
-                            ->where('departure_time', '>=', $currentTime);
+                            ->where(function($timeQuery) use ($currentTime, $recentCreationThreshold) {
+                                $timeQuery->where('departure_time', '>=', $currentTime)
+                                    ->orWhere('created_at', '>=', $recentCreationThreshold);
+                            });
                     });
             });
 
@@ -123,7 +138,10 @@ class TripController extends Controller
                 ->count(),
             'today' => Trip::where('company_id', $companyId)
                 ->whereDate('departure_date', $today)
-                ->where('departure_time', '>=', $currentTime)
+                ->where(function($timeQuery) use ($currentTime, $recentCreationThreshold) {
+                    $timeQuery->where('departure_time', '>=', $currentTime)
+                        ->orWhere('created_at', '>=', $recentCreationThreshold);
+                })
                 ->count(),
             'avg_occupancy' => (clone $upcomingBaseQuery)->get()
                 ->avg(function($trip) {
@@ -1200,15 +1218,19 @@ class TripController extends Controller
         $now = now();
         $today = $now->toDateString();
         $currentTime = $now->format('H:i:s');
+        $recentCreationThreshold = $now->copy()->subMinutes(45);
 
         // Get upcoming trips that can be cancelled (for cancel form)
         $rawUpcomingTrips = Trip::with(['route.originCity', 'route.destinationCity', 'schedule'])
             ->where('company_id', $companyId)
-            ->where(function($builder) use ($today, $currentTime) {
+            ->where(function($builder) use ($today, $currentTime, $recentCreationThreshold) {
                 $builder->where('departure_date', '>', $today)
-                    ->orWhere(function($sameDayQuery) use ($today, $currentTime) {
+                    ->orWhere(function($sameDayQuery) use ($today, $currentTime, $recentCreationThreshold) {
                         $sameDayQuery->whereDate('departure_date', $today)
-                            ->where('departure_time', '>=', $currentTime);
+                            ->where(function($timeQuery) use ($currentTime, $recentCreationThreshold) {
+                                $timeQuery->where('departure_time', '>=', $currentTime)
+                                    ->orWhere('created_at', '>=', $recentCreationThreshold);
+                            });
                     });
             })
             ->where('status', '!=', 'cancelled')
@@ -1217,12 +1239,19 @@ class TripController extends Controller
             ->withCount([
                 'bookings as active_bookings_count' => function($query) {
                     $query->whereIn('status', ['pending', 'confirmed']);
-                }
+                },
+                'bookings as confirmed_bookings_count' => function($query) {
+                    $query->where('status', 'confirmed');
+                },
+                'bookings as pending_bookings_count' => function($query) {
+                    $query->where('status', 'pending');
+                },
+                'bookings as cancelled_bookings_count' => function($query) {
+                    $query->where('status', 'cancelled');
+                },
+                'bookings as total_bookings_count'
             ])
             ->get();
-
-        $seenSchedules = [];
-        $seenComposite = [];
 
         $filteredTrips = $rawUpcomingTrips
             ->sortBy(function($trip) {
@@ -1232,30 +1261,6 @@ class TripController extends Controller
                     $trip->departure_time ?? '23:59:59',
                     $trip->id
                 );
-            })
-            ->filter(function($trip) use (&$seenSchedules, &$seenComposite) {
-                if ($trip->schedule_id) {
-                    if (in_array($trip->schedule_id, $seenSchedules, true)) {
-                        return false;
-                    }
-
-                    $seenSchedules[] = $trip->schedule_id;
-                    return true;
-                }
-
-                $compositeKey = implode('|', [
-                    $trip->route_id ?? $trip->route?->id ?? 'unknown-route',
-                    $trip->departure_date ?? '',
-                    $trip->departure_time ?? '',
-                    $trip->bus_number ?? '',
-                ]);
-
-                if (in_array($compositeKey, $seenComposite, true)) {
-                    return false;
-                }
-
-                $seenComposite[] = $compositeKey;
-                return true;
             })
             ->values();
 
@@ -1269,22 +1274,62 @@ class TripController extends Controller
 
                 $bookingsCount = $trip->active_bookings_count ?? 0;
                 $status = $trip->status ?? 'scheduled';
+                $availableSeats = $trip->available_seats ?? 0;
+                $totalSeats = $trip->total_seats ?? 0;
+                $occupancyRate = $totalSeats > 0
+                    ? round((($totalSeats - $availableSeats) / $totalSeats) * 100, 1)
+                    : 0;
+
+                $departureDate = $trip->departure_date instanceof Carbon
+                    ? $trip->departure_date->format('Y-m-d')
+                    : (string) $trip->departure_date;
+
+                $departureTime = null;
+                if ($trip->departure_time instanceof Carbon) {
+                    $departureTime = $trip->departure_time->format('H:i');
+                } elseif (!empty($trip->departure_time)) {
+                    try {
+                        $departureTime = Carbon::parse($trip->departure_time)->format('H:i');
+                    } catch (\Throwable $e) {
+                        $departureTime = $trip->departure_time;
+                    }
+                }
+
+                $arrivalTime = null;
+                if ($trip->arrival_time instanceof Carbon) {
+                    $arrivalTime = $trip->arrival_time->format('H:i');
+                } elseif (!empty($trip->arrival_time)) {
+                    try {
+                        $arrivalTime = Carbon::parse($trip->arrival_time)->format('H:i');
+                    } catch (\Throwable $e) {
+                        $arrivalTime = $trip->arrival_time;
+                    }
+                }
 
                 return [
                     'id' => $trip->id,
                     'trip_code' => $trip->trip_code,
                     'route' => $trip->route,
-                    'departure_date' => $trip->departure_date,
-                    'departure_time' => $trip->departure_time,
-                    'arrival_time' => $trip->arrival_time,
+                    'departure_date' => $departureDate,
+                    'departure_time' => $departureTime,
+                    'arrival_time' => $arrivalTime,
                     'bus_number' => $trip->bus_number,
                     'bus_type' => $trip->bus_type,
                     'price' => $trip->price,
                     'schedule_id' => $trip->schedule_id,
                     'bookings_count' => $bookingsCount,
-                    'can_cancel' => $bookingsCount === 0,
+                    'pending_bookings_count' => $trip->pending_bookings_count ?? 0,
+                    'confirmed_bookings_count' => $trip->confirmed_bookings_count ?? 0,
+                    'cancelled_bookings_count' => $trip->cancelled_bookings_count ?? 0,
+                    'total_bookings_count' => $trip->total_bookings_count ?? $bookingsCount,
+                    'available_seats' => $availableSeats,
+                    'total_seats' => $totalSeats,
+                    'occupancy_rate' => $occupancyRate,
                     'status' => $status,
                     'status_label' => $statusLabels[$status] ?? $statusLabels['scheduled'],
+                    'is_recurring' => (bool) $trip->schedule_id,
+                    'departure_terminal_id' => $trip->departure_terminal_id,
+                    'arrival_terminal_id' => $trip->arrival_terminal_id,
                 ];
             });
 
@@ -1820,6 +1865,9 @@ class TripController extends Controller
         $dates = $request->input('dates', []);
         $isRecurring = $request->boolean('is_recurring');
 
+        $autoCancelledBookings = 0;
+        $failedBookingCancellations = 0;
+
         // Log for debugging
         Log::info('Trip cancellation started', [
             'trip_id' => $trip->id,
@@ -1907,6 +1955,13 @@ class TripController extends Controller
                     'current_status' => $trip->status
                 ]);
 
+                if ($bookingsCount > 0) {
+                    $autoResult = $this->cancelBookingsForTrip($trip, 'لغو سفر همیشگی توسط اپراتور');
+                    $autoCancelledBookings += $autoResult['cancelled'];
+                    $failedBookingCancellations += $autoResult['failed'];
+                    $bookingsCount = $trip->bookings()->whereIn('status', ['pending', 'confirmed'])->count();
+                }
+
                 if ($bookingsCount === 0) {
                     $updateResult = $trip->update([
                         'status' => 'cancelled',
@@ -1947,7 +2002,7 @@ class TripController extends Controller
                     ]);
                 } else {
                     $skippedCount++;
-                    Log::warning('Selected recurring trip skipped due to bookings', [
+                    Log::warning('Selected recurring trip skipped due to remaining bookings', [
                         'trip_id' => $trip->id,
                         'bookings_count' => $bookingsCount
                     ]);
@@ -2032,13 +2087,20 @@ class TripController extends Controller
                     // Check if trip has bookings
                     $bookingsCount = $existingTrip->bookings()->whereIn('status', ['pending', 'confirmed'])->count();
                     if ($bookingsCount > 0) {
+                        $autoResult = $this->cancelBookingsForTrip($existingTrip, 'لغو سفر برنامه‌ای در تاریخ استثنا');
+                        $autoCancelledBookings += $autoResult['cancelled'];
+                        $failedBookingCancellations += $autoResult['failed'];
+                        $bookingsCount = $existingTrip->bookings()->whereIn('status', ['pending', 'confirmed'])->count();
+                    }
+
+                    if ($bookingsCount > 0) {
                         $skippedCount++;
-                        Log::warning('Existing trip skipped due to bookings', [
+                        Log::warning('Existing trip skipped due to remaining bookings', [
                             'trip_id' => $existingTrip->id,
                             'date' => $normalizedDate,
                             'bookings_count' => $bookingsCount
                         ]);
-                        continue; // Skip this date if it has bookings
+                        continue; // Skip this date if bookings still exist
                     }
 
                     // Cancel the trip for this date
@@ -2144,8 +2206,20 @@ class TripController extends Controller
             if ($skippedCount > 0) {
                 $message .= " {$skippedCount} تاریخ به دلیل وجود رزرو نادیده گرفته شد.";
             }
+            if ($autoCancelledBookings > 0) {
+                $message .= " {$autoCancelledBookings} رزرو به صورت خودکار لغو شد.";
+            }
+            if ($failedBookingCancellations > 0) {
+                $message .= " لغو خودکار {$failedBookingCancellations} رزرو با خطا مواجه شد.";
+            }
             if (count($exceptionDates) > 0) {
                 $message .= " " . count($exceptionDates) . " تاریخ به لیست استثناء‌ها اضافه شد.";
+            }
+            if ($autoCancelledBookings > 0) {
+                $message .= " {$autoCancelledBookings} رزرو به صورت خودکار لغو شد.";
+            }
+            if ($failedBookingCancellations > 0) {
+                $message .= " لغو خودکار {$failedBookingCancellations} رزرو با خطا مواجه شد.";
             }
 
             return redirect()->route('transport.trips.cancelled')
@@ -2177,11 +2251,18 @@ class TripController extends Controller
                 ]);
 
                 if ($bookingsCount > 0) {
-                    Log::warning('Trip cancellation blocked - has bookings', [
+                    $autoResult = $this->cancelBookingsForTrip($trip, 'لغو سفر توسط اپراتور (بدون تاریخ)');
+                    $autoCancelledBookings += $autoResult['cancelled'];
+                    $failedBookingCancellations += $autoResult['failed'];
+                    $bookingsCount = $trip->bookings()->whereIn('status', ['pending', 'confirmed'])->count();
+                }
+
+                if ($bookingsCount > 0) {
+                    Log::warning('Trip cancellation blocked - bookings remained after auto cancellation attempt', [
                         'trip_id' => $trip->id,
                         'bookings_count' => $bookingsCount
                     ]);
-                    return back()->withErrors(['trip' => 'این سفر دارای رزرو فعال است و قابل لغو نیست.']);
+                    return back()->withErrors(['trip' => 'لغو خودکار رزروها با خطا مواجه شد. لطفاً مجدداً تلاش کنید.']);
                 }
 
                 // Cancel the trip directly
@@ -2231,8 +2312,16 @@ class TripController extends Controller
                     ]);
                 }
 
+                $message = 'سفر با موفقیت لغو شد.';
+                if ($autoCancelledBookings > 0) {
+                    $message .= " {$autoCancelledBookings} رزرو به صورت خودکار لغو شد.";
+                }
+                if ($failedBookingCancellations > 0) {
+                    $message .= " لغو خودکار {$failedBookingCancellations} رزرو با خطا مواجه شد.";
+                }
+
                 return redirect()->route('transport.trips.cancelled')
-                    ->with('success', 'سفر با موفقیت لغو شد.');
+                    ->with('success', $message);
             }
 
             // For non-recurring trips, cancel the selected trip if it matches any of the selected dates
@@ -2275,9 +2364,16 @@ class TripController extends Controller
                     // Check if trip has bookings
                     $bookingsCount = $trip->bookings()->whereIn('status', ['pending', 'confirmed'])->count();
                     if ($bookingsCount > 0) {
+                        $autoResult = $this->cancelBookingsForTrip($trip, 'لغو سفر در تاریخ انتخابی');
+                        $autoCancelledBookings += $autoResult['cancelled'];
+                        $failedBookingCancellations += $autoResult['failed'];
+                        $bookingsCount = $trip->bookings()->whereIn('status', ['pending', 'confirmed'])->count();
+                    }
+
+                    if ($bookingsCount > 0) {
                         $skippedCount++;
                         $tripCancelled = true;
-                        continue; // Skip this date if it has bookings
+                        continue; // Skip if bookings remain
                     }
 
                     // Cancel the trip
@@ -2327,11 +2423,18 @@ class TripController extends Controller
                 ]);
 
                 if ($bookingsCount > 0) {
-                    Log::warning('Trip cancellation blocked - has bookings (date mismatch case)', [
+                    $autoResult = $this->cancelBookingsForTrip($trip, 'لغو سفر انتخاب شده توسط اپراتور');
+                    $autoCancelledBookings += $autoResult['cancelled'];
+                    $failedBookingCancellations += $autoResult['failed'];
+                    $bookingsCount = $trip->bookings()->whereIn('status', ['pending', 'confirmed'])->count();
+                }
+
+                if ($bookingsCount > 0) {
+                    Log::warning('Trip cancellation blocked - bookings remained after auto cancellation (date mismatch case)', [
                         'trip_id' => $trip->id,
                         'bookings_count' => $bookingsCount
                     ]);
-                    return back()->withErrors(['trip' => 'این سفر دارای رزرو فعال است و قابل لغو نیست.']);
+                    return back()->withErrors(['trip' => 'لغو خودکار رزروها با خطا مواجه شد. لطفاً مجدداً تلاش کنید.']);
                 }
 
                 // Cancel the trip (user selected it, so they want to cancel it)
@@ -2401,8 +2504,15 @@ class TripController extends Controller
                     // Check if trip has bookings
                     $bookingsCount = $tripOnDate->bookings()->whereIn('status', ['pending', 'confirmed'])->count();
                     if ($bookingsCount > 0) {
+                        $autoResult = $this->cancelBookingsForTrip($tripOnDate, 'لغو سفر هم‌مسیر توسط اپراتور');
+                        $autoCancelledBookings += $autoResult['cancelled'];
+                        $failedBookingCancellations += $autoResult['failed'];
+                        $bookingsCount = $tripOnDate->bookings()->whereIn('status', ['pending', 'confirmed'])->count();
+                    }
+
+                    if ($bookingsCount > 0) {
                         $skippedCount++;
-                        continue; // Skip this date if it has bookings
+                        continue; // Skip if bookings remain
                     }
 
                     // Cancel the trip
@@ -2446,6 +2556,40 @@ class TripController extends Controller
             return redirect()->route('transport.trips.cancelled')
                 ->with('success', $message);
         }
+    }
+
+    private function cancelBookingsForTrip(Trip $trip, string $reason = null): array
+    {
+        $activeBookings = $trip->bookings()
+            ->whereIn('status', ['pending', 'confirmed'])
+            ->get();
+
+        $cancelled = 0;
+        $failed = 0;
+
+        foreach ($activeBookings as $booking) {
+            try {
+                $this->bookingService->cancelBooking(
+                    $booking->id,
+                    $reason ?? 'لغو سفر توسط اپراتور',
+                    Auth::id()
+                );
+                $cancelled++;
+            } catch (\Throwable $exception) {
+                $failed++;
+                Log::error('Failed to auto cancel booking during trip cancellation', [
+                    'trip_id' => $trip->id,
+                    'booking_id' => $booking->id,
+                    'error' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        return [
+            'cancelled' => $cancelled,
+            'failed' => $failed,
+            'total' => $activeBookings->count(),
+        ];
     }
 
     public function uncancel(Request $request, Trip $trip = null)
@@ -2612,13 +2756,37 @@ class TripController extends Controller
                 'active_bookings_count' => $bookingsCount,
             ]);
 
+            $autoCancelledBookings = 0;
+            $failedBookingCancellations = 0;
+
             if ($bookingsCount > 0) {
-                Log::warning('Trip deletion denied - has active bookings', [
+                Log::info('Trip deletion - attempting auto cancellation for active bookings', [
                     'trip_id' => $trip->id,
                     'active_bookings_count' => $bookingsCount,
                 ]);
+
+                $autoResult = $this->cancelBookingsForTrip($trip, 'حذف سفر از صفحه سفرهای آینده');
+                $autoCancelledBookings = $autoResult['cancelled'];
+                $failedBookingCancellations = $autoResult['failed'];
+
+                $bookingsCount = $trip->bookings()->whereIn('status', ['pending', 'confirmed'])->count();
+
+                Log::info('Trip deletion - auto cancellation result', [
+                    'trip_id' => $trip->id,
+                    'remaining_active_bookings' => $bookingsCount,
+                    'auto_cancelled' => $autoCancelledBookings,
+                    'auto_cancel_failed' => $failedBookingCancellations,
+                ]);
+            }
+
+            if ($bookingsCount > 0) {
+                Log::warning('Trip deletion denied - active bookings remained after auto cancellation', [
+                    'trip_id' => $trip->id,
+                    'active_bookings_count' => $bookingsCount,
+                    'auto_cancel_failed' => $failedBookingCancellations,
+                ]);
                 return back()->withErrors([
-                    'trip' => 'نمی‌توانید سفرهایی که دارای رزرو فعال هستند را حذف کنید.'
+                    'trip' => 'لغو خودکار برخی از رزروها با خطا مواجه شد. لطفاً دوباره تلاش کنید.'
                 ]);
             }
 
@@ -2787,6 +2955,12 @@ class TripController extends Controller
                 $successMessage .= " همچنین تمام {$deletedRelatedTripsCount} سفر دیگر مرتبط با این برنامه همیشگی و خود برنامه نیز حذف شدند.";
             } elseif ($scheduleId) {
                 $successMessage .= " همچنین برنامه همیشگی این سفر نیز حذف شد و دیگر سفرهای آینده تولید نخواهند شد.";
+            }
+            if ($autoCancelledBookings > 0) {
+                $successMessage .= " {$autoCancelledBookings} رزرو فعال نیز پیش از حذف سفر به صورت خودکار لغو شدند.";
+            }
+            if ($failedBookingCancellations > 0) {
+                $successMessage .= " توجه: لغو خودکار {$failedBookingCancellations} رزرو با خطا مواجه شد.";
             }
 
             Log::info('Trip deletion completed successfully', [

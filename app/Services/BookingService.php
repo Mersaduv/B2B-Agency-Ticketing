@@ -39,56 +39,16 @@ class BookingService
      */
     public function searchTrips(array $criteria): array
     {
-        // تولید خودکار سفرهای همیشگی برای تاریخ مورد نظر
-        // CRITICAL FIX: Generate recurring trips ONLY if they don't exist for the searched date
-        // This prevents creating duplicate trips when browsing different dates
-        // The ScheduleService will also check for existing trips per schedule_id
-        if (isset($criteria['departure_date'])) {
+        $departureDate = null;
+
+        if (!empty($criteria['departure_date'])) {
             try {
-                $departureDate = Carbon::parse($criteria['departure_date']);
-                $today = Carbon::today();
-                $maxFutureDays = 30; // Maximum days in the future to generate trips
-                $maxDate = $today->copy()->addDays($maxFutureDays);
-
-                // بررسی اینکه آیا سفرهای همیشگی باید برای این تاریخ تولید شوند
-                // فقط برای تاریخ‌های آینده یا امروز و در محدوده معقول (تا 30 روز آینده)
-                if ($departureDate->gte($today) && $departureDate->lte($maxDate)) {
-                    Log::info('Checking for recurring trips generation', [
-                        'departure_date' => $departureDate->format('Y-m-d'),
-                        'days_from_today' => $today->diffInDays($departureDate),
-                        'within_range' => true
-                    ]);
-
-                    // پاک‌سازی سفرهای موقت قدیمی قبل از تولید سفر جدید
-                    $this->scheduleService->cleanupTemporaryTrips();
-
-                    // تولید سفرهای همیشگی برای این تاریخ
-                    // ScheduleService will check for existing trips per schedule_id and skip if they exist
-                    // This ensures no duplicates are created
-                    $result = $this->scheduleService->generateTripsForDate($departureDate, true);
-
-                    Log::info('Recurring trips generation result', [
-                        'departure_date' => $departureDate->format('Y-m-d'),
-                        'generated_count' => $result['generated_count'] ?? 0,
-                        'skipped_count' => ($result['total_schedules'] ?? 0) - ($result['generated_count'] ?? 0),
-                        'total_schedules' => $result['total_schedules'] ?? 0,
-                        'errors' => $result['errors'] ?? []
-                    ]);
-                } else {
-                    Log::info('Skipping trip generation - date out of range', [
-                        'departure_date' => $departureDate->format('Y-m-d'),
-                        'is_past' => $departureDate->lt($today),
-                        'is_too_future' => $departureDate->gt($maxDate),
-                        'max_future_days' => $maxFutureDays
-                    ]);
-                }
+                $departureDate = Carbon::parse($criteria['departure_date'])->startOfDay();
             } catch (\Exception $e) {
-                Log::error('Error generating recurring trips during search', [
+                Log::warning('Invalid departure_date provided for trip search', [
+                    'departure_date' => $criteria['departure_date'],
                     'error' => $e->getMessage(),
-                    'departure_date' => $criteria['departure_date'] ?? null,
-                    'trace' => $e->getTraceAsString()
                 ]);
-                // ادامه می‌دهیم حتی اگر تولید سفر با خطا مواجه شد
             }
         }
 
@@ -213,62 +173,214 @@ class BookingService
             }
 
             return $isFuture;
-        });
+        })->values();
+
+        $transformedTrips = $trips->map(function ($trip) use ($now, $appTimezone) {
+            if ($trip->departure_time instanceof Carbon) {
+                $timeString = $trip->departure_time->toTimeString();
+            } elseif (is_string($trip->departure_time)) {
+                $timeString = $trip->departure_time;
+            } else {
+                $timeString = Carbon::parse($trip->departure_time)->toTimeString();
+            }
+
+            $departureDateTime = Carbon::parse($trip->departure_date, $appTimezone)->setTimeFromTimeString($timeString);
+            $minutesUntilDeparture = $now->diffInMinutes($departureDateTime, false);
+            $departureWarning = $minutesUntilDeparture <= 30 && $minutesUntilDeparture > 0;
+
+            return [
+                'id' => $trip->id,
+                'trip_code' => $trip->trip_code,
+                'schedule_id' => $trip->schedule_id,
+                'route' => [
+                    'id' => $trip->route->id,
+                    'origin' => $trip->route->originCity ? $trip->route->originCity->name : 'Unknown',
+                    'destination' => $trip->route->destinationCity ? $trip->route->destinationCity->name : 'Unknown',
+                    'origin_terminal' => $trip->route->origin_terminal,
+                    'destination_terminal' => $trip->route->destination_terminal,
+                ],
+                'company' => [
+                    'id' => $trip->company->id,
+                    'name' => $trip->company->name,
+                    'logo' => $trip->company->company_logo_path ?? $trip->company->logo,
+                ],
+                'departure_time' => $trip->departure_time ? $trip->departure_time->format('H:i') : null,
+                'arrival_time' => $trip->arrival_time ? $trip->arrival_time->format('H:i') : null,
+                'departure_date' => $trip->departure_date,
+                'base_price' => $trip->price,
+                'available_seats' => $trip->available_seats,
+                'total_seats' => $trip->total_seats,
+                'bus_type' => $trip->bus_type,
+                'amenities' => $trip->amenities,
+                'occupancy_percentage' => $trip->getOccupancyPercentage(),
+                'departure_warning' => $departureWarning,
+                'minutes_until_departure' => $minutesUntilDeparture > 0 ? $minutesUntilDeparture : null,
+                'is_virtual' => false,
+            ];
+        })->values();
+
+        $transformedTrips = collect($transformedTrips->all());
+
+        $virtualTrips = collect();
+
+        if ($departureDate) {
+            $virtualTrips = $this->buildVirtualTrips($criteria, $departureDate, $trips, $now);
+        }
+
+        $combined = $transformedTrips
+            ->concat($virtualTrips)
+            ->sortBy(function ($trip) {
+                return ($trip['departure_date'] ?? '9999-12-31') . '|' . ($trip['departure_time'] ?? '23:59');
+            })
+            ->values();
 
         Log::info('Search trips results', [
             'departure_date' => $criteria['departure_date'] ?? null,
-            'trips_count' => $trips->count(),
-            'trip_ids' => $trips->pluck('id')->toArray(),
-            'trip_dates' => $trips->pluck('departure_date')->toArray()
+            'trips_count' => $combined->count(),
+            'virtual_trips' => $virtualTrips->count(),
         ]);
 
-        return $trips->map(function ($trip) use ($now, $appTimezone) {
-                        // Calculate time until departure
-                        // departure_time is cast as datetime:H:i, so it's a Carbon instance
-                        // We need to extract just the time part (H:i:s) and combine with departure_date
-                        if ($trip->departure_time instanceof Carbon) {
-                            // Use toTimeString() to get H:i:s format
-                            $timeString = $trip->departure_time->toTimeString(); // Returns H:i:s format
-                        } elseif (is_string($trip->departure_time)) {
-                            $timeString = $trip->departure_time;
-                        } else {
-                            // Fallback: try to parse as time
-                            $timeString = Carbon::parse($trip->departure_time)->toTimeString();
-                        }
+        return $combined->toArray();
+    }
 
-                        $departureDateTime = Carbon::parse($trip->departure_date, $appTimezone)->setTimeFromTimeString($timeString);
-                        $minutesUntilDeparture = $now->diffInMinutes($departureDateTime, false);
-                        $departureWarning = $minutesUntilDeparture <= 30 && $minutesUntilDeparture > 0;
+    public function materializeTrip(int $scheduleId, string $departureDate): Trip
+    {
+        $schedule = TripSchedule::with(['route.originCity', 'route.destinationCity', 'vehicleType', 'operator'])
+            ->findOrFail($scheduleId);
 
-                        return [
-                            'id' => $trip->id,
-                            'trip_code' => $trip->trip_code,
-                            'schedule_id' => $trip->schedule_id, // CRITICAL: Add schedule_id to identify recurring trips
-                            'route' => [
-                                'id' => $trip->route->id,
-                                'origin' => $trip->route->originCity ? $trip->route->originCity->name : 'Unknown',
-                                'destination' => $trip->route->destinationCity ? $trip->route->destinationCity->name : 'Unknown',
-                                'origin_terminal' => $trip->route->origin_terminal,
-                                'destination_terminal' => $trip->route->destination_terminal,
-                            ],
-                            'company' => [
-                                'id' => $trip->company->id,
-                                'name' => $trip->company->name,
-                                'logo' => $trip->company->company_logo_path ?? $trip->company->logo,
-                            ],
-                            'departure_time' => $trip->departure_time ? $trip->departure_time->format('H:i') : null,
-                            'arrival_time' => $trip->arrival_time ? $trip->arrival_time->format('H:i') : null,
-                            'departure_date' => $trip->departure_date,
-                            'base_price' => $trip->price,
-                            'available_seats' => $trip->available_seats,
-                            'total_seats' => $trip->total_seats,
-                            'bus_type' => $trip->bus_type,
-                            'amenities' => $trip->amenities,
-                            'occupancy_percentage' => $trip->getOccupancyPercentage(),
-                            'departure_warning' => $departureWarning, // Warning if departure is within 30 minutes
-                            'minutes_until_departure' => $minutesUntilDeparture > 0 ? $minutesUntilDeparture : null,
-                        ];
-                    })->toArray();
+        $date = Carbon::parse($departureDate);
+
+        return $this->scheduleService->generateTripForSchedule($schedule, $date, true);
+    }
+
+    private function buildVirtualTrips(array $criteria, Carbon $departureDate, $existingTrips, Carbon $now)
+    {
+        $existingScheduleIds = $existingTrips->pluck('schedule_id')->filter()->unique()->toArray();
+        $dayOfWeek = $departureDate->dayOfWeek;
+
+        $scheduleQuery = TripSchedule::with(['route.originCity', 'route.destinationCity', 'vehicleType', 'operator'])
+            ->active()
+            ->forDay($dayOfWeek)
+            ->validForDate($departureDate);
+
+        if (!empty($criteria['origin'])) {
+            $scheduleQuery->whereHas('route.originCity', function ($query) use ($criteria) {
+                $query->where('name', $criteria['origin']);
+            });
+        }
+
+        if (!empty($criteria['destination'])) {
+            $scheduleQuery->whereHas('route.destinationCity', function ($query) use ($criteria) {
+                $query->where('name', $criteria['destination']);
+            });
+        }
+
+        if (!empty($criteria['company'])) {
+            $scheduleQuery->where('operator_id', $criteria['company']);
+        }
+
+        $schedules = $scheduleQuery->get();
+
+        $virtualTrips = $schedules->filter(function (TripSchedule $schedule) use ($existingScheduleIds, $criteria) {
+            if (in_array($schedule->id, $existingScheduleIds, true)) {
+                return false;
+            }
+
+            if (!$schedule->route || !$schedule->route->originCity || !$schedule->route->destinationCity) {
+                return false;
+            }
+
+            if (!empty($criteria['bus_type']) && $schedule->vehicleType) {
+                if (strcasecmp($schedule->vehicleType->name, $criteria['bus_type']) !== 0) {
+                    return false;
+                }
+            }
+
+            $calculatedPrice = $schedule->vehicleType
+                ? $schedule->vehicleType->calculatePrice($schedule->base_price)
+                : $schedule->base_price;
+
+            if (isset($criteria['min_price']) && $criteria['min_price'] > 0 && $calculatedPrice < $criteria['min_price']) {
+                return false;
+            }
+
+            if (isset($criteria['max_price']) && $criteria['max_price'] > 0 && $calculatedPrice > $criteria['max_price']) {
+                return false;
+            }
+
+            if (!empty($criteria['amenities']) && $schedule->vehicleType) {
+                $vehicleAmenities = collect($schedule->vehicleType->amenities ?? []);
+                $diff = collect($criteria['amenities'])->filter(function ($amenity) use ($vehicleAmenities) {
+                    return !$vehicleAmenities->contains($amenity);
+                });
+
+                if ($diff->isNotEmpty()) {
+                    return false;
+                }
+            }
+
+            return true;
+        })->values()->map(function (TripSchedule $schedule) use ($departureDate, $now) {
+            $vehicleType = $schedule->vehicleType;
+            $templateTrip = Trip::where('schedule_id', $schedule->id)
+                ->orderBy('created_at', 'asc')
+                ->first();
+
+            if ($templateTrip) {
+                $totalSeats = (int) ($templateTrip->total_seats ?? $vehicleType?->max_capacity ?? 25);
+                $price = (float) ($templateTrip->price ?? $templateTrip->base_price ?? $schedule->base_price);
+                $busType = $templateTrip->bus_type;
+                $amenities = $templateTrip->amenities ?? $vehicleType?->amenities ?? [];
+                $companyLogo = $templateTrip->company?->company_logo_path ?? $templateTrip->company?->logo;
+                $companyName = $templateTrip->company?->name;
+                $companyId = $templateTrip->company?->id;
+            } else {
+                $totalSeats = (int) ($vehicleType?->max_capacity ?? $vehicleType?->min_capacity ?? 25);
+                $price = $vehicleType ? $vehicleType->calculatePrice($schedule->base_price) : $schedule->base_price;
+                $busType = $vehicleType?->name;
+                $amenities = $vehicleType?->amenities ?? [];
+                $companyLogo = $schedule->operator?->company_logo_path ?? $schedule->operator?->logo;
+                $companyName = $schedule->operator?->name;
+                $companyId = $schedule->operator?->id;
+            }
+
+            $timeString = $schedule->departure_time ?? '00:00';
+            $departureDateTime = $departureDate->copy()->setTimeFromTimeString($timeString);
+            $minutesUntilDeparture = $now->diffInMinutes($departureDateTime, false);
+
+            return [
+                'id' => null,
+                'virtual_id' => 'schedule-' . $schedule->id . '-' . $departureDate->format('Ymd'),
+                'schedule_id' => $schedule->id,
+                'trip_code' => null,
+                'route' => [
+                    'id' => $schedule->route_id,
+                    'origin' => $schedule->route->originCity->name,
+                    'destination' => $schedule->route->destinationCity->name,
+                    'origin_terminal' => $schedule->route->origin_terminal,
+                    'destination_terminal' => $schedule->route->destination_terminal,
+                ],
+                'company' => [
+                    'id' => $companyId,
+                    'name' => $companyName,
+                    'logo' => $companyLogo,
+                ],
+                'departure_time' => $schedule->departure_time,
+                'arrival_time' => $schedule->arrival_estimated_time,
+                'departure_date' => $departureDate->format('Y-m-d'),
+                'base_price' => $price,
+                'available_seats' => $totalSeats,
+                'total_seats' => $totalSeats,
+                'bus_type' => $busType,
+                'amenities' => $amenities,
+                'occupancy_percentage' => null,
+                'departure_warning' => false,
+                'minutes_until_departure' => $minutesUntilDeparture > 0 ? $minutesUntilDeparture : null,
+                'is_virtual' => true,
+            ];
+        })->values();
+
+        return collect($virtualTrips->all());
     }
 
     /**

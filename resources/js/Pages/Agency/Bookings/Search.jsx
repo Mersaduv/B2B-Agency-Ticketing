@@ -50,6 +50,7 @@ export default function SearchTrips({ routes = [], companies = [] }) {
 
     const [trips, setTrips] = useState([]);
     const [loading, setLoading] = useState(false);
+    const [activatingTripId, setActivatingTripId] = useState(null);
     const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
 
     // Static data for dropdowns
@@ -108,8 +109,44 @@ export default function SearchTrips({ routes = [], companies = [] }) {
         }
     };
 
-    const handleTripSelect = (tripId) => {
-        router.get(`/agency/bookings/create?trip_id=${tripId}`);
+    const handleTripSelect = async (trip) => {
+        if (!trip) return;
+
+        if (trip.is_virtual) {
+            const activationKey = trip.virtual_id || `${trip.schedule_id}-${trip.departure_date}`;
+            setActivatingTripId(activationKey);
+
+            try {
+                const response = await fetch('/agency/bookings/materialize-trip', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        schedule_id: trip.schedule_id,
+                        departure_date: trip.departure_date,
+                    }),
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    router.get(`/agency/bookings/create?trip_id=${data.data.trip_id}`);
+                } else {
+                    throw new Error(data.message || 'خطا در فعال‌سازی سفر');
+                }
+            } catch (error) {
+                console.error('Error materializing trip:', error);
+                alert('خطا در آماده‌سازی سفر. لطفاً مجدداً تلاش کنید.');
+            } finally {
+                setActivatingTripId(null);
+            }
+
+            return;
+        }
+
+        router.get(`/agency/bookings/create?trip_id=${trip.id}`);
     };
 
     const formatCurrency = (amount) => {
@@ -121,6 +158,8 @@ export default function SearchTrips({ routes = [], companies = [] }) {
     };
 
     const formatTime = (time) => {
+        if (!time) return '-';
+
         return new Date(`2000-01-01T${time}`).toLocaleTimeString('fa-IR', {
             hour: '2-digit',
             minute: '2-digit',
@@ -435,59 +474,76 @@ export default function SearchTrips({ routes = [], companies = [] }) {
                             </CardHeader>
                             <CardContent className="p-8">
                                 <div className="space-y-6">
-                                    {trips.map((trip) => (
-                                        <div key={trip.id} className="border-2 border-gray-100 rounded-2xl p-6 hover:shadow-lg transition-all duration-300 bg-white">
+                                    {trips.map((trip) => {
+                                        const tripKey = trip.id ?? trip.virtual_id ?? `${trip.schedule_id}-${trip.departure_date}`;
+                                        const isActivating = trip.is_virtual && activatingTripId === (trip.virtual_id || `${trip.schedule_id}-${trip.departure_date}`);
+                                        const availableSeats = trip.available_seats ?? trip.total_seats ?? 0;
+
+                                        return (
+                                        <div key={tripKey} className="border-2 border-gray-100 rounded-2xl p-6 hover:shadow-lg transition-all duration-300 bg-white">
                                             <div className="flex justify-between items-start">
                                                 <div className="flex-1">
-                                                    <div className="flex items-center space-x-4 mb-4">
-                                                        <div className="flex items-center space-x-2">
+                                                    <div className="flex items-center space-x-4 space-x-reverse mb-4 flex-wrap gap-2">
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
                                                             <MapPin className="w-5 h-5 text-blue-500" />
-                                                            <span className="font-semibold text-lg">{trip.route}</span>
+                                                            <span className="font-semibold text-lg">{trip.route?.origin ?? 'نامشخص'}</span>
                                                         </div>
                                                         <ArrowRight className="w-4 h-4 text-gray-400" />
-                                                        <div className="flex items-center space-x-2">
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
+                                                            <MapPin className="w-5 h-5 text-green-500" />
+                                                            <span className="font-semibold text-lg">{trip.route?.destination ?? 'نامشخص'}</span>
+                                                        </div>
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
                                                             <Clock className="w-5 h-5 text-green-500" />
                                                             <span className="font-medium">{formatTime(trip.departure_time)}</span>
                                                         </div>
                                                     </div>
 
                                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-                                                        <div className="flex items-center space-x-2">
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
                                                             <Bus className="w-4 h-4 text-gray-500" />
                                                             <span className="text-sm text-gray-600">شرکت:</span>
-                                                            <span className="font-medium">{trip.company}</span>
+                                                            <span className="font-medium">{trip.company?.name ?? 'نامشخص'}</span>
                                                         </div>
-                                                        <div className="flex items-center space-x-2">
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
                                                             <Star className="w-4 h-4 text-yellow-500" />
                                                             <span className="text-sm text-gray-600">نوع:</span>
                                                             <span className="font-medium">{trip.bus_type}</span>
                                                         </div>
-                                                        <div className="flex items-center space-x-2">
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
                                                             <Calendar className="w-4 h-4 text-purple-500" />
                                                             <span className="text-sm text-gray-600">تاریخ:</span>
                                                             <span className="font-medium">{formatDate(trip.departure_date)}</span>
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex items-center space-x-4">
-                                                        <div className="flex items-center space-x-2">
+                                                    <div className="flex items-center space-x-4 space-x-reverse">
+                                                        <div className="flex items-center space-x-2 space-x-reverse">
                                                             <Users className="w-4 h-4 text-gray-500" />
                                                             <span className="text-sm">
-                                                                {trip.available_seats} صندلی خالی از {trip.total_seats}
+                                                                {availableSeats} صندلی خالی از {trip.total_seats ?? 'نامشخص'}
                                                             </span>
                                                         </div>
-                                                        <div className={`text-sm font-medium px-3 py-1 rounded-full ${getOccupancyColor(trip.occupancy_percentage)}`}>
-                                                            {trip.occupancy_percentage.toFixed(1)}% اشغال
-                                                        </div>
+                                                        {trip.occupancy_percentage !== null && trip.occupancy_percentage !== undefined ? (
+                                                            <div className={`text-sm font-medium px-3 py-1 rounded-full ${getOccupancyColor(trip.occupancy_percentage)}`}>
+                                                                {Number(trip.occupancy_percentage).toFixed(1)}% اشغال
+                                                            </div>
+                                                        ) : (
+                                                            trip.is_virtual && (
+                                                                <div className="text-sm font-medium px-3 py-1 rounded-full bg-indigo-50 text-indigo-600">
+                                                                    آماده رزرو روزانه
+                                                                </div>
+                                                            )
+                                                        )}
                                                     </div>
 
                                                     {trip.amenities && trip.amenities.length > 0 && (
-                                                        <div className="flex items-center space-x-2 mt-3">
+                                                        <div className="flex items-center space-x-2 space-x-reverse mt-3 flex-wrap gap-2">
                                                             {trip.amenities.map((amenity, index) => {
                                                                 const amenityData = amenities.find(a => a.value === amenity);
                                                                 if (!amenityData) return null;
                                                                 return (
-                                                                    <Badge key={index} variant="outline" className={`flex items-center space-x-1 ${amenityData.color}`}>
+                                                                    <Badge key={index} variant="outline" className={`flex items-center space-x-1 space-x-reverse ${amenityData.color}`}>
                                                                         <amenityData.icon className="w-3 h-3" />
                                                                         <span>{amenityData.label}</span>
                                                                     </Badge>
@@ -502,15 +558,16 @@ export default function SearchTrips({ routes = [], companies = [] }) {
                                                         {formatCurrency(trip.base_price)}
                                                     </div>
                                                     <Button
-                                                        onClick={() => handleTripSelect(trip.id)}
-                                                        className="w-full bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white font-semibold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105"
+                                                        onClick={() => handleTripSelect(trip)}
+                                                        disabled={isActivating}
+                                                        className="w-full bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 disabled:opacity-70 disabled:cursor-not-allowed text-white font-semibold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105"
                                                     >
-                                                        انتخاب سفر
+                                                        {isActivating ? 'در حال آماده‌سازی...' : 'انتخاب سفر'}
                                                     </Button>
                                                 </div>
                                             </div>
                                         </div>
-                                    ))}
+                                    )})}
                                 </div>
                             </CardContent>
                         </Card>

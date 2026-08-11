@@ -1,11 +1,11 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { useState, useEffect } from 'react';
-import { FaTimesCircle, FaBus, FaCalendarAlt, FaClock, FaArrowRight, FaExclamationTriangle } from 'react-icons/fa';
+import { FaTimesCircle, FaBus, FaCalendarAlt, FaClock, FaArrowRight, FaExclamationTriangle, FaUsers } from 'react-icons/fa';
 import DatePicker from 'react-multi-date-picker';
 import persian from 'react-date-object/calendars/persian';
 import persian_fa from 'react-date-object/locales/persian_fa';
-import { formatDate, formatDateTime, formatPrice, formatTime } from '@/Utils/formatters';
+import { formatDate, formatPrice, formatTime } from '@/Utils/formatters';
 import ReusableModal from '@/Components/ReusableModal';
 import { useAlert, AlertContainer } from '@/Components/Alert';
 
@@ -192,22 +192,25 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                                         {upcomingTripsForCancel && upcomingTripsForCancel.map(trip => {
                                             const originName = trip.route?.origin_city?.name;
                                             const destinationName = trip.route?.destination_city?.name;
+                                            const isRecurring = Boolean(trip.schedule_id);
+                                            const occupancy = trip.total_seats > 0
+                                                ? Math.round(((trip.total_seats - (trip.available_seats ?? 0)) / trip.total_seats) * 100)
+                                                : 0;
                                             const summaryParts = [
                                                 originName && destinationName ? `${originName} ← ${destinationName}` : null,
-                                                trip.departure_date ? formatDate(trip.departure_date) : null,
+                                                isRecurring ? 'سفر همیشگی' : (trip.departure_date ? formatDate(trip.departure_date) : null),
                                                 trip.departure_time ? formatTime(trip.departure_time) : null,
-                                                trip.bus_number || null,
+                                                trip.bus_number ? `اتوبوس ${trip.bus_number}` : null,
                                                 trip.bus_type || null,
                                                 trip.status_label || trip.status || null,
+                                                `${trip.available_seats ?? 0}/${trip.total_seats ?? 0} صندلی خالی`,
+                                                `${occupancy}% اشغال`,
+                                                trip.bookings_count > 0 ? `${trip.bookings_count} رزرو فعال` : 'بدون رزرو'
                                             ].filter(Boolean);
 
-                                            const availabilityLabel = trip.bookings_count > 0
-                                                ? `${trip.bookings_count} رزرو - غیر قابل لغو`
-                                                : 'بدون رزرو - قابل لغو';
-
                                             return (
-                                                <option key={trip.id} value={trip.id} disabled={!trip.can_cancel}>
-                                                    {[...summaryParts, availabilityLabel].join(' | ')}
+                                                <option key={trip.id} value={trip.id}>
+                                                    {summaryParts.join(' | ')}
                                                 </option>
                                             );
                                         })}
@@ -281,6 +284,16 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                                             </div>
 
                                             <div className="flex items-center space-x-2 space-x-reverse">
+                                                <FaUsers className="w-5 h-5 text-gray-500" />
+                                                <div>
+                                                    <span className="text-xs text-gray-500 block">صندلی‌های خالی</span>
+                                                    <span className="text-sm font-medium text-gray-900">
+                                                        {selectedTrip.available_seats ?? 0} از {selectedTrip.total_seats ?? 0} ({selectedTrip.occupancy_rate ?? 0}% اشغال)
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center space-x-2 space-x-reverse">
                                                 <FaTimesCircle className="w-5 h-5 text-gray-500" />
                                                 <div>
                                                     <span className="text-xs text-gray-500 block">قیمت</span>
@@ -292,15 +305,15 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                                         </div>
 
                                         {selectedTrip.bookings_count > 0 && (
-                                            <div className="mt-4 p-3 bg-red-50 rounded-lg border border-red-200">
+                                            <div className="mt-4 p-4 bg-yellow-50 rounded-lg border border-yellow-200">
                                                 <div className="flex items-center">
-                                                    <FaTimesCircle className="w-5 h-5 text-red-600 ml-2" />
+                                                    <FaExclamationTriangle className="w-5 h-5 text-yellow-600 ml-2" />
                                                     <div>
-                                                        <span className="text-sm font-medium text-red-700">
+                                                        <span className="text-sm font-medium text-yellow-700">
                                                             این سفر دارای {selectedTrip.bookings_count} رزرو فعال است
                                                         </span>
-                                                        <p className="text-xs text-red-600 mt-1">
-                                                            سفرهایی که رزرو دارند قابل لغو نیستند
+                                                        <p className="text-xs text-yellow-700 mt-1 leading-relaxed">
+                                                            با لغو این سفر، تمامی رزروهای فعال به صورت خودکار لغو و صندلی‌ها آزاد می‌شوند.
                                                         </p>
                                                     </div>
                                                 </div>
@@ -331,7 +344,7 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                                             inputClass="block w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 text-base"
                                             minDate={selectedTrip.schedule_id ? new Date() : new Date(selectedTrip.departure_date)}
                                             placeholder="انتخاب تاریخ‌های لغو"
-                                            disabled={isCancelling || selectedTrip?.bookings_count > 0}
+                                            disabled={isCancelling}
                                         />
 
                                         {Array.isArray(cancelDates) && cancelDates.length > 0 && (
@@ -384,7 +397,6 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                                         disabled={
                                             !selectedTripId ||
                                             isCancelling ||
-                                            (selectedTrip?.bookings_count > 0) ||
                                             (!cancelDates || (Array.isArray(cancelDates) && cancelDates.length === 0))
                                         }
                                         className="px-8 py-3 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
@@ -404,21 +416,6 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                                 </div>
                             </div>
                         </form>
-                    </div>
-
-                    {/* Help Section */}
-                    <div className="mt-8 bg-blue-50 border border-blue-200 rounded-xl p-6">
-                        <h3 className="text-lg font-semibold text-gray-900 mb-3">راهنمای لغو سفر</h3>
-                        <ul className="space-y-2 text-sm text-gray-700">
-                            <li className="flex items-start">
-                                <FaArrowRight className="w-4 h-4 text-blue-600 ml-2 mt-0.5 flex-shrink-0" />
-                                <span>فقط سفرهایی که رزرو ندارند قابل لغو هستند</span>
-                            </li>
-                            <li className="flex items-start">
-                                <FaArrowRight className="w-4 h-4 text-blue-600 ml-2 mt-0.5 flex-shrink-0" />
-                                <span>برای سفرهای همیشگی می‌توانید چند تاریخ را انتخاب کنید</span>
-                            </li>
-                        </ul>
                     </div>
                 </div>
             </div>

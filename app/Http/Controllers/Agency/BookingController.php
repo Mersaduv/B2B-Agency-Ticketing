@@ -257,6 +257,39 @@ class BookingController extends Controller
         }
     }
 
+    public function materializeTrip(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'schedule_id' => 'required|exists:trip_schedules,id',
+            'departure_date' => 'required|date|after_or_equal:today',
+        ]);
+
+        try {
+            $trip = $this->bookingService->materializeTrip(
+                (int) $data['schedule_id'],
+                $data['departure_date']
+            );
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'trip_id' => $trip->id,
+                ],
+            ]);
+        } catch (\Exception $e) {
+            Log::error('Materialize trip failed', [
+                'schedule_id' => $data['schedule_id'],
+                'departure_date' => $data['departure_date'],
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
     /**
      * Get available seats for a trip
      */

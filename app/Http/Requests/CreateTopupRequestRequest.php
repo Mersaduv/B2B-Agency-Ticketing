@@ -40,11 +40,12 @@ class CreateTopupRequestRequest extends FormRequest
                 'in:cash,bank_transfer,check',
             ],
 			// Bank transfer specific (voucher only)
-			'voucher_image_url' => [
-				'required_if:payment_method,bank_transfer',
-				'string',
-				'max:1024',
-			],
+            'voucher_image_url' => [
+                'required_if:payment_method,bank_transfer',
+                'nullable',
+                'string',
+                'max:1024',
+            ],
             'notes' => [
                 'nullable',
                 'string',

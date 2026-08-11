@@ -181,6 +181,63 @@ class ScheduleService
         ];
     }
 
+    public function generateTripForSchedule(TripSchedule $schedule, $date, bool $markTemporary = false)
+    {
+        if ($date === null) {
+            $date = Carbon::tomorrow();
+        } elseif (is_string($date)) {
+            $date = Carbon::parse($date);
+        } elseif (!$date instanceof Carbon) {
+            $date = Carbon::parse($date);
+        }
+
+        if (!$schedule->isActiveForDate($date)) {
+            throw new \RuntimeException('این برنامه برای تاریخ انتخابی فعال نیست.');
+        }
+
+        $dateString = $date->format('Y-m-d');
+
+        $existingTrip = Trip::where('schedule_id', $schedule->id)
+            ->whereRaw("DATE(departure_date) = ?", [$dateString])
+            ->first();
+
+        if (!$existingTrip) {
+            $existingTrip = Trip::where('schedule_id', $schedule->id)
+                ->whereDate('departure_date', $dateString)
+                ->first();
+        }
+
+        if ($existingTrip) {
+            if ($existingTrip->status === 'cancelled') {
+                $existingTrip->update([
+                    'status' => 'scheduled',
+                    'is_active' => true
+                ]);
+
+                if ($existingTrip->tripSeats()->count() === 0) {
+                    $templateTrip = Trip::where('schedule_id', $schedule->id)
+                        ->where('id', '!=', $existingTrip->id)
+                        ->orderBy('created_at', 'asc')
+                        ->first();
+
+                    if ($templateTrip && $templateTrip->tripSeats()->count() > 0) {
+                        $this->copySeatsFromTemplate($existingTrip, $templateTrip);
+                    }
+                }
+
+                return $existingTrip;
+            }
+
+            if (!$markTemporary) {
+                $this->markTripAsPermanent($existingTrip);
+            }
+
+            return $existingTrip;
+        }
+
+        return $this->createTripFromSchedule($schedule, $date, $markTemporary);
+    }
+
     /**
      * ایجاد سفر از برنامه
      */

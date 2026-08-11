@@ -181,7 +181,7 @@ const ApprovalModal = ({
                 )}
 
                 {/* Action Buttons */}
-                <div className="flex justify-end space-x-3 space-x-reverse">
+                <div className="flex justify-end space-x-3">
                     <button
                         type="button"
                         onClick={handleClose}

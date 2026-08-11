@@ -274,6 +274,48 @@ const AutocompleteInput = ({
     );
 };
 
+const CountdownTimer = ({ minutes, className = "" }) => {
+    const numericMinutes = Number(minutes);
+    const hasValue =
+        Number.isFinite(numericMinutes) && numericMinutes >= 0;
+    const initialSeconds = hasValue
+        ? Math.max(0, Math.round(numericMinutes * 60))
+        : 0;
+    const [secondsLeft, setSecondsLeft] = useState(initialSeconds);
+
+    useEffect(() => {
+        setSecondsLeft(initialSeconds);
+    }, [initialSeconds]);
+
+    useEffect(() => {
+        if (!hasValue) {
+            return;
+        }
+
+        const interval = setInterval(() => {
+            setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+        }, 1000);
+
+        return () => clearInterval(interval);
+    }, [hasValue]);
+
+    if (!hasValue) {
+        return <span className={className}>--:--</span>;
+    }
+
+    const minutesPart = String(Math.floor(secondsLeft / 60)).padStart(
+        2,
+        "0"
+    );
+    const secondsPart = String(secondsLeft % 60).padStart(2, "0");
+
+    return (
+        <span className={`${className} font-mono`}>
+            {minutesPart}:{secondsPart}
+        </span>
+    );
+};
+
 // DatePicker Container Component
 const DatePickerContainer = ({
     searchForm,
@@ -732,6 +774,7 @@ export default function CreateBooking({
     // State management
     const [currentStep, setCurrentStep] = useState(trip ? 1 : 0);
     const [selectedTrip, setSelectedTrip] = useState(trip);
+    const [activatingTripId, setActivatingTripId] = useState(null);
     const [selectedSeats, setSelectedSeats] = useState([]); // Changed to array for multiple seats
     const [seats, setSeats] = useState(initialSeats);
     const [trips, setTrips] = useState([]);
@@ -1418,8 +1461,59 @@ export default function CreateBooking({
         }
     };
 
-    const handleTripSelect = (trip) => {
-        setSelectedTrip(trip);
+    const handleTripSelect = async (trip) => {
+        if (!trip) return;
+
+        let tripToSelect = { ...trip };
+
+        if (trip.is_virtual) {
+            const activationKey =
+                trip.virtual_id ||
+                `${trip.schedule_id || "schedule"}-${
+                    trip.departure_date || "unknown"
+                }`;
+            setActivatingTripId(activationKey);
+
+            try {
+                const response = await fetch("/agency/bookings/materialize-trip", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                    },
+                    body: JSON.stringify({
+                        schedule_id: trip.schedule_id,
+                        departure_date: trip.departure_date,
+                    }),
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    tripToSelect = {
+                        ...tripToSelect,
+                        id: data.data.trip_id,
+                        is_virtual: false,
+                    };
+                } else {
+                    throw new Error(data.message || "خطا در فعال‌سازی سفر");
+                }
+            } catch (error) {
+                console.error("Error materializing trip:", error);
+                alert("خطا در آماده‌سازی سفر. لطفاً دوباره تلاش کنید.");
+                setActivatingTripId(null);
+                return;
+            } finally {
+                setActivatingTripId(null);
+            }
+        }
+
+        if (!tripToSelect.id) {
+            alert("شناسه سفر موجود نیست. لطفاً دوباره تلاش کنید.");
+            return;
+        }
+
+        setSelectedTrip(tripToSelect);
         setCurrentStep(1);
     };
 
@@ -1688,6 +1782,10 @@ export default function CreateBooking({
     };
 
     const getOccupancyColor = (percentage) => {
+        if (typeof percentage !== "number") {
+            return "text-indigo-600 bg-indigo-50";
+        }
+
         if (percentage < 50) return "text-green-600 bg-green-50";
         if (percentage < 80) return "text-yellow-600 bg-yellow-50";
         return "text-red-600 bg-red-50";
@@ -2437,32 +2535,53 @@ export default function CreateBooking({
                         <CardContent className="p-8">
                             {Array.isArray(trips) && trips.length > 0 ? (
                                 <div className="space-y-6">
-                                    {trips.map((trip) => (
+                                    {trips.map((trip) => {
+                                        const tripKey =
+                                            trip.id ??
+                                            trip.virtual_id ??
+                                            `${trip.schedule_id || "schedule"}-${
+                                                trip.departure_date || "unknown"
+                                            }`;
+                                        const activationKey =
+                                            trip.virtual_id ||
+                                            `${trip.schedule_id || "schedule"}-${
+                                                trip.departure_date || "unknown"
+                                            }`;
+                                        const isActivating =
+                                            trip.is_virtual &&
+                                            activatingTripId === activationKey;
+                                        const hasOccupancy =
+                                            typeof trip.occupancy_percentage ===
+                                            "number";
+                                        return (
                                         <div
-                                            key={trip.id}
+                                            key={tripKey}
                                             className={`border-2 rounded-2xl p-6 hover:shadow-lg transition-all duration-300 bg-white ${
                                                 trip.departure_warning
                                                     ? "border-orange-300 bg-orange-50/30"
                                                     : "border-gray-100"
                                             }`}
                                         >
-                                            <div className="flex justify-between items-start">
+                                            <div className="flex justify-between items-start gap-2">
                                                 <div className="flex-1">
                                                     {/* Warning Badge for trips departing within 30 minutes */}
                                                     {trip.departure_warning && (
-                                                        <div className="mb-4 flex items-center space-x-2 space-x-reverse bg-orange-100 border border-orange-300 rounded-lg px-4 py-2">
-                                                            <FaExclamationTriangle className="w-5 h-5 text-orange-600 animate-pulse" />
-                                                            <span className="text-orange-800 font-semibold text-sm">
-                                                                زمان کمی برای حرکت مانده
-                                                                {trip.minutes_until_departure && (
-                                                                    <span className="mr-2">
-                                                                        ({formatNumber(
-                                                                            trip.minutes_until_departure
-                                                                        )}{" "}
-                                                                        دقیقه)
-                                                                    </span>
-                                                                )}
-                                                            </span>
+                                                        <div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0 space-x-0 space-x-reverse sm:space-x-2 bg-orange-100 border border-orange-300 rounded-lg px-4 py-2">
+                                                            <div className="flex items-center space-x-2 space-x-reverse">
+                                                                <FaExclamationTriangle className="w-5 h-5 text-orange-600 animate-pulse" />
+                                                                <span className="text-orange-800 font-semibold text-sm">
+                                                                    زمان کمی برای حرکت مانده
+                                                                </span>
+                                                            </div>
+                                                            {trip.minutes_until_departure && (
+                                                                <div className="flex items-center space-x-2 space-x-reverse text-orange-900 font-semibold text-sm">
+                                                                    <span>زمان باقی‌مانده:</span>
+                                                                    <CountdownTimer
+                                                                        minutes={trip.minutes_until_departure}
+                                                                        className="text-base"
+                                                                    />
+                                                                </div>
+                                                            )}
                                                         </div>
                                                     )}
 
@@ -2568,7 +2687,7 @@ export default function CreateBooking({
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex items-center space-x-4">
+                                                    <div className="flex items-center space-x-4 space-x-reverse">
                                                         <div className="flex items-center space-x-2 space-x-reverse">
                                                             <Users className="w-4 h-4 text-gray-500" />
                                                             <span className="text-sm">
@@ -2586,12 +2705,20 @@ export default function CreateBooking({
                                                                 trip.occupancy_percentage
                                                             )}`}
                                                         >
-                                                            {formatNumber(
-                                                                trip.occupancy_percentage.toFixed(
-                                                                    1
-                                                                )
+                                                            {hasOccupancy ? (
+                                                                <>
+                                                                    {formatNumber(
+                                                                        Number(
+                                                                            trip.occupancy_percentage.toFixed(
+                                                                                1
+                                                                            )
+                                                                        )
+                                                                    )}
+                                                                    % اشغال
+                                                                </>
+                                                            ) : (
+                                                                "سفر هروز"
                                                             )}
-                                                            % اشغال
                                                         </div>
                                                     </div>
                                                 </div>
@@ -2608,14 +2735,18 @@ export default function CreateBooking({
                                                                 trip
                                                             )
                                                         }
-                                                        className="w-full bg-gradient-to-r from-sky-400 to-sky-600 hover:from-sky-600 hover:to-sky-700 text-white font-semibold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105"
+                                                        disabled={isActivating}
+                                                        className="w-full bg-gradient-to-r from-sky-400 to-sky-600 hover:from-sky-600 hover:to-sky-700 disabled:opacity-70 disabled:cursor-not-allowed text-white font-semibold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105"
                                                     >
-                                                        انتخاب سفر
+                                                        {isActivating
+                                                            ? "در حال آماده‌سازی..."
+                                                            : "انتخاب سفر"}
                                                     </Button>
                                                 </div>
                                             </div>
                                         </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             ) : (
                                 <div className="text-center py-16">
