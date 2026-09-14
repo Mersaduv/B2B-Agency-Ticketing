@@ -257,6 +257,157 @@ class RolePermissionSeeder extends Seeder
                 'group' => 'reports',
                 'sort_order' => 61,
             ],
+
+            // Admin extended permissions
+            [
+                'name' => 'admin.trips.manage',
+                'display_name' => 'مدیریت سفرها (ادمین)',
+                'description' => 'مشاهده و مدیریت سفرها در پنل ادمین',
+                'group' => 'admin',
+                'scope' => 'admin',
+            ],
+            [
+                'name' => 'admin.bookings.manage',
+                'display_name' => 'مدیریت بلیت‌ها (ادمین)',
+                'description' => 'مشاهده و مدیریت همه بلیت‌ها',
+                'group' => 'admin',
+                'scope' => 'admin',
+            ],
+            [
+                'name' => 'admin.wallet.manage',
+                'display_name' => 'مدیریت کیف پول (ادمین)',
+                'description' => 'مدیریت درخواست‌های کریدیت و تراکنش‌ها',
+                'group' => 'admin',
+                'scope' => 'admin',
+            ],
+            [
+                'name' => 'admin.cities.manage',
+                'display_name' => 'مدیریت شهرها',
+                'description' => 'ایجاد و ویرایش شهرها',
+                'group' => 'admin',
+                'scope' => 'admin',
+            ],
+            [
+                'name' => 'admin.manifests.view',
+                'display_name' => 'مشاهده مانیفست‌ها',
+                'description' => 'دسترسی به مانیفست سفرها',
+                'group' => 'admin',
+                'scope' => 'admin',
+            ],
+            [
+                'name' => 'admin.transport-companies.manage',
+                'display_name' => 'مدیریت شرکت‌های حمل‌ونقل',
+                'description' => 'تایید و مدیریت شرکت‌های ترانسپورت',
+                'group' => 'admin',
+                'scope' => 'admin',
+            ],
+            [
+                'name' => 'admin.kyc.review',
+                'display_name' => 'بررسی احراز هویت آژانس',
+                'description' => 'بررسی و تایید مدارک آژانس‌ها',
+                'group' => 'admin',
+                'scope' => 'admin',
+            ],
+            [
+                'name' => 'admin.impersonation.use',
+                'display_name' => 'ورود به عنوان کاربر',
+                'description' => 'Impersonation آژانس‌ها',
+                'group' => 'admin',
+                'scope' => 'admin',
+            ],
+            [
+                'name' => 'admin.audit-logs.view',
+                'display_name' => 'مشاهده لاگ فعالیت‌ها',
+                'description' => 'دسترسی به گزارش فعالیت‌های سیستم',
+                'group' => 'admin',
+                'scope' => 'admin',
+            ],
+            [
+                'name' => 'admin.approval-workflows.manage',
+                'display_name' => 'مدیریت گردش کار تایید',
+                'description' => 'مدیریت approval workflows',
+                'group' => 'admin',
+                'scope' => 'admin',
+            ],
+
+            // Transport extended permissions
+            [
+                'name' => 'transport.inventory.manage',
+                'display_name' => 'مدیریت موجودی صندلی',
+                'description' => 'موجودی، hold و صندلی‌های مسدود',
+                'group' => 'transport',
+                'sort_order' => 50,
+            ],
+            [
+                'name' => 'transport.pricing.manage',
+                'display_name' => 'مدیریت قیمت‌گذاری',
+                'description' => 'تعرفه، تخفیف و کمیسیون',
+                'group' => 'transport',
+                'sort_order' => 51,
+            ],
+            [
+                'name' => 'transport.integration.manage',
+                'display_name' => 'مدیریت ادغام و API',
+                'description' => 'کلید API و کانال‌های فروش',
+                'group' => 'transport',
+                'sort_order' => 52,
+            ],
+            [
+                'name' => 'transport.operations.manage',
+                'display_name' => 'مدیریت عملیات',
+                'description' => 'چک‌این، تاخیر و حوادث',
+                'group' => 'transport',
+                'sort_order' => 53,
+            ],
+            [
+                'name' => 'transport.finance.manage',
+                'display_name' => 'مدیریت مالی',
+                'description' => 'فروش، پرداخت و فاکتور',
+                'group' => 'transport',
+                'sort_order' => 54,
+            ],
+            [
+                'name' => 'transport.compliance.manage',
+                'display_name' => 'مدیریت انطباق',
+                'description' => 'گواهینامه‌ها و audit trail',
+                'group' => 'transport',
+                'sort_order' => 55,
+            ],
+            [
+                'name' => 'transport.settings.manage',
+                'display_name' => 'تنظیمات ترانسپورت',
+                'description' => 'اعلان‌ها و لاگ‌های شرکت',
+                'group' => 'transport',
+                'sort_order' => 56,
+            ],
+            [
+                'name' => 'transport.planning.manage',
+                'display_name' => 'برنامه‌ریزی و تحلیل',
+                'description' => 'planning و capacity',
+                'group' => 'transport',
+                'sort_order' => 57,
+            ],
+            [
+                'name' => 'transport.schedules.manage',
+                'display_name' => 'مدیریت برنامه‌های تکراری',
+                'description' => 'schedules و generate trip',
+                'group' => 'transport',
+                'sort_order' => 58,
+            ],
+            [
+                'name' => 'transport.verification.manage',
+                'display_name' => 'مدیریت احراز هویت شرکت',
+                'description' => 'ارسال مدارک verification',
+                'group' => 'transport',
+                'sort_order' => 59,
+            ],
+            [
+                'name' => 'transport.company-profile.manage',
+                'display_name' => 'مدیریت پروفایل شرکت',
+                'description' => 'ویرایش اطلاعات شرکت',
+                'group' => 'transport',
+                'sort_order' => 60,
+            ],
         ];
 
         foreach ($permissions as $permission) {
@@ -330,9 +481,9 @@ class RolePermissionSeeder extends Seeder
         $allPermissions = Permission::all();
         $superAdmin->syncPermissions($allPermissions->pluck('id')->toArray());
 
-        // Admin - Most permissions except super admin specific
+        // Admin - All permissions except super-admin-only access flag (super admin gets all via separate role)
         $admin = Role::where('display_name', 'مدیر سیستم')->first();
-        $adminPermissions = Permission::whereNotIn('name', ['admin.access'])->get();
+        $adminPermissions = Permission::whereNotIn('name', [])->get();
         $admin->syncPermissions($adminPermissions->pluck('id')->toArray());
 
         // Agency Manager - Full agency permissions
@@ -408,6 +559,17 @@ class RolePermissionSeeder extends Seeder
                 'transport.routes.manage',
                 'transport.trips.manage',
                 'transport.drivers.manage',
+                'transport.inventory.manage',
+                'transport.pricing.manage',
+                'transport.integration.manage',
+                'transport.operations.manage',
+                'transport.finance.manage',
+                'transport.compliance.manage',
+                'transport.settings.manage',
+                'transport.planning.manage',
+                'transport.schedules.manage',
+                'transport.verification.manage',
+                'transport.company-profile.manage',
                 'users.view',
                 'users.create',
                 'users.edit',
@@ -433,6 +595,13 @@ class RolePermissionSeeder extends Seeder
                 'transport.routes.manage',
                 'transport.trips.manage',
                 'transport.drivers.manage',
+                'transport.inventory.manage',
+                'transport.pricing.manage',
+                'transport.operations.manage',
+                'transport.planning.manage',
+                'transport.schedules.manage',
+                'transport.verification.manage',
+                'transport.company-profile.manage',
                 'users.view',
                 'users.create',
                 'users.edit',

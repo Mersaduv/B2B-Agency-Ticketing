@@ -26,8 +26,8 @@ import {
     formatCurrency as formatCurrencyUtil,
     formatDate,
 } from "@/Utils/formatters";
+import { csrfFetch } from "@/Utils/csrf";
 import { HiOutlineSwitchHorizontal } from "react-icons/hi";
-import BusFront from "../../../../../public/images/BusFront.c6fc7cc5.svg";
 // Afghan Persian locale with Afghan month names
 const afghanPersianLocale = {
     name: "afghan_persian",
@@ -1074,7 +1074,7 @@ export default function CreateBooking({
 
                 console.log("🎯 Filter Apply - Sending to backend:", searchData);
 
-                const response = await fetch("/agency/bookings/search-trips", {
+                const response = await csrfFetch("/agency/bookings/search-trips", {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
@@ -1346,7 +1346,7 @@ export default function CreateBooking({
                 return;
             }
 
-            const response = await fetch("/agency/bookings/search-trips", {
+            const response = await csrfFetch("/agency/bookings/search-trips", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -1475,7 +1475,7 @@ export default function CreateBooking({
             setActivatingTripId(activationKey);
 
             try {
-                const response = await fetch("/agency/bookings/materialize-trip", {
+                const response = await csrfFetch("/agency/bookings/materialize-trip", {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
@@ -1677,10 +1677,11 @@ export default function CreateBooking({
             );
 
             // Send SINGLE request instead of multiple requests
-            const response = await fetch("/agency/bookings/batch", {
+            const response = await csrfFetch("/agency/bookings/batch", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
+                    Accept: "application/json",
                 },
                 body: JSON.stringify(requestData),
             });
@@ -1909,7 +1910,7 @@ export default function CreateBooking({
                 searchFormState: searchForm,
             });
 
-            const response = await fetch("/agency/bookings/search-trips", {
+            const response = await csrfFetch("/agency/bookings/search-trips", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -2376,7 +2377,7 @@ export default function CreateBooking({
                 {/* Search Form - Hide when results are shown */}
                 {!hasSearched && (
                     <Card className="mb-8 shadow border bg-white/80 backdrop-blur-sm">
-                        <CardHeader className="bg-gradient-to-r from-sky-400 to-sky-600  rounded-t-lg">
+                        <CardHeader>
                             <CardTitle className="flex items-center text-xl text-white">
                                 <Filter className="w-6 h-6 ml-3 text-white" />
                                 جستجوی بر اساس
@@ -2497,7 +2498,7 @@ export default function CreateBooking({
 
                 {hasSearched && (
                     <Card className="shadow border bg-white/80 backdrop-blur-sm">
-                        <CardHeader className="bg-gradient-to-r from-sky-400 to-sky-600 text-white rounded-t-lg">
+                        <CardHeader>
                             <div className="flex justify-between items-center">
                                 <CardTitle className="flex items-center text-xl text-white">
                                     <Bus className="w-6 h-6 ml-3" />
@@ -2903,7 +2904,7 @@ export default function CreateBooking({
                         <span>انتخاب صندلی </span>
                     </CardTitle>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="w-full">
                     {seats.length > 0 ? (
                         <div className="space-y-6">
                             <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-6 shadow-lg border-2 border-blue-100">
@@ -2991,15 +2992,7 @@ export default function CreateBooking({
                                             </div>
                                         </div>
                                     )}
-                                    <div className="flex flex-row-reverse mt-4">
-                                        {/* bus front  */}
-                                        <div>
-                                            <img
-                                                src={BusFront}
-                                                alt="Bus Front"
-                                                className="w-full h-full object-cover"
-                                            />
-                                        </div>
+                                    <div className="mt-4 w-full">
                                         <SeatMap
                                             seatList={seats.map(seat => {
                                                 // اضافه کردن اطلاعات جنسیت به صندلی‌های انتخاب شده
@@ -3021,7 +3014,7 @@ export default function CreateBooking({
                                             onSelectSeat={handleSeatSelect}
                                             selectedSeats={selectedSeats}
                                             className="min-h-[200px]"
-                                            busType={Array.isArray(seats) && seats.length >= 40 ? 'standard' : 'vip'}
+                                            busType={selectedTrip?.bus_type}
                                         />
                                     </div>
                                 </div>

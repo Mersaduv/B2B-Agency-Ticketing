@@ -1,19 +1,34 @@
 import React from 'react';
 
-export const Card = ({ className = '', children, ...props }) => (
-    <div className={`bg-white rounded-lg border border-gray-200 shadow-sm ${className}`} {...props}>
+const cardVariants = {
+    default: 'bg-white rounded-lg border border-gray-200 shadow-sm',
+    brand: 'bg-white overflow-hidden rounded-2xl border border-gray-200 shadow-lg',
+};
+
+const headerVariants = {
+    brand: 'border-b-0 bg-gradient-to-l from-sky-700 to-blue-900 px-6 py-4',
+    plain: 'px-6 py-4 border-b border-gray-200',
+};
+
+const titleVariants = {
+    brand: 'text-base font-semibold text-white flex items-center gap-2 [&_svg]:text-white',
+    plain: 'text-lg font-semibold text-gray-900',
+};
+
+export const Card = ({ className = '', variant = 'brand', children, ...props }) => (
+    <div className={`${cardVariants[variant] ?? cardVariants.default} ${className}`} {...props}>
         {children}
     </div>
 );
 
-export const CardHeader = ({ className = '', children, ...props }) => (
-    <div className={`px-6 py-4 border-b border-gray-200 ${className}`} {...props}>
+export const CardHeader = ({ className = '', variant = 'brand', children, ...props }) => (
+    <div className={`${headerVariants[variant] ?? headerVariants.brand} ${className}`} {...props}>
         {children}
     </div>
 );
 
-export const CardTitle = ({ className = '', children, ...props }) => (
-    <h3 className={`text-lg font-semibold text-gray-900 ${className}`} {...props}>
+export const CardTitle = ({ className = '', variant = 'brand', children, ...props }) => (
+    <h3 className={`${titleVariants[variant] ?? titleVariants.brand} ${className}`} {...props}>
         {children}
     </h3>
 );

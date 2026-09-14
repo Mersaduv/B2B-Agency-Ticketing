@@ -4,9 +4,15 @@ import { useEffect, useRef, useState } from 'react';
 import { useAlert, AlertContainer } from '@/Components/Alert';
 import ModernPagination from '@/Components/ModernPagination';
 import InputError from '@/Components/InputError';
-import { FaCity, FaPlus, FaSearch, FaTrash, FaEdit } from 'react-icons/fa';
+import { FaCity, FaPlus, FaTrash, FaEdit, FaCheckCircle, FaTimesCircle } from 'react-icons/fa';
 import ReusableModal from '@/Components/ReusableModal';
 import AdvancedFilter from '@/Components/AdvancedFilter';
+import FilterSelect from '@/Components/FilterSelect';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
+import PageActionButton from '@/Components/PageActionButton';
 
 export default function CitiesIndex({ cities, provinces, stats, filters }) {
     const { alerts, showSuccessModal, showErrorModal, hideAlert } = useAlert();
@@ -22,6 +28,7 @@ export default function CitiesIndex({ cities, provinces, stats, filters }) {
     const [isDeleting, setIsDeleting] = useState(false);
 
     const isFirstRender = useRef(true);
+    const activeFilterCount = [statusFilter !== 'all' ? statusFilter : ''].filter(Boolean).length;
 
     // Create form
     const createForm = useForm({
@@ -101,9 +108,7 @@ export default function CitiesIndex({ cities, provinces, stats, filters }) {
     };
 
     const handleResetFilters = () => {
-        setSearchTerm('');
         setStatusFilter('all');
-        applyFilters({ search: '', status: 'all' });
     };
 
     const handleCreateSubmit = (e) => {
@@ -212,78 +217,41 @@ export default function CitiesIndex({ cities, provinces, stats, filters }) {
         <AdminLayout title="مدیریت شهرها">
             <Head title="مدیریت شهرها" />
 
-            <div className="space-y-6" dir="rtl">
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
-                    <div className="flex items-center justify-between mb-6">
-                        <div>
-                            <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                                <FaCity className="w-6 h-6 text-blue-500" />
-                                مدیریت شهرها
-                            </h1>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={openCreateModal}
-                            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-xl shadow hover:bg-blue-700 transition"
-                        >
-                            <FaPlus className="w-4 h-4" />
+            <div dir="rtl">
+            <ListPage>
+                <ListPageHeader
+                    title="مدیریت شهرها"
+                    actions={
+                        <PageActionButton onClick={openCreateModal} icon={FaPlus}>
                             شهر جدید
-                        </button>
-                    </div>
+                        </PageActionButton>
+                    }
+                />
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                        <div className="bg-blue-50 border border-blue-100 rounded-xl p-4">
-                            <div className="text-sm text-blue-700 mb-1">تعداد کل شهرها</div>
-                            <div className="text-2xl font-bold text-blue-900">{stats.total}</div>
-                        </div>
-                        <div className="bg-green-50 border border-green-100 rounded-xl p-4">
-                            <div className="text-sm text-green-700 mb-1">شهرهای فعال</div>
-                            <div className="text-2xl font-bold text-green-900">{stats.active}</div>
-                        </div>
-                        <div className="bg-red-50 border border-red-100 rounded-xl p-4">
-                            <div className="text-sm text-red-700 mb-1">شهرهای غیرفعال</div>
-                            <div className="text-2xl font-bold text-red-900">{stats.inactive}</div>
-                        </div>
-                    </div>
+                <StatsGrid columns={3}>
+                    <StatCard title="تعداد کل شهرها" value={stats.total} icon={FaCity} color="blue" />
+                    <StatCard title="شهرهای فعال" value={stats.active} icon={FaCheckCircle} color="green" />
+                    <StatCard title="شهرهای غیرفعال" value={stats.inactive} icon={FaTimesCircle} color="red" />
+                </StatsGrid>
 
                     <AdvancedFilter
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        searchPlaceholder="نام شهر یا نام انگلیسی را وارد کنید..."
                         onReset={handleResetFilters}
                         resultCount={cities?.meta?.total || cities?.data?.length || 0}
+                        activeCount={activeFilterCount}
                     >
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <div className="md:col-span-2 space-y-2">
-                                <label className="text-sm font-medium text-gray-700">جستجوی شهر</label>
-                                <div className="relative">
-                                    <FaSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                                    <input
-                                        type="text"
-                                        value={searchTerm}
-                                        onChange={(e) => setSearchTerm(e.target.value)}
-                                        placeholder="نام شهر یا نام انگلیسی را وارد کنید..."
-                                        className="w-full pl-3 pr-10 py-2.5 rounded-xl border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm shadow-sm"
-                                    />
-                                </div>
-                                <p className="text-xs text-gray-500">
-                                    برای مشاهده سریع شهرها از نام فارسی یا انگلیسی استفاده کنید. نتایج به صورت خودکار به‌روزرسانی می‌شوند.
-                                </p>
-                            </div>
-
-                            <div className="space-y-2">
-                                <label className="text-sm font-medium text-gray-700">وضعیت شهر</label>
-                                <select
-                                    value={statusFilter}
-                                    onChange={(e) => setStatusFilter(e.target.value)}
-                                    className="w-full py-2.5 px-3 rounded-xl border border-gray-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm shadow-sm"
-                                >
-                                    <option value="all">همه وضعیت‌ها</option>
-                                    <option value="active">فعال</option>
-                                    <option value="inactive">غیرفعال</option>
-                                </select>
-                                <p className="text-xs text-gray-500">
-                                    وضعیت فعال نشان‌دهنده قابلیت استفاده شهر در مسیرها است.
-                                </p>
-                            </div>
-                        </div>
+                        <FilterSelect
+                            label="وضعیت شهر"
+                            value={statusFilter === 'all' ? '' : statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value || 'all')}
+                            options={[
+                                { value: 'active', label: 'فعال' },
+                                { value: 'inactive', label: 'غیرفعال' },
+                            ]}
+                            placeholder="همه وضعیت‌ها"
+                        />
                     </AdvancedFilter>
 
     <div className="overflow-hidden border border-gray-200 rounded-2xl shadow-sm">
@@ -359,7 +327,7 @@ export default function CitiesIndex({ cities, provinces, stats, filters }) {
             className="rounded-b-2xl"
         />
     </div>
-</div>
+</ListPage>
 
 <ReusableModal
     isOpen={showCreateModal}

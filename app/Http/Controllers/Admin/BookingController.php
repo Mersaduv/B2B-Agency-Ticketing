@@ -7,6 +7,9 @@ use App\Models\Booking;
 use App\Models\Agency;
 use App\Models\Trip;
 use App\Models\Company;
+use App\Models\TripSeat;
+use App\Services\TicketPdfService;
+use App\Services\Excel\BookingExcelExportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -14,6 +17,11 @@ use Inertia\Response;
 
 class BookingController extends Controller
 {
+    public function __construct(
+        private TicketPdfService $ticketPdfService,
+        private BookingExcelExportService $bookingExcelExportService,
+    ) {
+    }
     /**
      * Display all tickets with comprehensive filters and analytics
      */
@@ -218,10 +226,7 @@ class BookingController extends Controller
      */
     private function transformBooking($booking): array
     {
-        // Calculate group information
-        $groupTotal = $booking->final_amount;
-        $groupSize = 1;
-        $seatNumbers = [];
+        $seatNumbers = $this->bookingExcelExportService->resolveSeatNumbers($booking);
 
         if ($booking->group_booking_id) {
             $groupBookings = Booking::where('group_booking_id', $booking->group_booking_id)
@@ -230,9 +235,9 @@ class BookingController extends Controller
 
             $groupTotal = $groupBookings->sum('final_amount');
             $groupSize = $groupBookings->count();
-            $seatNumbers = $groupBookings->pluck('tripSeat.seat_no')->filter()->toArray();
         } else {
-            $seatNumbers = $booking->tripSeat ? [$booking->tripSeat->seat_no] : [];
+            $groupTotal = $booking->final_amount;
+            $groupSize = max(1, count($seatNumbers));
         }
 
         return [
@@ -330,35 +335,117 @@ class BookingController extends Controller
             'trip.route.originCity',
             'trip.route.destinationCity',
             'trip.company',
+            'trip.tripSeats',
             'tripSeat',
+            'seat',
         ])->findOrFail($id);
 
-        // Get group bookings if applicable
+        if ($booking->tripSeat) {
+            $booking->seat_display = $booking->tripSeat->seat_no;
+        } elseif ($booking->seat) {
+            $booking->seat_display = $booking->seat->seat_number ?? $booking->seat->seat_no ?? 'نامشخص';
+        } else {
+            $booking->seat_display = 'نامشخص';
+        }
+
         $groupBookings = [];
         if ($booking->group_booking_id) {
-            $groupBookings = Booking::where('group_booking_id', $booking->group_booking_id)
-                ->with('tripSeat')
+            $groupBookings = Booking::with(['tripSeat', 'seat'])
+                ->where('group_booking_id', $booking->group_booking_id)
+                ->orderBy('created_at')
                 ->get()
-                ->map(fn($b) => $this->transformBooking($b));
+                ->map(function ($groupBooking) {
+                    if ($groupBooking->tripSeat) {
+                        $groupBooking->seat_display = $groupBooking->tripSeat->seat_no;
+                    } elseif ($groupBooking->seat) {
+                        $groupBooking->seat_display = $groupBooking->seat->seat_number ?? $groupBooking->seat->seat_no ?? 'نامشخص';
+                    } else {
+                        $groupBooking->seat_display = 'نامشخص';
+                    }
+
+                    return $groupBooking;
+                });
+        }
+
+        $bookingData = $booking->toArray();
+        if ($booking->trip && $booking->trip->route) {
+            $bookingData['trip']['route']['originCity'] = $booking->trip->route->originCity
+                ? $booking->trip->route->originCity->toArray()
+                : null;
+            $bookingData['trip']['route']['destinationCity'] = $booking->trip->route->destinationCity
+                ? $booking->trip->route->destinationCity->toArray()
+                : null;
+        }
+
+        $bookingData['seat_display'] = $booking->seat_display;
+
+        if ($booking->booking_metadata && isset($booking->booking_metadata['is_batch_booking']) && $booking->booking_metadata['is_batch_booking']) {
+            if (isset($booking->booking_metadata['seat_details'])) {
+                $enhancedSeatDetails = [];
+                $companionPassengers = collect($booking->booking_metadata['companion_passengers'] ?? [])->keyBy('seat_id');
+                foreach ($booking->booking_metadata['seat_details'] as $seatDetail) {
+                    $tripSeat = TripSeat::find($seatDetail['seat_id'] ?? null);
+                    if ($tripSeat) {
+                        $detailData = $seatDetail;
+                        $detailData['seat_number'] = $tripSeat->seat_no;
+                        $detailData['price'] = $seatDetail['price'] ?? ($tripSeat->seat_metadata['price'] ?? $booking->trip->base_price ?? 0);
+                        $detailData['type'] = $seatDetail['type'] ?? ($tripSeat->seat_metadata['type'] ?? 'standard');
+
+                        if (! isset($detailData['passenger_name'])) {
+                            if (! empty($seatDetail['is_supervisor'])) {
+                                $detailData['passenger_name'] = $booking->passenger_name;
+                            } else {
+                                $detailData['passenger_name'] = $companionPassengers->get($tripSeat->id)['full_name'] ?? null;
+                            }
+                        }
+
+                        if (! isset($detailData['passenger_gender'])) {
+                            if (! empty($seatDetail['is_supervisor'])) {
+                                $detailData['passenger_gender'] = $booking->passenger_gender;
+                            } else {
+                                $detailData['passenger_gender'] = $companionPassengers->get($tripSeat->id)['gender'] ?? null;
+                            }
+                        }
+
+                        $enhancedSeatDetails[] = $detailData;
+                    } else {
+                        $enhancedSeatDetails[] = $seatDetail;
+                    }
+                }
+                $bookingData['booking_metadata']['seat_details'] = $enhancedSeatDetails;
+            }
         }
 
         return Inertia::render('Admin/Bookings/Show', [
-            'booking' => $this->transformBooking($booking),
+            'booking' => $bookingData,
             'groupBookings' => $groupBookings,
         ]);
     }
 
     /**
-     * Export bookings to CSV/Excel
+     * Download booking ticket as PDF
+     */
+    public function download(int $id)
+    {
+        $booking = Booking::with([
+            'trip.route.originCity',
+            'trip.route.destinationCity',
+            'trip.company',
+            'tripSeat',
+            'agency',
+            'operator',
+            'issuedByUser',
+        ])->findOrFail($id);
+
+        return $this->ticketPdfService->downloadResponse($booking);
+    }
+
+    /**
+     * Export bookings to Excel
      */
     public function export(Request $request)
     {
-        // This would implement export functionality
-        // For now, returning a placeholder response
-        return response()->json([
-            'success' => true,
-            'message' => 'Export functionality will be implemented',
-        ]);
+        return $this->bookingExcelExportService->export($request);
     }
 
     /**

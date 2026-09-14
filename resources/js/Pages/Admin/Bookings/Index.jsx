@@ -1,17 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { Card, CardContent } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
-import { Input } from '@/Components/ui/input';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
+import PageActionButton from '@/Components/PageActionButton';
 import AdvancedFilter from '@/Components/AdvancedFilter';
-import FilterSearchInput from '@/Components/FilterSearchInput';
 import FilterSelect from '@/Components/FilterSelect';
 import ModernPagination from '@/Components/ModernPagination';
 import {
-    Calendar, Users, DollarSign, TrendingUp, Download, Eye,
-    CheckCircle, Clock, Building2, Ticket, BadgeCheck, RefreshCw, Package, XCircle
+    Users, DollarSign, Download, Eye,
+    CheckCircle, Building2, Ticket, Package, XCircle
 } from 'lucide-react';
 import { formatCurrency, formatDate } from '@/Utils/formatters';
 
@@ -29,6 +31,8 @@ export default function BookingsIndex({
     const [dateTo, setDateTo] = useState(filters.date_to || '');
     const [isLoading, setIsLoading] = useState(false);
     const isFirstRender = useRef(true);
+
+    const activeFilterCount = [agencyId, status, paymentStatus, bookingType, companyId, dateFrom, dateTo].filter(Boolean).length;
 
     useEffect(() => {
         if (isFirstRender.current) {
@@ -59,8 +63,13 @@ export default function BookingsIndex({
     };
 
     const resetFilters = () => {
-        setSearch(''); setAgencyId(''); setStatus(''); setPaymentStatus('');
-        setBookingType(''); setCompanyId(''); setDateFrom(''); setDateTo('');
+        setAgencyId('');
+        setStatus('');
+        setPaymentStatus('');
+        setBookingType('');
+        setCompanyId('');
+        setDateFrom('');
+        setDateTo('');
     };
 
     const statusColors = {
@@ -89,66 +98,94 @@ export default function BookingsIndex({
         <AdminLayout>
             <Head title="همه بلیت‌ها" />
 
-            <div className="space-y-6">
-                {/* Header */}
-                <div className="flex justify-between items-center">
-                    <div>
-                        <h1 className="text-3xl font-bold text-gray-900">همه بلیت‌ها</h1>
-                        <p className="text-gray-600 mt-1">مدیریت جامع تمام بلیت‌های صادر شده</p>
-                    </div>
-                </div>
+            <ListPage>
+                <ListPageHeader
+                    title="همه بلیت‌ها"
+                    description="مدیریت جامع تمام بلیت‌های صادر شده"
+                    actions={
+                        <PageActionButton
+                            href={`${route('admin.bookings.export')}${typeof window !== 'undefined' ? window.location.search : ''}`}
+                            icon={Download}
+                            variant="secondary"
+                            native
+                        >
+                            خروجی اکسل
+                        </PageActionButton>
+                    }
+                />
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    <StatCard
-                        title="کل بلیت‌ها"
-                        value={stats.total_bookings}
-                        icon={Users}
-                        gradient="from-blue-50 to-blue-100"
-                        iconBg="bg-blue-200"
-                        iconColor="text-blue-700"
-                    />
-                    <StatCard
-                        title="لغو شده"
-                        value={stats.cancelled_bookings}
-                        icon={XCircle}
-                        gradient="from-red-50 to-red-100"
-                        iconBg="bg-red-200"
-                        iconColor="text-red-700"
-                    />
-                    <StatCard
-                        title="تکمیل شده"
-                        value={stats.completed_bookings}
-                        icon={CheckCircle}
-                        gradient="from-green-50 to-green-100"
-                        iconBg="bg-green-200"
-                        iconColor="text-green-700"
-                    />
-                </div>
+                <StatsGrid columns={3}>
+                    <StatCard title="کل بلیت‌ها" value={stats.total_bookings} icon={Users} color="blue" />
+                    <StatCard title="لغو شده" value={stats.cancelled_bookings} icon={XCircle} color="red" />
+                    <StatCard title="تکمیل شده" value={stats.completed_bookings} icon={CheckCircle} color="green" />
+                </StatsGrid>
 
                 {/* Filters */}
-                <AdvancedFilter onReset={resetFilters} resultCount={bookings?.total || 0}>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                        <FilterSearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجو..." delay={300} />
-                        <FilterSelect value={agencyId} onChange={(e) => setAgencyId(e.target.value)}
-                            options={agencies.map(a => ({ value: a.id, label: a.name }))} placeholder="همه آژانس‌ها" icon={Building2} delay={400} />
-                        <FilterSelect value={status} onChange={(e) => setStatus(e.target.value)} options={statusOptions} placeholder="همه وضعیت‌ها" icon={CheckCircle} delay={400} />
-                        <FilterSelect value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value)} options={paymentStatusOptions} placeholder="وضعیت پرداخت" icon={DollarSign} delay={500} />
-                        <FilterSelect value={bookingType} onChange={(e) => setBookingType(e.target.value)} options={bookingTypeOptions} placeholder="نوع رزرو" icon={Ticket} delay={600} />
-                        <FilterSelect value={companyId} onChange={(e) => setCompanyId(e.target.value)}
-                            options={companies.map(c => ({ value: c.id, label: c.name }))} placeholder="همه شرکت‌ها" icon={Package} delay={700} />
+                <AdvancedFilter
+                    searchValue={search}
+                    onSearchChange={setSearch}
+                    searchPlaceholder="جستجو..."
+                    onReset={resetFilters}
+                    resultCount={bookings?.total || 0}
+                    activeCount={activeFilterCount}
+                >
+                    <FilterSelect
+                        label="آژانس"
+                        value={agencyId}
+                        onChange={(e) => setAgencyId(e.target.value)}
+                        options={agencies.map(a => ({ value: a.id, label: a.name }))}
+                        placeholder="همه آژانس‌ها"
+                        icon={Building2}
+                    />
+                    <FilterSelect
+                        label="وضعیت"
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value)}
+                        options={statusOptions}
+                        placeholder="همه وضعیت‌ها"
+                        icon={CheckCircle}
+                    />
+                    <FilterSelect
+                        label="وضعیت پرداخت"
+                        value={paymentStatus}
+                        onChange={(e) => setPaymentStatus(e.target.value)}
+                        options={paymentStatusOptions}
+                        placeholder="وضعیت پرداخت"
+                        icon={DollarSign}
+                    />
+                    <FilterSelect
+                        label="نوع رزرو"
+                        value={bookingType}
+                        onChange={(e) => setBookingType(e.target.value)}
+                        options={bookingTypeOptions}
+                        placeholder="نوع رزرو"
+                        icon={Ticket}
+                    />
+                    <FilterSelect
+                        label="شرکت"
+                        value={companyId}
+                        onChange={(e) => setCompanyId(e.target.value)}
+                        options={companies.map(c => ({ value: c.id, label: c.name }))}
+                        placeholder="همه شرکت‌ها"
+                        icon={Package}
+                    />
+                    <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-gray-600">از تاریخ</label>
+                        <input
+                            type="date"
+                            value={dateFrom}
+                            onChange={(e) => setDateFrom(e.target.value)}
+                            className="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        />
                     </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-700">از تاریخ</label>
-                            <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
-                                className="w-full pr-4 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                        </div>
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-700">تا تاریخ</label>
-                            <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
-                                className="w-full pr-4 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                        </div>
+                    <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-gray-600">تا تاریخ</label>
+                        <input
+                            type="date"
+                            value={dateTo}
+                            onChange={(e) => setDateTo(e.target.value)}
+                            className="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        />
                     </div>
                 </AdvancedFilter>
 
@@ -194,9 +231,16 @@ export default function BookingsIndex({
                                             <div className="text-sm font-medium text-gray-900">{booking.trip?.route?.destination || 'نامشخص'}</div>
                                         </td>
                                         <td className="px-6 py-5 border-l border-gray-100">
-                                            <div className="text-sm font-medium">
-                                                {booking.seat_numbers?.length > 0 ? booking.seat_numbers.join(', ') : 'N/A'}
+                                            <div className="text-sm font-medium text-gray-900 leading-relaxed">
+                                                {booking.seat_numbers?.length > 0
+                                                    ? booking.seat_numbers.join('، ')
+                                                    : '—'}
                                             </div>
+                                            {booking.seat_numbers?.length > 1 && (
+                                                <div className="text-xs text-gray-500 mt-1">
+                                                    {booking.seat_numbers.length} صندلی
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="px-6 py-5 border-l border-gray-100">
                                             <Badge className={statusColors[booking.status]}>
@@ -249,25 +293,7 @@ export default function BookingsIndex({
                         </div>
                     )}
                 </div>
-            </div>
+            </ListPage>
         </AdminLayout>
-    );
-}
-
-function StatCard({ title, value, icon: Icon, gradient, iconBg, iconColor, className = '' }) {
-    return (
-        <Card className={`bg-gradient-to-br ${gradient} border-transparent ${className}`}>
-            <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <p className="text-sm font-medium text-gray-700">{title}</p>
-                        <p className="text-2xl font-bold text-gray-900 mt-1">{value}</p>
-                    </div>
-                    <div className={`p-3 rounded-lg ${iconBg}`}>
-                        <Icon className={`w-6 h-6 ${iconColor}`} />
-                    </div>
-                </div>
-            </CardContent>
-        </Card>
     );
 }

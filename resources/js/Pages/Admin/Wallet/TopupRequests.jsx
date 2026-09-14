@@ -5,10 +5,14 @@ import { createPortal } from "react-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/Components/ui/card";
 import { Button } from "@/Components/ui/button";
 import { Badge } from "@/Components/ui/badge";
-import { Input } from "@/Components/ui/input";
 // Removed Select components - using native HTML select
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/Components/ui/tabs";
 import AdvancedFilter from "@/Components/AdvancedFilter";
+import FilterSelect from "@/Components/FilterSelect";
+import ListPage from "@/Components/ListPage";
+import ListPageHeader from "@/Components/ListPageHeader";
+import StatsGrid from "@/Components/StatsGrid";
+import StatCard from "@/Components/StatCard";
 import ModernPagination from "@/Components/ModernPagination";
 import ReusableModal from "@/Components/ReusableModal";
 import ApprovalModal from "@/Components/ApprovalModal";
@@ -16,8 +20,6 @@ import SkeletonCard from "@/Components/SkeletonCard";
 import Alert from "@/Components/Alert";
 import Autocomplete from "@/Components/ui/autocomplete";
 import {
-    FaSearch,
-    FaFilter,
     FaCheckCircle,
     FaTimesCircle,
     FaClock,
@@ -66,6 +68,8 @@ export default function TopupRequests({
     const [agencyFilter, setAgencyFilter] = useState(filters?.agency_id || "");
     const [sortBy, setSortBy] = useState(filters?.sort_by || "created_at");
     const [sortOrder, setSortOrder] = useState(filters?.sort_order || "desc");
+
+    const activeFilterCount = [statusFilter, priorityFilter, agencyFilter].filter(Boolean).length;
 
     // Modal states
     const [selectedRequest, setSelectedRequest] = useState(null);
@@ -367,6 +371,7 @@ export default function TopupRequests({
                     headers: {
                         'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content'),
                     },
                     body: JSON.stringify({
                         reason: reason?.trim() || null,
@@ -430,6 +435,7 @@ export default function TopupRequests({
                     headers: {
                         'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content'),
                     },
                     body: JSON.stringify({
                         reason: reason.trim(),
@@ -610,219 +616,73 @@ export default function TopupRequests({
                 />
             )}
 
-            <div className="min-h-screen bg-gray-50 py-8">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    {/* Header */}
-                    <div className="bg-white rounded-2xl shadow-lg border border-gray-100 mb-8">
-                        <div className="px-8 py-6">
-                            <div className="flex justify-between items-start">
-                                <div className="flex items-center space-x-4 space-x-reverse">
-                                    <div className="p-3 bg-gradient-to-br from-blue-100 to-indigo-100 rounded-xl">
-                                        <FaMoneyBillWave className="w-8 h-8 text-blue-600" />
-                                    </div>
-                                    <div>
-                                        <h1 className="text-3xl font-bold text-gray-900 mb-2">
-                                            مدیریت درخواست‌های کریدیت
-                                        </h1>
-                                    </div>
-                                </div>
-                                <div className="flex items-center space-x-3 space-x-reverse">
+            <ListPage>
+                <ListPageHeader
+                    title="مدیریت درخواست‌های کریدیت"
+                />
 
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Enhanced Stats Cards */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
-                        <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-blue-50 to-blue-100 hover:from-blue-100 hover:to-blue-200">
-                            <CardContent className="p-6">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <p className="text-sm font-medium text-blue-700 mb-1">
-                                            کل درخواست‌ها
-                                        </p>
-                                        <p className="text-3xl font-bold text-blue-900">
-                                            {stats?.total || 0}
-                                        </p>
-                                        <p className="text-xs text-blue-600 mt-1">
-                                            کل درخواست‌های ارسالی
-                                        </p>
-                                    </div>
-                                    <div className="p-3 bg-blue-200 rounded-full group-hover:bg-blue-300 transition-colors">
-                                        <FaChartLine className="w-6 h-6 text-blue-700" />
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                        <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-amber-50 to-amber-100 hover:from-amber-100 hover:to-amber-200">
-                            <CardContent className="p-6">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <p className="text-sm font-medium text-amber-700 mb-1">
-                                            در انتظار تأیید
-                                        </p>
-                                        <p className="text-3xl font-bold text-amber-900">
-                                            {stats?.pending || 0}
-                                        </p>
-                                        <p className="text-xs text-amber-600 mt-1">
-                                            نیاز به بررسی
-                                        </p>
-                                    </div>
-                                    <div className="p-3 bg-amber-200 rounded-full group-hover:bg-amber-300 transition-colors">
-                                        <FaClock className="w-6 h-6 text-amber-700" />
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                        <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-emerald-50 to-emerald-100 hover:from-emerald-100 hover:to-emerald-200">
-                            <CardContent className="p-6">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <p className="text-sm font-medium text-emerald-700 mb-1">
-                                            مبلغ در انتظار
-                                        </p>
-                                        <p className="text-2xl font-bold text-emerald-900">
-                                            {formatCurrency(stats?.pending_amount || 0)}
-                                        </p>
-                                        <p className="text-xs text-emerald-600 mt-1">
-                                            افغانی
-                                        </p>
-                                    </div>
-                                    <div className="p-3 bg-emerald-200 rounded-full group-hover:bg-emerald-300 transition-colors">
-                                        <FaMoneyBillWave className="w-6 h-6 text-emerald-700" />
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                        <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-green-50 to-green-100 hover:from-green-100 hover:to-green-200">
-                            <CardContent className="p-6">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <p className="text-sm font-medium text-green-700 mb-1">
-                                            تأیید شده
-                                        </p>
-                                        <p className="text-3xl font-bold text-green-900">
-                                            {stats?.approved || 0}
-                                        </p>
-                                        <p className="text-xs text-green-600 mt-1">
-                                            درخواست‌های تأیید شده
-                                        </p>
-                                    </div>
-                                    <div className="p-3 bg-green-200 rounded-full group-hover:bg-green-300 transition-colors">
-                                        <FaCheckCircle className="w-6 h-6 text-green-700" />
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                        <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-gray-50 to-gray-100 hover:from-gray-100 hover:to-gray-200">
-                            <CardContent className="p-6">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <p className="text-sm font-medium text-gray-700 mb-1">
-                                            لغو شده
-                                        </p>
-                                        <p className="text-3xl font-bold text-gray-900">
-                                            {stats?.cancelled || 0}
-                                        </p>
-                                        <p className="text-xs text-gray-600 mt-1">
-                                            درخواست‌های لغو شده
-                                        </p>
-                                    </div>
-                                    <div className="p-3 bg-gray-200 rounded-full group-hover:bg-gray-300 transition-colors">
-                                        <FaBan className="w-6 h-6 text-gray-700" />
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                    </div>
+                <StatsGrid columns={5}>
+                    <StatCard title="کل درخواست‌ها" value={stats?.total || 0} icon={FaChartLine} color="blue" />
+                    <StatCard title="در انتظار تأیید" value={stats?.pending || 0} icon={FaClock} color="yellow" />
+                    <StatCard title="مبلغ در انتظار" value={formatCurrency(stats?.pending_amount || 0)} icon={FaMoneyBillWave} color="emerald" />
+                    <StatCard title="تأیید شده" value={stats?.approved || 0} icon={FaCheckCircle} color="green" />
+                    <StatCard title="لغو شده" value={stats?.cancelled || 0} icon={FaBan} color="gray" />
+                </StatsGrid>
 
                     {/* Advanced Filters */}
                     <AdvancedFilter
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        searchPlaceholder="جستجو بر اساس شماره درخواست..."
                         onReset={resetFilters}
                         resultCount={topupRequests?.total || 0}
-                        defaultOpen={false}
+                        activeCount={activeFilterCount}
                     >
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                            <div>
-                                <label className="text-sm font-medium text-gray-700 mb-2 block">
-                                    جستجو
-                                </label>
-                                <div className="relative">
-                                    <FaSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                                    <Input
-                                        placeholder="جستجو بر اساس شماره درخواست..."
-                                        value={searchTerm}
-                                        onChange={(e) =>
-                                            setSearchTerm(e.target.value)
-                                        }
-                                        className="pl-10 py-3.5 rounded-xl border-gray-300 focus:border-blue-500 focus:ring-blue-500"
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="text-sm font-medium text-gray-700 mb-2 block">
-                                    وضعیت
-                                </label>
-                                <select
-                                    value={statusFilter}
-                                    onChange={(e) => setStatusFilter(e.target.value)}
-                                    className="block w-full px-3 py-3.5 border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                                >
-                                    <option value="">همه وضعیت‌ها</option>
-                                    <option value="pending">در انتظار</option>
-                                    <option value="approved">تأیید شده</option>
-                                    <option value="rejected">رد شده</option>
-                                    <option value="cancelled">لغو شده</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label className="text-sm font-medium text-gray-700 mb-2 block">
-                                    اولویت
-                                </label>
-                                <select
-                                    value={priorityFilter}
-                                    onChange={(e) => setPriorityFilter(e.target.value)}
-                                    className="block w-full px-3 py-3.5 border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                                >
-                                    <option value="">همه اولویت‌ها</option>
-                                    <option value="low">پایین</option>
-                                    <option value="normal">عادی</option>
-                                    <option value="high">بالا</option>
-                                    <option value="urgent">فوری</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label className="text-sm font-medium text-gray-700 mb-2 block">
-                                    آژانس
-                                </label>
-                                <Autocomplete
-                                    options={allAgencies}
-                                    value={agencyFilter}
-                                    onSelect={(agency) => {
-                                        setAgencyFilter(agency ? agency.id.toString() : "");
-                                    }}
-                                    placeholder="جستجو و انتخاب آژانس..."
-                                    displayKey="name"
-                                    valueKey="id"
-                                    searchKeys={["name", "license_number"]}
-                                    clearable={true}
-                                    className="w-full"
-                                    noResultsText="هیچ آژانسی یافت نشد"
-                                    disabled={loading}
-                                    dir="rtl"
-                                    maxHeight="300px"
-                                />
-                            </div>
-
+                        <FilterSelect
+                            label="وضعیت"
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                            options={[
+                                { value: 'pending', label: 'در انتظار' },
+                                { value: 'approved', label: 'تأیید شده' },
+                                { value: 'rejected', label: 'رد شده' },
+                                { value: 'cancelled', label: 'لغو شده' },
+                            ]}
+                            placeholder="همه وضعیت‌ها"
+                            icon={FaCheckCircle}
+                        />
+                        <FilterSelect
+                            label="اولویت"
+                            value={priorityFilter}
+                            onChange={(e) => setPriorityFilter(e.target.value)}
+                            options={[
+                                { value: 'low', label: 'پایین' },
+                                { value: 'normal', label: 'عادی' },
+                                { value: 'high', label: 'بالا' },
+                                { value: 'urgent', label: 'فوری' },
+                            ]}
+                            placeholder="همه اولویت‌ها"
+                            icon={FaExclamationTriangle}
+                        />
+                        <div className="space-y-1.5">
+                            <label className="block text-xs font-medium text-gray-600">آژانس</label>
+                            <Autocomplete
+                                options={allAgencies}
+                                value={agencyFilter}
+                                onSelect={(agency) => {
+                                    setAgencyFilter(agency ? agency.id.toString() : "");
+                                }}
+                                placeholder="جستجو و انتخاب آژانس..."
+                                displayKey="name"
+                                valueKey="id"
+                                searchKeys={["name", "license_number"]}
+                                clearable={true}
+                                className="w-full"
+                                noResultsText="هیچ آژانسی یافت نشد"
+                                disabled={loading}
+                                dir="rtl"
+                                maxHeight="300px"
+                            />
                         </div>
                     </AdvancedFilter>
 
@@ -1150,8 +1010,7 @@ export default function TopupRequests({
                             }}
                         />
                     )}
-                </div>
-            </div>
+            </ListPage>
 
             {/* Modals */}
             <ApprovalModal

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Services\WalletService;
 use App\Services\TopupService;
+use App\Services\Excel\WalletExcelExportService;
 use App\Models\Agency;
 use App\Models\TopupRequest;
 use App\Models\WalletTransaction;
@@ -21,11 +22,16 @@ class WalletManagementController extends Controller
 {
     private WalletService $walletService;
     private TopupService $topupService;
+    private WalletExcelExportService $walletExcelExportService;
 
-    public function __construct(WalletService $walletService, TopupService $topupService)
-    {
+    public function __construct(
+        WalletService $walletService,
+        TopupService $topupService,
+        WalletExcelExportService $walletExcelExportService
+    ) {
         $this->walletService = $walletService;
         $this->topupService = $topupService;
+        $this->walletExcelExportService = $walletExcelExportService;
     }
 
     /**
@@ -340,6 +346,11 @@ class WalletManagementController extends Controller
             'stats' => $stats,
             'agencies' => $agencies,
         ]);
+    }
+
+    public function exportTransactions(Request $request)
+    {
+        return $this->walletExcelExportService->exportAdmin($request);
     }
 
 

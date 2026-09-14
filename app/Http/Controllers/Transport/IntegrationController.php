@@ -3,23 +3,21 @@
 namespace App\Http\Controllers\Transport;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class IntegrationController extends Controller
 {
-    public function apiKeys()
+    private function soon(string $title)
     {
-        return Inertia::render('Transport/Integration/ApiKeys');
+        return Inertia::render('Shared/ComingSoon', [
+            'title' => $title,
+            'description' => 'ادغام کانال‌ها در فاز ۴ پیاده‌سازی می‌شود.',
+            'panel' => 'transport',
+            'backHref' => '/transport',
+        ]);
     }
 
-    public function channels()
-    {
-        return Inertia::render('Transport/Integration/Channels');
-    }
-
-    public function syncLogs()
-    {
-        return Inertia::render('Transport/Integration/SyncLogs');
-    }
+    public function apiKeys() { return $this->soon('کلیدهای API'); }
+    public function channels() { return $this->soon('تنظیمات کانال'); }
+    public function syncLogs() { return $this->soon('لاگ همگام‌سازی'); }
 }

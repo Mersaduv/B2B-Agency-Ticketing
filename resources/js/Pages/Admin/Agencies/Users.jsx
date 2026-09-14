@@ -3,8 +3,6 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
-    FaFilter,
-    FaSearch,
     FaCog,
     FaCheckCircle,
     FaClock,
@@ -25,8 +23,11 @@ import {
 } from 'react-icons/fa';
 import ModernPagination from '@/Components/ModernPagination';
 import AdvancedFilter from '@/Components/AdvancedFilter';
-import FilterSearchInput from '@/Components/FilterSearchInput';
 import FilterSelect from '@/Components/FilterSelect';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
 import { useAlert, AlertContainer } from '@/Components/Alert';
 
 export default function AgencyUsers({ users, agencies, roles, filters, statusOptions }) {
@@ -266,127 +267,61 @@ export default function AgencyUsers({ users, agencies, roles, filters, statusOpt
     };
 
     const resetFilters = () => {
-        setSearch('');
         setStatus('');
         setAgency('');
         setRole('');
-        setSortBy('created_at');
-        setSortOrder('desc');
     };
 
     return (
         <AdminLayout>
             <Head title="کاربران آژانس‌ها" />
 
-            <div className="min-h-screen bg-gray-50">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-                    {/* Header */}
-                    <div className="mb-6 sm:mb-8">
-                        <div className="flex items-center justify-between bg-white rounded-2xl shadow-lg border border-gray-200">
-                            <div className="px-8 py-6">
-                                <div>
-                                <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">کاربران آژانس‌ها</h1>
-                                    <p className="mt-1 sm:mt-2 text-sm sm:text-base text-gray-600">مدیریت و نظارت بر کاربران آژانس‌های مسافربری</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+            <ListPage>
+                <ListPageHeader
+                    title="کاربران آژانس‌ها"
+                    description="مدیریت و نظارت بر کاربران آژانس‌های مسافربری"
+                />
 
-                    {/* Stats Cards */}
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="p-3 bg-blue-100 rounded-lg">
-                                    <FaUsers className="h-6 w-6 text-blue-600" />
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-600">کل کاربران</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="p-3 bg-green-100 rounded-lg">
-                                    <FaCheckCircle className="h-6 w-6 text-green-600" />
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-600">فعال</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.active}</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="p-3 bg-gray-100 rounded-lg">
-                                    <FaClock className="h-6 w-6 text-gray-600" />
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-600">غیرفعال</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.inactive}</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="p-3 bg-yellow-100 rounded-lg">
-                                    <FaExclamationTriangle className="h-6 w-6 text-yellow-600" />
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-600">معلق</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.suspended}</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                <StatsGrid>
+                    <StatCard title="کل کاربران" value={stats.total} icon={FaUsers} color="blue" />
+                    <StatCard title="فعال" value={stats.active} icon={FaCheckCircle} color="green" />
+                    <StatCard title="غیرفعال" value={stats.inactive} icon={FaClock} color="gray" />
+                    <StatCard title="معلق" value={stats.suspended} icon={FaExclamationTriangle} color="yellow" />
+                </StatsGrid>
 
                     {/* Advanced Filters */}
                     <AdvancedFilter
+                        searchValue={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder="نام، ایمیل یا شماره تلفن..."
                         onReset={resetFilters}
                         resultCount={users?.total || 0}
+                        activeCount={[status, agency, role].filter(Boolean).length}
                     >
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                            {/* Search Field */}
-                            <FilterSearchInput
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder="نام، ایمیل یا شماره تلفن..."
-                                delay={300}
-                            />
-
-                            {/* Status Filter */}
-                            <FilterSelect
-                                value={status}
-                                onChange={(e) => setStatus(e.target.value)}
-                                options={statusOptions}
-                                placeholder="همه وضعیت‌ها"
-                                icon={FaCheckCircle}
-                                delay={400}
-                            />
-
-                            {/* Agency Filter */}
-                            <FilterSelect
-                                value={agency}
-                                onChange={(e) => setAgency(e.target.value)}
-                                options={agencies.map(a => ({ value: a.id, label: a.name }))}
-                                placeholder="همه آژانس‌ها"
-                                icon={FaBuilding}
-                                delay={500}
-                            />
-
-                            {/* Role Filter */}
-                            <FilterSelect
-                                value={role}
-                                onChange={(e) => setRole(e.target.value)}
-                                options={roles.map(r => ({ value: r.id, label: r.display_name }))}
-                                placeholder="همه نقش‌ها"
-                                icon={FaUser}
-                                delay={600}
-                            />
-                        </div>
+                        <FilterSelect
+                            label="وضعیت"
+                            value={status}
+                            onChange={(e) => setStatus(e.target.value)}
+                            options={statusOptions}
+                            placeholder="همه وضعیت‌ها"
+                            icon={FaCheckCircle}
+                        />
+                        <FilterSelect
+                            label="آژانس"
+                            value={agency}
+                            onChange={(e) => setAgency(e.target.value)}
+                            options={agencies.map(a => ({ value: a.id, label: a.name }))}
+                            placeholder="همه آژانس‌ها"
+                            icon={FaBuilding}
+                        />
+                        <FilterSelect
+                            label="نقش"
+                            value={role}
+                            onChange={(e) => setRole(e.target.value)}
+                            options={roles.map(r => ({ value: r.id, label: r.display_name }))}
+                            placeholder="همه نقش‌ها"
+                            icon={FaUser}
+                        />
                     </AdvancedFilter>
 
                     {/* Users Table */}
@@ -770,8 +705,7 @@ export default function AgencyUsers({ users, agencies, roles, filters, statusOpt
                             onPageChange={() => setIsLoading(true)}
                         />
                     </div>
-                </div>
-            </div>
+            </ListPage>
 
             {/* Portal Dropdown */}
             {openDropdown && createPortal(

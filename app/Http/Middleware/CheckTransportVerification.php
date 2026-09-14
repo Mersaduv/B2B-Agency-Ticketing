@@ -10,73 +10,76 @@ use Symfony\Component\HttpFoundation\Response;
 class CheckTransportVerification
 {
     /**
-     * Handle an incoming request.
-     *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
+     * Paths that require company verification before access.
      */
+    private array $verificationRequiredPrefixes = [
+        'transport/terminals',
+        'transport/fleet',
+        'transport/routes',
+        'transport/trips',
+        'transport/schedules',
+        'transport/planning',
+        'transport/inventory',
+        'transport/pricing',
+        'transport/integration',
+        'transport/operations',
+        'transport/finance',
+        'transport/reports',
+        'transport/compliance',
+        'transport/staff',
+        'transport/settings',
+    ];
+
+    /**
+     * Exact paths always allowed (dashboard + verification flow).
+     */
+    private array $verificationExemptExactPaths = [
+        'transport',
+        'transport/staff/verification',
+        'transport/verification',
+        'profile',
+    ];
+
     public function handle(Request $request, Closure $next): Response
     {
-        if (!Auth::check()) {
+        if (! Auth::check()) {
             return redirect()->route('login');
         }
 
         $user = Auth::user();
 
-        // Only apply to transport users
-        if (!$user->isTransportUser()) {
+        if (! $user->isTransportUser()) {
             return $next($request);
         }
 
         $company = $user->company;
 
-        if (!$company) {
+        if (! $company) {
             Auth::logout();
+
             return redirect()->route('login')->withErrors([
-                'email' => 'شرکت یافت نشد.'
+                'email' => 'شرکت یافت نشد.',
             ]);
         }
 
-        // Check verification status for transport operations
-        $currentPath = $request->path();
-        $verificationRequiredPaths = [
-            'transport/fleet',
-            'transport/routes',
-            'transport/trips',
-            'transport/bookings',
-            'transport/reports',
-            'transport/compliance',
-            'transport/settings'
-        ];
+        $currentPath = trim($request->path(), '/');
 
-        // Allow access to verification page and dashboard even if verification is not approved
-        $verificationExemptPaths = [
-            'transport/staff/verification',
-            'transport/verification', // backward compatibility
-            'transport',
-            'profile'
-        ];
+        if (in_array($currentPath, $this->verificationExemptExactPaths, true)) {
+            return $next($request);
+        }
 
-        $isVerificationRequired = false;
-        foreach ($verificationRequiredPaths as $path) {
-            if (str_starts_with($currentPath, $path)) {
-                $isVerificationRequired = true;
+        $requiresVerification = false;
+        foreach ($this->verificationRequiredPrefixes as $prefix) {
+            if ($currentPath === $prefix || str_starts_with($currentPath, $prefix.'/')) {
+                $requiresVerification = true;
                 break;
             }
         }
 
-        $isVerificationExempt = false;
-        foreach ($verificationExemptPaths as $path) {
-            if (str_starts_with($currentPath, $path)) {
-                $isVerificationExempt = true;
-                break;
-            }
-        }
-
-        // If verification is required and not approved, redirect to verification page
-        if ($isVerificationRequired && !$isVerificationExempt && !$company->isVerificationApproved()) {
+        if ($requiresVerification && ! $company->isVerificationApproved()) {
             return redirect()->route('transport.staff.verification')->with([
                 'warning' => 'برای دسترسی به این بخش، ابتدا باید مدارک احراز هویت خود را ارسال کنید.',
-                'verification_status' => $company->verification_status
+                'verification_status' => $company->verification_status,
             ]);
         }
 

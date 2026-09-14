@@ -4,16 +4,18 @@ import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
-import { Input } from '@/Components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import BackButton from '@/Components/BackButton';
+import AdvancedFilter from '@/Components/AdvancedFilter';
+import FilterSelect from '@/Components/FilterSelect';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
+import PageActionButton from '@/Components/PageActionButton';
 import {
     Plus,
-    Search,
-    Filter,
     Calendar,
     Clock,
-    MapPin,
     Bus,
     User,
     Eye,
@@ -25,11 +27,29 @@ import {
     Play,
     Pause
 } from 'lucide-react';
+import { FaCog, FaCalendarAlt } from 'react-icons/fa';
 
 export default function ScheduleIndex({ trips, stats, filters }) {
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [dateFilter, setDateFilter] = useState(filters?.date_from || '');
+
+    const statusOptions = [
+        { value: 'published', label: 'منتشر شده' },
+        { value: 'draft', label: 'پیش‌نویس' },
+        { value: 'cancelled', label: 'لغو شده' },
+    ];
+
+    const activeFilterCount = [
+        statusFilter !== 'all' ? statusFilter : '',
+        dateFilter || '',
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setSearchTerm('');
+        setStatusFilter('all');
+        setDateFilter('');
+    };
 
     const getStatusBadge = (status) => {
         const statusConfig = {
@@ -97,120 +117,61 @@ export default function ScheduleIndex({ trips, stats, filters }) {
         <TransportOperatorLayout title="برنامه‌ریزی سفرها">
             <Head title="برنامه‌ریزی سفرها" />
 
-            <div className="space-y-6">
-                {/* Header */}
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-4">
-                        <BackButton />
-                        <div>
-                            <h1 className="text-2xl font-bold text-gray-900">برنامه‌ریزی سفرها</h1>
-                            <p className="text-gray-600">مدیریت و برنامه‌ریزی سفرهای حمل‌ونقل</p>
-                        </div>
-                    </div>
-                    <div className="flex items-center space-x-3">
-                        <Link href={route('transport.schedule.calendar')}>
-                            <Button variant="outline" size="sm">
-                                <Calendar className="w-4 h-4 ml-2" />
+            <ListPage>
+                <ListPageHeader
+                    title="برنامه‌ریزی سفرها"
+                    description="مدیریت و برنامه‌ریزی سفرهای حمل‌ونقل"
+                    actions={
+                        <>
+                            <BackButton />
+                            <PageActionButton href={route('transport.schedule.calendar')} icon={Calendar} variant="outline">
                                 نمای تقویم
-                            </Button>
-                        </Link>
-                        <Link href={route('transport.schedule.create')}>
-                            <Button>
-                                <Plus className="w-4 h-4 ml-2" />
+                            </PageActionButton>
+                            <PageActionButton href={route('transport.schedule.create')} icon={Plus}>
                                 سفر جدید
-                            </Button>
-                        </Link>
-                    </div>
-                </div>
+                            </PageActionButton>
+                        </>
+                    }
+                />
 
-                {/* Stats Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <Calendar className="w-8 h-8 text-blue-600" />
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">کل سفرها</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.total_trips}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
+                <StatsGrid>
+                    <StatCard title="کل سفرها" value={stats.total_trips} icon={Calendar} color="blue" />
+                    <StatCard title="منتشر شده" value={stats.published_trips} icon={CheckCircle} color="green" />
+                    <StatCard title="پیش‌نویس" value={stats.draft_trips} icon={AlertCircle} color="yellow" />
+                    <StatCard title="کل رزروها" value={stats.total_bookings} icon={User} color="purple" />
+                </StatsGrid>
 
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <CheckCircle className="w-8 h-8 text-green-600" />
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">منتشر شده</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.published_trips}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <AlertCircle className="w-8 h-8 text-yellow-600" />
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">پیش‌نویس</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.draft_trips}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <User className="w-8 h-8 text-purple-600" />
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">کل رزروها</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.total_bookings}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* Filters */}
-                <Card>
-                    <CardContent className="p-6">
-                        <div className="flex flex-col md:flex-row gap-4">
-                            <div className="flex-1">
-                                <div className="relative">
-                                    <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                                    <Input
-                                        placeholder="جستجو در سفرها..."
-                                        value={searchTerm}
-                                        onChange={(e) => setSearchTerm(e.target.value)}
-                                        className="pr-10"
-                                    />
-                                </div>
-                            </div>
-
-                            <Select value={statusFilter} onValueChange={setStatusFilter}>
-                                <SelectTrigger className="w-full md:w-48">
-                                    <SelectValue placeholder="وضعیت" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">همه وضعیت‌ها</SelectItem>
-                                    <SelectItem value="published">منتشر شده</SelectItem>
-                                    <SelectItem value="draft">پیش‌نویس</SelectItem>
-                                    <SelectItem value="cancelled">لغو شده</SelectItem>
-                                </SelectContent>
-                            </Select>
-
-                            <Input
+                <AdvancedFilter
+                    searchValue={searchTerm}
+                    onSearchChange={setSearchTerm}
+                    searchPlaceholder="جستجو در سفرها..."
+                    onReset={resetFilters}
+                    resultCount={Object.values(trips || {}).reduce((sum, dateTrips) => sum + (dateTrips?.length || 0), 0)}
+                    activeCount={activeFilterCount}
+                >
+                    <FilterSelect
+                        label="وضعیت"
+                        value={statusFilter === 'all' ? '' : statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value || 'all')}
+                        options={statusOptions}
+                        placeholder="همه وضعیت‌ها"
+                        icon={FaCog}
+                    />
+                    <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-gray-600">تاریخ</label>
+                        <div className="relative">
+                            <input
                                 type="date"
                                 value={dateFilter}
                                 onChange={(e) => setDateFilter(e.target.value)}
-                                className="w-full md:w-48"
+                                className="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400"
                             />
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <FaCalendarAlt className="h-3.5 w-3.5 text-gray-400" />
+                            </div>
                         </div>
-                    </CardContent>
-                </Card>
+                    </div>
+                </AdvancedFilter>
 
                 {/* Trips by Date */}
                 {Object.entries(trips).map(([date, dateTrips]) => (
@@ -330,7 +291,7 @@ export default function ScheduleIndex({ trips, stats, filters }) {
                         </CardContent>
                     </Card>
                 )}
-            </div>
+            </ListPage>
         </TransportOperatorLayout>
     );
 }

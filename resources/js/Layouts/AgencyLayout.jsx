@@ -1,6 +1,7 @@
 import { Head, Link, usePage, useForm } from "@inertiajs/react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Alert, { useAlert, AlertContainer } from "@/Components/Alert";
+import AppTopBar, { APP_HEADER_HEIGHT_CLASS } from "@/Components/AppTopBar";
 import { MdDashboard } from "react-icons/md";
 import { FaUsersGear } from "react-icons/fa6";
 import { RiListSettingsLine } from "react-icons/ri";
@@ -13,6 +14,7 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [expandedMenus, setExpandedMenus] = useState({});
     const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+    const userMenuRef = useRef(null);
     const { auth, url, flash } = usePage().props;
     const { alerts, showSuccess, showError, showWarning, showInfo, hideAlert } = useAlert();
     const user = auth?.user;
@@ -109,6 +111,28 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
         setUserDropdownOpen(!userDropdownOpen);
     };
 
+    useEffect(() => {
+        if (!userDropdownOpen) return;
+
+        const handleClickOutside = (event) => {
+            if (userMenuRef.current && !userMenuRef.current.contains(event.target)) {
+                setUserDropdownOpen(false);
+            }
+        };
+
+        const handleEscape = (event) => {
+            if (event.key === "Escape") setUserDropdownOpen(false);
+        };
+
+        document.addEventListener("mousedown", handleClickOutside);
+        document.addEventListener("keydown", handleEscape);
+
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+            document.removeEventListener("keydown", handleEscape);
+        };
+    }, [userDropdownOpen]);
+
     // Function to check if a menu item is active
     const isActive = (href) => {
         const currentPath = window.location.pathname;
@@ -186,39 +210,14 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
             ],
         },
         {
-            name: "جستجو و مسیرها",
-            href: "/agency/trips",
-            icon: "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z",
-            children: [
-                { name: "جستجوی عمومی", href: "/agency/trips/search" },
-                { name: "مسیرهای ذخیره‌شده", href: "/agency/trips/saved" },
-                { name: "اعلان‌ها", href: "/agency/trips/notifications" },
-            ],
-        },
-        {
-            name: "پروفایل آژانس",
-            href: "/agency/profile",
+            name: "احراز هویت",
+            href: "/agency/kyc",
             icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z",
             hasWarning:
                 !isKycApproved() &&
                 (isKycPending() ||
                     isKycRejected() ||
                     getKycStatus() === "unknown"),
-            children: [
-                { name: "اطلاعات شرکت", href: "/agency/profile/company" },
-                { name: "نمایندگان", href: "/agency/profile/contacts" },
-                { name: "تنظیمات چاپگر", href: "/agency/profile/printer" },
-                { name: "مدارک", href: "/agency/profile/documents" },
-                {
-                    name: "احراز هویت",
-                    href: "/agency/kyc",
-                    hasWarning:
-                        !isKycApproved() &&
-                        (isKycPending() ||
-                            isKycRejected() ||
-                            getKycStatus() === "unknown"),
-                },
-            ],
         },
         {
             name: "گزارش‌ها",
@@ -229,11 +228,6 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
             name: "پشتیبانی",
             href: "/agency/support",
             icon: SlSupport,
-        },
-        {
-            name: "تنظیمات",
-            href: "/agency/settings",
-            icon: RiListSettingsLine,
         },
     ];
 
@@ -246,11 +240,11 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
                 <AlertContainer alerts={alerts} onClose={hideAlert} />
                 {/* Sidebar */}
                 <div
-                    className={`fixed inset-y-0 right-0 z-50 w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out ${
+                    className={`fixed inset-y-0 right-0 z-50 w-64 bg-white border-l border-gray-200 transform transition-transform duration-300 ease-in-out ${
                         sidebarOpen ? "translate-x-0" : "translate-x-full"
                     } lg:translate-x-0`}
                 >
-                    <div className="flex items-center justify-between h-16 px-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-indigo-50">
+                    <div className={`flex items-center justify-between ${APP_HEADER_HEIGHT_CLASS} px-4 sm:px-6 border-b border-gray-200 bg-white shrink-0`}>
                         <div className="flex items-center">
                            لوگو آژانس
                         </div>
@@ -405,8 +399,9 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
 
                     {/* User Info - Fixed at bottom */}
                     <div className="sticky bottom-0 p-3 border-t border-gray-200 bg-gradient-to-r from-blue-50 to-indigo-50">
-                        <div className="relative">
+                        <div className="relative" ref={userMenuRef}>
                             <button
+                                type="button"
                                 onClick={toggleUserDropdown}
                                 className="w-full flex items-center p-1.5 rounded-lg hover:bg-blue-100 transition-colors"
                             >
@@ -476,7 +471,7 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
                                         </Link>
 
                                         <Link
-                                            href="/help"
+                                            href="/profile"
                                             className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
                                         >
                                             <svg
@@ -523,119 +518,28 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
                 </div>
 
                 {/* Main Content */}
-                <div className="lg:mr-64 mt-10">
-                    {/* Top Bar */}
-                    <div className="fixed top-0 left-0 right-0 lg:right-64 z-40 bg-white shadow-lg border-b border-gray-200">
-                        <div className="flex items-center justify-between h-16 px-6">
-                            <div className="flex items-center">
-                                <button
-                                    onClick={() => setSidebarOpen(true)}
-                                    className="lg:hidden p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-                                >
-                                    <svg
-                                        className="w-6 h-6"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M4 6h16M4 12h16M4 18h16"
-                                        />
-                                    </svg>
-                                </button>
-                                <div className="mr-4">
-                                    <h1 className="text-xl font-bold text-gray-900">
-                                        {title}
-                                    </h1>
-                                    <p className="text-sm text-gray-500">
-                                        سیستم بلیت‌رسانی
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center space-x-3 space-x-reverse">
-                                {/* Impersonation Warning */}
-                                {isImpersonated && (
-                                    <div className="bg-gradient-to-r from-orange-50 to-red-50 px-4 py-2 rounded-lg border border-orange-200">
-                                        <div className="flex items-center space-x-2 space-x-reverse">
-                                            <FaUserSecret className="w-4 h-4 text-orange-600" />
-                                            <span className="text-xs text-orange-700 font-medium">
-                                                ورود به عنوان آژانس
-                                            </span>
-                                        </div>
-                                        <button
-                                            onClick={() =>
-                                                stopImpersonation.post(
-                                                    "/admin/impersonation/stop"
-                                                )
-                                            }
-                                            disabled={processing}
-                                            className="text-xs text-orange-600 hover:text-orange-800 underline"
-                                        >
-                                            {processing
-                                                ? "در حال خروج..."
-                                                : "خروج"}
-                                        </button>
-                                    </div>
-                                )}
-
-                                {/* System Status */}
-                                <div className="bg-gradient-to-r from-green-50 to-emerald-50 px-4 py-2 rounded-lg border border-green-200">
-                                    <div className="flex items-center space-x-2 space-x-reverse">
-                                        <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                                        <span className="text-xs text-gray-600">
-                                            وضعیت
-                                        </span>
-                                    </div>
-                                    <p className="text-sm font-bold text-green-700">
-                                        سیستم فعال
-                                    </p>
-                                </div>
-
-                                {/* Notifications */}
-                                <button className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all duration-200 relative">
-                                    <svg
-                                        className="w-6 h-6"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M15 17h5l-5 5v-5zM4.5 19.5L19.5 4.5M15 17h5l-5 5v-5z"
-                                        />
-                                    </svg>
-                                    <span className="absolute top-1 right-1 w-2 h-2 bg-blue-500 rounded-full"></span>
-                                </button>
-
-                                {/* Help */}
-                                <button className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all duration-200">
-                                    <svg
-                                        className="w-6 h-6"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                                        />
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+                <div className="lg:mr-64">
+                    <AppTopBar
+                        title={title}
+                        onMenuClick={() => setSidebarOpen(true)}
+                        user={user}
+                    >
+                        {isImpersonated && (
+                            <button
+                                type="button"
+                                onClick={() => stopImpersonation.post("/admin/impersonation/stop")}
+                                disabled={processing}
+                                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-60"
+                            >
+                                <FaUserSecret className="w-3.5 h-3.5" />
+                                {processing ? "در حال خروج..." : "خروج از حالت آژانس"}
+                            </button>
+                        )}
+                    </AppTopBar>
 
                     {/* KYC Status Banner */}
                     {!isKycApproved() && (
-                        <div className="fixed top-16 left-0 right-0 lg:right-64 z-30">
+                        <div className="fixed top-14 left-0 right-0 lg:right-64 z-30">
                             <div
                                 className={`mx-4 mt-4 p-4 rounded-lg border-l-4 ${
                                     isKycRejected()
@@ -706,7 +610,7 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
 
                     {/* Page Content */}
                     <main
-                        className={`flex-1 p-6 ${isKycApproved() ? "pt-24" : "pt-[130px]"} `}
+                        className={`flex-1 p-6 ${isKycApproved() ? "pt-20" : "pt-32"} `}
                     >
                         <div className="max-w-7xl mx-auto">{children}</div>
                     </main>

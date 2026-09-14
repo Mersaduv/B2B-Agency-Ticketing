@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\CreateTopupRequestRequest;
 use App\Services\WalletService;
 use App\Services\TopupService;
+use App\Services\Excel\WalletExcelExportService;
 use App\Models\Agency;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -20,11 +21,16 @@ class WalletController extends Controller
 {
     private WalletService $walletService;
     private TopupService $topupService;
+    private WalletExcelExportService $walletExcelExportService;
 
-    public function __construct(WalletService $walletService, TopupService $topupService)
-    {
+    public function __construct(
+        WalletService $walletService,
+        TopupService $topupService,
+        WalletExcelExportService $walletExcelExportService
+    ) {
         $this->walletService = $walletService;
         $this->topupService = $topupService;
+        $this->walletExcelExportService = $walletExcelExportService;
     }
 
     /**
@@ -146,6 +152,17 @@ class WalletController extends Controller
             ],
             'stats' => $stats,
         ]);
+    }
+
+    public function exportTransactions(Request $request)
+    {
+        $agency = Auth::user()->agency;
+
+        if (! $agency) {
+            abort(404, 'Agency not found');
+        }
+
+        return $this->walletExcelExportService->exportAgency($request, $agency->id);
     }
 
     /**

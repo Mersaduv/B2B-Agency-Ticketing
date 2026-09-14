@@ -97,14 +97,21 @@ class User extends Authenticatable
     }
 
     /**
-     * Get the permissions for the user through roles.
+     * Get permission IDs assigned to the user through roles.
      */
-    public function permissions(): BelongsToMany
+    public function permissionIds(): array
     {
-        return $this->belongsToMany(Permission::class, 'user_roles', 'user_id', 'role_id')
-            ->join('role_permissions', 'roles.id', '=', 'role_permissions.role_id')
-            ->join('permissions', 'role_permissions.permission_id', '=', 'permissions.id')
-            ->select('permissions.*');
+        $roleIds = $this->roles()->pluck('roles.id');
+
+        if ($roleIds->isEmpty()) {
+            return [];
+        }
+
+        return Permission::query()
+            ->whereHas('roles', fn ($query) => $query->whereIn('roles.id', $roleIds))
+            ->pluck('permissions.id')
+            ->unique()
+            ->all();
     }
 
     /**
@@ -128,7 +135,11 @@ class User extends Authenticatable
      */
     public function hasPermission(string $permissionName): bool
     {
-        return $this->permissions()->where('name', $permissionName)->exists();
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->roles()->whereHas('permissions', fn ($query) => $query->where('name', $permissionName))->exists();
     }
 
     /**
@@ -136,7 +147,11 @@ class User extends Authenticatable
      */
     public function hasAnyPermission(array $permissionNames): bool
     {
-        return $this->permissions()->whereIn('name', $permissionNames)->exists();
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->roles()->whereHas('permissions', fn ($query) => $query->whereIn('name', $permissionNames))->exists();
     }
 
     /**
@@ -186,7 +201,22 @@ class User extends Authenticatable
      */
     public function getPermissionNames(): array
     {
-        return $this->permissions()->pluck('name')->toArray();
+        if ($this->isSuperAdmin()) {
+            return Permission::pluck('name')->all();
+        }
+
+        $roleIds = $this->roles()->pluck('roles.id');
+
+        if ($roleIds->isEmpty()) {
+            return [];
+        }
+
+        return Permission::query()
+            ->whereHas('roles', fn ($query) => $query->whereIn('roles.id', $roleIds))
+            ->pluck('name')
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
@@ -243,8 +273,20 @@ class User extends Authenticatable
      */
     public function isTransportUser(): bool
     {
-        return $this->hasAnyRole(['مدیر شرکت ترانسپورتی', 'مدیر عملیات حمل‌ونقل']) ||
+        return $this->hasAnyRole(['مدیر شرکت حمل‌ونقل', 'مدیر عملیات حمل‌ونقل']) ||
                in_array($this->role, ['transport_admin', 'transport_manager']);
+    }
+
+    public function homeRouteName(): string
+    {
+        if ($this->isSuperAdmin() || $this->isAdmin()) {
+            return 'admin.dashboard';
+        }
+        if ($this->isTransportUser()) {
+            return 'transport.dashboard';
+        }
+
+        return 'dashboard';
     }
 
     /**

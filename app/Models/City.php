@@ -65,9 +65,25 @@ class City extends Model
     }
 
     // متدهای کمکی
+    public function getDisplayLabelAttribute(): string
+    {
+        return \App\Support\CityDisplay::fromCity($this);
+    }
+
     public function getFullNameAttribute()
     {
-        return $this->name . ' - ' . $this->province;
+        return $this->display_label;
+    }
+
+    public static function forAutocomplete()
+    {
+        return static::query()
+            ->active()
+            ->with('province:id,name_dari,name_english,code')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (self $city) => \App\Support\CityDisplay::toAutocompleteOption($city))
+            ->values();
     }
 
     public function getCoordinatesAttribute()

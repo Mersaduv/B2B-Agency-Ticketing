@@ -2,14 +2,20 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { FaTruck, FaPlus, FaEdit, FaTrash, FaEye, FaWrench, FaSearch, FaFilter, FaCog, FaEllipsisV, FaCheckCircle, FaExclamationTriangle, FaClock, FaUser } from 'react-icons/fa';
+import { FaTruck, FaPlus, FaEdit, FaTrash, FaEye, FaEllipsisV, FaCheckCircle, FaExclamationTriangle, FaClock, FaUser } from 'react-icons/fa';
 import ReusableModal from '@/Components/ReusableModal';
+import AdvancedFilter from '@/Components/AdvancedFilter';
+import FilterSelect from '@/Components/FilterSelect';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
+import PageActionButton from '@/Components/PageActionButton';
 
 export default function FleetVehicles({ vehicles, flash }) {
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [typeFilter, setTypeFilter] = useState('all');
-    const [showFilters, setShowFilters] = useState(false);
     const [openDropdown, setOpenDropdown] = useState(null);
     const [dropdownDirection, setDropdownDirection] = useState('down');
     const [dropdownPosition, setDropdownPosition] = useState({ x: 0, y: 0 });
@@ -31,6 +37,28 @@ export default function FleetVehicles({ vehicles, flash }) {
 
         return matchesSearch && matchesStatus && matchesType;
     });
+
+    const statusOptions = [
+        { value: 'active', label: 'فعال' },
+        { value: 'maintenance', label: 'در حال تعمیر' },
+        { value: 'inactive', label: 'غیرفعال' },
+    ];
+
+    const typeOptions = Array.from(new Set(vehicles.map(v => v.bus_type).filter(Boolean))).map(type => ({
+        value: type,
+        label: type,
+    }));
+
+    const activeFilterCount = [
+        statusFilter !== 'all' ? statusFilter : '',
+        typeFilter !== 'all' ? typeFilter : '',
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setSearchTerm('');
+        setStatusFilter('all');
+        setTypeFilter('all');
+    };
 
     const handleDeleteVehicle = (vehicle) => {
         setVehicleToDelete(vehicle);
@@ -94,34 +122,10 @@ export default function FleetVehicles({ vehicles, flash }) {
     }, [openDropdown]);
 
     const vehicleStats = [
-        {
-            title: 'کل اتوبوس‌ها',
-            value: vehicles?.length || 0,
-            color: 'from-blue-500 to-blue-600',
-            bgColor: 'bg-blue-50',
-            textColor: 'text-blue-600',
-        },
-        {
-            title: 'اتوبوس‌های فعال',
-            value: vehicles?.filter(v => v.status === 'active').length || 0,
-            color: 'from-green-500 to-green-600',
-            bgColor: 'bg-green-50',
-            textColor: 'text-green-600',
-        },
-        {
-            title: 'در حال تعمیر',
-            value: vehicles?.filter(v => v.status === 'maintenance').length || 0,
-            color: 'from-yellow-500 to-yellow-600',
-            bgColor: 'bg-yellow-50',
-            textColor: 'text-yellow-600',
-        },
-        {
-            title: 'غیرفعال',
-            value: vehicles?.filter(v => v.status === 'inactive').length || 0,
-            color: 'from-red-500 to-red-600',
-            bgColor: 'bg-red-50',
-            textColor: 'text-red-600',
-        },
+        { title: 'کل اتوبوس‌ها', value: vehicles?.length || 0, color: 'blue' },
+        { title: 'اتوبوس‌های فعال', value: vehicles?.filter(v => v.status === 'active').length || 0, color: 'green' },
+        { title: 'در حال تعمیر', value: vehicles?.filter(v => v.status === 'maintenance').length || 0, color: 'yellow' },
+        { title: 'غیرفعال', value: vehicles?.filter(v => v.status === 'inactive').length || 0, color: 'red' },
     ];
 
     const getStatusBadge = (status) => {
@@ -159,161 +163,48 @@ export default function FleetVehicles({ vehicles, flash }) {
         <TransportOperatorLayout title="مدیریت وسایط - اتوبوس‌ها">
             <Head title="لیست اتوبوس‌ها" />
 
-            <div className="py-6">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    {/* Header */}
-                    <div className="mb-8">
-                        <div className="flex justify-between items-center">
-                            <div>
-                                <h1 className="text-3xl font-bold text-gray-900">مدیریت اتوبوس‌ها</h1>
-                                <p className="mt-2 text-gray-600">مدیریت اتوبوس‌ها و وسایط شرکت</p>
-                            </div>
-                            <Link
-                                href="/transport/fleet/vehicles/create"
-                                className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
-                            >
-                                <FaPlus className="w-4 h-4 ml-2" />
-                                افزودن اتوبوس جدید
-                            </Link>
-                        </div>
-                    </div>
+            <ListPage>
+                <ListPageHeader
+                    title="مدیریت اتوبوس‌ها"
+                    description="مدیریت اتوبوس‌ها و وسایط شرکت"
+                    actions={
+                        <PageActionButton href="/transport/fleet/vehicles/create" icon={FaPlus}>
+                            افزودن اتوبوس جدید
+                        </PageActionButton>
+                    }
+                />
 
-                    {/* Statistics Cards */}
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-                        {vehicleStats.map((stat, index) => (
-                            <div key={index} className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                                <div className="flex items-center">
-                                    <div className={`w-12 h-12 ${stat.bgColor} rounded-lg flex items-center justify-center`}>
-                                        <FaTruck className={`h-6 w-6 ${stat.textColor}`} />
-                                    </div>
-                                    <div className="mr-4">
-                                        <p className="text-sm font-medium text-gray-600">{stat.title}</p>
-                                        <p className="text-2xl font-bold text-gray-900">{stat.value}</p>
-                                    </div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
+                <StatsGrid>
+                    {vehicleStats.map((stat) => (
+                        <StatCard key={stat.title} title={stat.title} value={stat.value} icon={FaTruck} color={stat.color} />
+                    ))}
+                </StatsGrid>
 
-                                    {/* Filter Toggle Button */}
-                    {!showFilters && (
-                        <div className="mb-6 w-full">
-                            <button
-                                onClick={() => setShowFilters(true)}
-                                className="inline-flex w-full items-center px-6 py-3 bg-gradient-to-r from-blue-50 to-blue-50 border border-blue-200 rounded-xl hover:from-blue-100 hover:to-blue-100 hover:border-blue-300 transition-all duration-300 shadow-sm hover:shadow-md"
-                            >
-                                <div className="p-2 bg-blue-100 rounded-lg ml-3">
-                                    <FaFilter className="h-5 w-5 text-blue-600" />
-                                </div>
-                                <div className="text-right">
-                                    <div className="text-sm font-semibold text-gray-900">فیلترها</div>
-                                </div>
-                            </button>
-                        </div>
-                    )}
-
-                    {/* Advanced Filters */}
-                    <div className={`transition-all duration-700 ease-in-out overflow-hidden ${
-                        showFilters
-                            ? 'max-h-screen opacity-100 mb-6 transform scale-100'
-                            : 'max-h-0 opacity-0 mb-0 transform scale-95'
-                    }`}>
-                        <div className="bg-gradient-to-br from-gray-50 to-blue-50 rounded-2xl border border-gray-200 shadow-lg overflow-hidden transform transition-all duration-500">
-                            {/* Filter Header */}
-                            <div className="bg-white px-6 py-4 border-b border-gray-100">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center space-x-3 space-x-reverse">
-                                        <div className="p-2 bg-blue-100 rounded-lg">
-                                            <FaFilter className="h-5 w-5 text-blue-600" />
-                                        </div>
-                                        <div>
-                                            <h3 className="text-lg font-semibold text-gray-900">فیلترهای پیشرفته</h3>
-                                        </div>
-                                    </div>
-                                    <button
-                                        onClick={() => setShowFilters(!showFilters)}
-                                        className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                                    >
-                                        <FaCog className={`h-4 w-4 transition-transform duration-300 ${showFilters ? 'rotate-45' : 'rotate-0'}`} />
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* Filter Content */}
-                            <div className="p-6">
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                                    {/* Search Field */}
-                                    <div className="space-y-2">
-                                        <div className="relative group">
-                                            <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
-                                                <FaSearch className="h-4 w-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
-                                            </div>
-                                            <input
-                                                type="text"
-                                                value={searchTerm}
-                                                onChange={(e) => setSearchTerm(e.target.value)}
-                                                placeholder="جستجو در شماره، مدل یا نوع اتوبوس..."
-                                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    {/* Status Filter */}
-                                    <div className="space-y-2">
-                                        <div className="relative">
-                                            <select
-                                                value={statusFilter}
-                                                onChange={(e) => setStatusFilter(e.target.value)}
-                                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer"
-                                            >
-                                                <option value="all">همه وضعیت‌ها</option>
-                                                <option value="active">فعال</option>
-                                                <option value="maintenance">در حال تعمیر</option>
-                                                <option value="inactive">غیرفعال</option>
-                                            </select>
-                                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                                <FaCheckCircle className="h-4 w-4 text-gray-400" />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Type Filter */}
-                                    <div className="space-y-2">
-                                        <div className="relative">
-                                            <select
-                                                value={typeFilter}
-                                                onChange={(e) => setTypeFilter(e.target.value)}
-                                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer"
-                                            >
-                                                <option value="all">همه انواع</option>
-                                                {Array.from(new Set(vehicles.map(v => v.bus_type))).map(type => (
-                                                    <option key={type} value={type}>{type}</option>
-                                                ))}
-                                            </select>
-                                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                                <FaTruck className="h-4 w-4 text-gray-400" />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Filter Actions */}
-                                <div className="flex items-center justify-between mt-6 pt-6 border-t border-gray-200">
-                                    <button
-                                        onClick={() => {
-                                            setSearchTerm('');
-                                            setStatusFilter('all');
-                                            setTypeFilter('all');
-                                        }}
-                                        className="inline-flex items-center px-6 py-2.5 border border-gray-300 rounded-xl text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors shadow-sm"
-                                    >
-                                        <FaTrash className="h-4 w-4 ml-2" />
-                                        پاک کردن فیلترها
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <AdvancedFilter
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        searchPlaceholder="جستجو در شماره، مدل یا نوع اتوبوس..."
+                        onReset={resetFilters}
+                        resultCount={filteredVehicles.length}
+                        activeCount={activeFilterCount}
+                    >
+                        <FilterSelect
+                            label="وضعیت"
+                            value={statusFilter === 'all' ? '' : statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value || 'all')}
+                            options={statusOptions}
+                            placeholder="همه وضعیت‌ها"
+                            icon={FaCheckCircle}
+                        />
+                        <FilterSelect
+                            label="نوع اتوبوس"
+                            value={typeFilter === 'all' ? '' : typeFilter}
+                            onChange={(e) => setTypeFilter(e.target.value || 'all')}
+                            options={typeOptions}
+                            placeholder="همه انواع"
+                            icon={FaTruck}
+                        />
+                    </AdvancedFilter>
 
                     {/* Vehicles Table */}
                     <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-x-auto overflow-y-hidden">
@@ -432,17 +323,6 @@ export default function FleetVehicles({ vehicles, flash }) {
                                                                     <FaEdit className="w-4 h-4 ml-3" />
                                                                     ویرایش
                                                                 </Link>
-                                                                <Link
-                                                                    href={`/transport/fleet/maintenance?vehicle=${vehicle.id}`}
-                                                                    className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                                                                    onClick={(e) => {
-                                                                        e.stopPropagation();
-                                                                        setOpenDropdown(null);
-                                                                    }}
-                                                                >
-                                                                    <FaWrench className="w-4 h-4 ml-3" />
-                                                                    تعمیرات
-                                                                </Link>
                                                                 <button
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
@@ -467,8 +347,7 @@ export default function FleetVehicles({ vehicles, flash }) {
                         </table>
                         </div>
                     </div>
-                </div>
-            </div>
+            </ListPage>
 
             {/* Delete Confirmation Modal */}
             <ReusableModal

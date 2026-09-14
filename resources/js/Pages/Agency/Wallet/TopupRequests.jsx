@@ -248,7 +248,7 @@ export default function TopupRequests({ topup_requests, stats, pagination, filte
                                         {!['all', 'pending', 'approved', 'rejected', 'cancelled'].includes(statusFilter) && 'همه'}
                                     </span>
                                 </div>
-                                <span className="text-sm font-normal text-gray-500">
+                                <span className="text-sm font-normal text-white">
                                     {filteredRequests?.length || 0} درخواست
                                 </span>
                             </CardTitle>

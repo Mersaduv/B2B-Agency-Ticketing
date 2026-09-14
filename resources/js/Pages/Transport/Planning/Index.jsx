@@ -269,7 +269,7 @@ export default function PlanningIndex({ stats, upcomingTrips, routePerformance }
                                     <Calendar className="w-5 h-5 ml-2" />
                                     سفرهای آتی
                                 </CardTitle>
-                                <Link href={route('transport.schedule.index')}>
+                                <Link href={route('transport.trips.upcoming')}>
                                     <Button variant="outline" size="sm">
                                         مشاهده همه
                                     </Button>
@@ -285,7 +285,7 @@ export default function PlanningIndex({ stats, upcomingTrips, routePerformance }
                                                 <MapPin className="w-4 h-4 text-blue-600" />
                                                 <div>
                                                     <p className="font-medium">
-                                                        {trip.route?.origin} ← {trip.route?.destination}
+                                                        {trip.route?.origin || trip.route?.origin_city?.name} ← {trip.route?.destination || trip.route?.destination_city?.name}
                                                     </p>
                                                     <p className="text-sm text-gray-600">
                                                         {new Date(trip.departure_date).toLocaleDateString('fa-IR')} - {trip.departure_time}
@@ -296,7 +296,7 @@ export default function PlanningIndex({ stats, upcomingTrips, routePerformance }
                                             <div className="flex items-center space-x-4 text-sm text-gray-600">
                                                 <div className="flex items-center">
                                                     <Bus className="w-4 h-4 ml-1" />
-                                                    {trip.vehicle?.name || 'وسیله نامشخص'}
+                                                    {trip.vehicle?.bus_number || trip.vehicle?.name || 'وسیله نامشخص'}
                                                 </div>
                                                 <div className="flex items-center">
                                                     <User className="w-4 h-4 ml-1" />
@@ -309,7 +309,7 @@ export default function PlanningIndex({ stats, upcomingTrips, routePerformance }
                                             <Badge variant="outline">
                                                 {trip.status === 'published' ? 'منتشر شده' : 'پیش‌نویس'}
                                             </Badge>
-                                            <Link href={route('transport.schedule.show', trip.id)}>
+                                            <Link href={route('transport.trips.show', trip.id)}>
                                                 <Button variant="outline" size="sm">
                                                     <Eye className="w-4 h-4 ml-1" />
                                                     مشاهده

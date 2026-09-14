@@ -52,7 +52,10 @@ class VehicleTypeSeeder extends Seeder
         ];
 
         foreach ($vehicleTypes as $type) {
-            VehicleType::create($type);
+            VehicleType::updateOrCreate(
+                ['name_en' => $type['name_en']],
+                array_merge($type, ['is_active' => true])
+            );
         }
     }
 }

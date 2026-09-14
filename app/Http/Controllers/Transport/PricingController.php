@@ -3,28 +3,34 @@
 namespace App\Http\Controllers\Transport;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Models\TripSchedule;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 
 class PricingController extends Controller
 {
     public function baseFares()
     {
-        return Inertia::render('Transport/Pricing/BaseFares');
+        $schedules = TripSchedule::with(['route.originCity', 'route.destinationCity'])
+            ->where('operator_id', Auth::user()->company_id)
+            ->orderByDesc('id')
+            ->get();
+
+        return Inertia::render('Transport/Pricing/BaseFares', ['schedules' => $schedules]);
     }
 
     public function dynamic()
     {
-        return Inertia::render('Transport/Pricing/Dynamic');
+        return $this->baseFares();
     }
 
     public function discounts()
     {
-        return Inertia::render('Transport/Pricing/Discounts');
+        return $this->baseFares();
     }
 
     public function commission()
     {
-        return Inertia::render('Transport/Pricing/Commission');
+        return $this->baseFares();
     }
 }

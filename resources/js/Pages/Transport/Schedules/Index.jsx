@@ -1,16 +1,14 @@
 import React, { useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
-import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
+import { Card, CardContent } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
-import { Input } from '@/Components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import BackButton from '@/Components/BackButton';
+import AdvancedFilter from '@/Components/AdvancedFilter';
+import FilterSelect from '@/Components/FilterSelect';
 import {
     Plus,
-    Search,
-    Filter,
     Calendar,
     Clock,
     Route,
@@ -20,18 +18,23 @@ import {
     Trash2,
     Power,
     PowerOff,
-    Settings
+    Settings,
 } from 'lucide-react';
+import { FaCog, FaCalendarAlt } from 'react-icons/fa';
 
 export default function SchedulesIndex({ schedules }) {
+    const { flash } = usePage().props;
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [typeFilter, setTypeFilter] = useState('all');
 
-    const filteredSchedules = schedules.data.filter(schedule => {
-        const matchesSearch = schedule.route.origin_city.name.includes(searchTerm) ||
-                             schedule.route.destination_city.name.includes(searchTerm) ||
-                             schedule.vehicle_type.name.includes(searchTerm);
+    const filteredSchedules = (schedules.data || []).filter(schedule => {
+        const origin = schedule.route?.origin_city?.name || schedule.route?.originCity?.name || '';
+        const destination = schedule.route?.destination_city?.name || schedule.route?.destinationCity?.name || '';
+        const vehicleName = schedule.vehicle_type?.name || schedule.vehicleType?.name || '';
+        const matchesSearch = origin.includes(searchTerm) ||
+                             destination.includes(searchTerm) ||
+                             vehicleName.includes(searchTerm);
 
         const matchesStatus = statusFilter === 'all' ||
                              (statusFilter === 'active' && schedule.is_active) ||
@@ -42,6 +45,28 @@ export default function SchedulesIndex({ schedules }) {
 
         return matchesSearch && matchesStatus && matchesType;
     });
+
+    const statusOptions = [
+        { value: 'active', label: 'فعال' },
+        { value: 'inactive', label: 'غیرفعال' },
+    ];
+
+    const typeOptions = [
+        { value: 'daily', label: 'روزانه' },
+        { value: 'weekly', label: 'هفتگی' },
+        { value: 'custom', label: 'سفارشی' },
+    ];
+
+    const activeFilterCount = [
+        statusFilter !== 'all' ? statusFilter : '',
+        typeFilter !== 'all' ? typeFilter : '',
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setSearchTerm('');
+        setStatusFilter('all');
+        setTypeFilter('all');
+    };
 
     const handleDelete = (schedule) => {
         if (confirm('آیا مطمئن هستید که می‌خواهید این برنامه را حذف کنید؟')) {
@@ -113,54 +138,34 @@ export default function SchedulesIndex({ schedules }) {
                     </Link>
                 </div>
 
-                {/* Filters */}
-                <Card>
-                    <CardContent className="p-6">
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                            <div className="relative">
-                                <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                                <Input
-                                    placeholder="جستجو در برنامه‌ها..."
-                                    value={searchTerm}
-                                    onChange={(e) => setSearchTerm(e.target.value)}
-                                    className="pr-10"
-                                />
-                            </div>
+                {flash?.success && <div className="rounded-lg bg-green-50 text-green-800 px-4 py-3">{flash.success}</div>}
+                {flash?.error && <div className="rounded-lg bg-red-50 text-red-800 px-4 py-3">{flash.error}</div>}
 
-                            <Select value={statusFilter} onValueChange={setStatusFilter}>
-                                <SelectTrigger>
-                                    <SelectValue placeholder="وضعیت" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">همه وضعیت‌ها</SelectItem>
-                                    <SelectItem value="active">فعال</SelectItem>
-                                    <SelectItem value="inactive">غیرفعال</SelectItem>
-                                </SelectContent>
-                            </Select>
-
-                            <Select value={typeFilter} onValueChange={setTypeFilter}>
-                                <SelectTrigger>
-                                    <SelectValue placeholder="نوع تکرار" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">همه انواع</SelectItem>
-                                    <SelectItem value="daily">روزانه</SelectItem>
-                                    <SelectItem value="weekly">هفتگی</SelectItem>
-                                    <SelectItem value="custom">سفارشی</SelectItem>
-                                </SelectContent>
-                            </Select>
-
-                            <Button variant="outline" onClick={() => {
-                                setSearchTerm('');
-                                setStatusFilter('all');
-                                setTypeFilter('all');
-                            }}>
-                                <Filter className="w-4 h-4 ml-2" />
-                                پاک کردن فیلترها
-                            </Button>
-                        </div>
-                    </CardContent>
-                </Card>
+                <AdvancedFilter
+                    searchValue={searchTerm}
+                    onSearchChange={setSearchTerm}
+                    searchPlaceholder="جستجو در برنامه‌ها..."
+                    onReset={resetFilters}
+                    resultCount={filteredSchedules.length}
+                    activeCount={activeFilterCount}
+                >
+                    <FilterSelect
+                        label="وضعیت"
+                        value={statusFilter === 'all' ? '' : statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value || 'all')}
+                        options={statusOptions}
+                        placeholder="همه وضعیت‌ها"
+                        icon={FaCog}
+                    />
+                    <FilterSelect
+                        label="نوع تکرار"
+                        value={typeFilter === 'all' ? '' : typeFilter}
+                        onChange={(e) => setTypeFilter(e.target.value || 'all')}
+                        options={typeOptions}
+                        placeholder="همه انواع"
+                        icon={FaCalendarAlt}
+                    />
+                </AdvancedFilter>
 
                 {/* Schedules List */}
                 {filteredSchedules.length > 0 ? (
@@ -174,7 +179,7 @@ export default function SchedulesIndex({ schedules }) {
                                                 <div className="flex items-center space-x-2">
                                                     <Route className="w-5 h-5 text-blue-600" />
                                                     <span className="font-semibold text-lg">
-                                                        {schedule.route.origin_city.name} ← {schedule.route.destination_city.name}
+                                                        {(schedule.route?.origin_city?.name || schedule.route?.originCity?.name || '—')} ← {(schedule.route?.destination_city?.name || schedule.route?.destinationCity?.name || '—')}
                                                     </span>
                                                 </div>
                                                 {getStatusBadge(schedule.is_active)}
@@ -184,7 +189,7 @@ export default function SchedulesIndex({ schedules }) {
                                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                                                 <div className="flex items-center space-x-2 text-gray-600">
                                                     <Bus className="w-4 h-4" />
-                                                    <span>{schedule.vehicle_type.name}</span>
+                                                    <span>{schedule.vehicle_type?.name || schedule.vehicleType?.name}</span>
                                                 </div>
 
                                                 <div className="flex items-center space-x-2 text-gray-600">

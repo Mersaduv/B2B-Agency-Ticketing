@@ -127,7 +127,7 @@ class TransportRegistrationController extends Controller
                 'phone_number' => $request->contact_phone,
                 'password' => Hash::make($request->password),
                 'company_id' => $company->id,
-                'role' => 'transport_manager', // Backward compatibility
+                'role' => 'transport_admin', // Backward compatibility
                 'status' => 'active', // Auto-activated
             ]);
 

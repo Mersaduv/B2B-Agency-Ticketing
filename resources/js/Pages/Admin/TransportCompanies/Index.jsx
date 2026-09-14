@@ -2,8 +2,15 @@ import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FaTruck, FaCheckCircle, FaTimesCircle, FaExclamationTriangle, FaClock, FaSearch, FaFilter, FaEye, FaEdit, FaCog, FaTrash, FaEllipsisV, FaBuilding, FaUsers } from 'react-icons/fa';
+import { FaTruck, FaCheckCircle, FaTimesCircle, FaExclamationTriangle, FaClock, FaEye, FaEdit, FaCog, FaTrash, FaEllipsisV, FaBuilding, FaUsers } from 'react-icons/fa';
 import ModernPagination from '@/Components/ModernPagination';
+import AdvancedFilter from '@/Components/AdvancedFilter';
+import FilterSelect from '@/Components/FilterSelect';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
+import PageActionButton from '@/Components/PageActionButton';
 import { useAlert, AlertContainer } from '@/Components/Alert';
 import { Bus, PlusCircle } from 'lucide-react';
 
@@ -11,7 +18,6 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
     const [searchTerm, setSearchTerm] = useState(filters.search || '');
     const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
     const [verificationFilter, setVerificationFilter] = useState(filters.verification_status || 'all');
-    const [showFilters, setShowFilters] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [openDropdown, setOpenDropdown] = useState(null);
     const [dropdownPosition, setDropdownPosition] = useState({ x: 0, y: 0, width: 0 });
@@ -25,6 +31,11 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
 
     // Alert system
     const { alerts, showErrorModal, showSuccessModal, hideAlert } = useAlert();
+
+    const activeFilterCount = [
+        statusFilter !== 'all' ? statusFilter : '',
+        verificationFilter !== 'all' ? verificationFilter : '',
+    ].filter(Boolean).length;
 
     // Update local companies when companies prop changes
     useEffect(() => {
@@ -60,6 +71,11 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
             preserveScroll: true,
             onFinish: () => setIsLoading(false)
         });
+    };
+
+    const resetFilters = () => {
+        setStatusFilter('all');
+        setVerificationFilter('all');
     };
 
     // Handle dropdown positioning
@@ -234,218 +250,60 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
         <AdminLayout>
             <Head title="مدیریت شرکت‌های حمل‌ونقل" />
 
-            <div className="py-6">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    {/* Header */}
-                    <div className="mb-8">
-                        <div className="flex justify-between items-center bg-white px-8 py-6 rounded-2xl shadow-lg border border-gray-200">
-                            <div>
-                                <h1 className="text-3xl font-bold text-gray-900">مدیریت شرکت‌های حمل‌ونقل</h1>
-                                <p className="mt-2 text-gray-600">
-                                    مدیریت و نظارت بر شرکت‌های حمل‌ونقل و احراز هویت آن‌ها
-                                </p>
-                            </div>
-                            <div className="flex items-center space-x-4 space-x-reverse">
-                                <button
-                                    onClick={() => {
-                                        // TODO: Implement create company functionality
-                                        alert('قابلیت افزودن شرکت جدید در حال توسعه است');
-                                    }}
-                                    className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors duration-200"
-                                >
-                                    <PlusCircle className="w-4 h-4 ml-2" />
-                                    افزودن شرکت جدید
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+            <ListPage>
+                <ListPageHeader
+                    title="مدیریت شرکت‌های حمل‌ونقل"
+                    description="مدیریت و نظارت بر شرکت‌های حمل‌ونقل و احراز هویت آن‌ها"
+                    actions={
+                        <PageActionButton
+                            onClick={() => alert('قابلیت افزودن شرکت جدید در حال توسعه است')}
+                            icon={PlusCircle}
+                        >
+                            افزودن شرکت جدید
+                        </PageActionButton>
+                    }
+                />
 
-                    {/* Stats Cards */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="flex-shrink-0">
-                                    <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                                        <Bus className="w-4 h-4 text-blue-600" />
-                                    </div>
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-500">کل شرکت‌ها</p>
-                                    <p className="text-2xl font-semibold text-gray-900">{stats.total}</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="flex-shrink-0">
-                                    <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
-                                        <FaCheckCircle className="w-4 h-4 text-green-600" />
-                                    </div>
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-500">فعال</p>
-                                    <p className="text-2xl font-semibold text-gray-900">{stats.active}</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="flex-shrink-0">
-                                    <div className="w-8 h-8 bg-yellow-100 rounded-lg flex items-center justify-center">
-                                        <FaClock className="w-4 h-4 text-yellow-600" />
-                                    </div>
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-500">در انتظار تایید</p>
-                                    <p className="text-2xl font-semibold text-gray-900">{stats.verification_pending}</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="flex-shrink-0">
-                                    <div className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center">
-                                        <FaUsers className="w-4 h-4 text-purple-600" />
-                                    </div>
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-500">کل کاربران</p>
-                                    <p className="text-2xl font-semibold text-gray-900">{stats.total_users}</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Filter Toggle Button */}
-                    {!showFilters && (
-                        <div className="mb-6 w-full">
-                            <button
-                                onClick={() => setShowFilters(true)}
-                                className="inline-flex w-full items-center px-6 py-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl hover:from-blue-100 hover:to-indigo-100 hover:border-blue-300 transition-all duration-300 shadow-sm hover:shadow-md"
-                            >
-                                <div className="p-2 bg-blue-100 rounded-lg ml-3">
-                                    <FaFilter className="h-5 w-5 text-blue-600" />
-                                </div>
-                                <div className="text-right">
-                                    <div className="text-sm font-semibold text-gray-900">فیلترها</div>
-                                </div>
-                            </button>
-                        </div>
-                    )}
+                <StatsGrid>
+                    <StatCard title="کل شرکت‌ها" value={stats.total} icon={Bus} color="blue" />
+                    <StatCard title="فعال" value={stats.active} icon={FaCheckCircle} color="green" />
+                    <StatCard title="در انتظار تایید" value={stats.verification_pending} icon={FaClock} color="yellow" />
+                    <StatCard title="کل کاربران" value={stats.total_users} icon={FaUsers} color="purple" />
+                </StatsGrid>
 
                     {/* Advanced Filters */}
-                    <div className={`transition-all duration-700 ease-in-out overflow-hidden ${
-                        showFilters
-                            ? 'max-h-screen opacity-100 mb-6 transform scale-100'
-                            : 'max-h-0 opacity-0 mb-0 transform scale-95'
-                    }`}>
-                        <div className="bg-gradient-to-br from-gray-50 to-blue-50 rounded-2xl border border-gray-200 shadow-lg overflow-hidden transform transition-all duration-500">
-                            {/* Filter Header */}
-                            <div className="bg-white px-6 py-4 border-b border-gray-100">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center space-x-3 space-x-reverse">
-                                        <div className="p-2 bg-blue-100 rounded-lg">
-                                            <FaFilter className="h-5 w-5 text-blue-600" />
-                                        </div>
-                                        <div>
-                                            <h3 className="text-lg font-semibold text-gray-900">فیلترهای پیشرفته</h3>
-                                        </div>
-                                    </div>
-                                    <button
-                                        onClick={() => setShowFilters(!showFilters)}
-                                        className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                                        title={showFilters ? 'بستن فیلترها' : 'باز کردن فیلترها'}
-                                    >
-                                        <FaCog className={`h-4 w-4 transition-transform duration-300 ${showFilters ? 'rotate-45' : 'rotate-0'}`} />
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* Filter Content */}
-                            <div className={`p-6 transition-all duration-500 delay-200 ${
-                                showFilters
-                                    ? 'opacity-100 transform translate-y-0 scale-100'
-                                    : 'opacity-0 transform -translate-y-8 scale-95'
-                            }`}>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                                    <div>
-                                        <label className="block text-sm font-semibold text-gray-700 mb-3">
-                                            <div className="flex items-center space-x-2 space-x-reverse">
-                                                <FaSearch className="w-4 h-4 text-blue-600" />
-                                                <span>جستجو</span>
-                                            </div>
-                                        </label>
-                                        <div className="relative">
-                                            <input
-                                                type="text"
-                                                value={searchTerm}
-                                                onChange={(e) => setSearchTerm(e.target.value)}
-                                                placeholder="جستجو در نام شرکت، ایمیل یا شماره مجوز..."
-                                                className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200"
-                                            />
-                                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                                <FaSearch className="h-4 w-4 text-gray-400" />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-sm font-semibold text-gray-700 mb-3">
-                                            <div className="flex items-center space-x-2 space-x-reverse">
-                                                <FaCheckCircle className="w-4 h-4 text-green-600" />
-                                                <span>وضعیت</span>
-                                            </div>
-                                        </label>
-                                            <select
-                                                value={statusFilter}
-                                                onChange={(e) => setStatusFilter(e.target.value)}
-                                            className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 appearance-none"
-                                            style={{
-                                                appearance: 'none',
-                                                WebkitAppearance: 'none',
-                                                MozAppearance: 'none',
-                                                backgroundImage: 'none',
-                                                background: 'white'
-                                            }}
-                                            >
-                                            <option value="all">همه</option>
-                                                <option value="active">فعال</option>
-                                                <option value="inactive">غیرفعال</option>
-                                            </select>
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-sm font-semibold text-gray-700 mb-3">
-                                            <div className="flex items-center space-x-2 space-x-reverse">
-                                                <FaExclamationTriangle className="w-4 h-4 text-yellow-600" />
-                                                <span>احراز هویت</span>
-                                            </div>
-                                        </label>
-                                            <select
-                                                value={verificationFilter}
-                                                onChange={(e) => setVerificationFilter(e.target.value)}
-                                            className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 appearance-none"
-                                            style={{
-                                                appearance: 'none',
-                                                WebkitAppearance: 'none',
-                                                MozAppearance: 'none',
-                                                backgroundImage: 'none',
-                                                background: 'white'
-                                            }}
-                                            >
-                                            <option value="all">همه</option>
-                                            <option value="verified">تایید شده</option>
-                                                <option value="pending">در انتظار</option>
-                                                <option value="rejected">رد شده</option>
-                                            </select>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <AdvancedFilter
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        searchPlaceholder="جستجو در نام شرکت، ایمیل یا شماره مجوز..."
+                        onReset={resetFilters}
+                        resultCount={companies?.total || 0}
+                        activeCount={activeFilterCount}
+                    >
+                        <FilterSelect
+                            label="وضعیت"
+                            value={statusFilter === 'all' ? '' : statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value || 'all')}
+                            options={[
+                                { value: 'active', label: 'فعال' },
+                                { value: 'inactive', label: 'غیرفعال' },
+                            ]}
+                            placeholder="همه"
+                            icon={FaCheckCircle}
+                        />
+                        <FilterSelect
+                            label="احراز هویت"
+                            value={verificationFilter === 'all' ? '' : verificationFilter}
+                            onChange={(e) => setVerificationFilter(e.target.value || 'all')}
+                            options={[
+                                { value: 'verified', label: 'تایید شده' },
+                                { value: 'pending', label: 'در انتظار' },
+                                { value: 'rejected', label: 'رد شده' },
+                            ]}
+                            placeholder="همه"
+                            icon={FaExclamationTriangle}
+                        />
+                    </AdvancedFilter>
 
                     {/* Companies Table */}
                     <div className="bg-white rounded-2xl shadow-lg border border-gray-200 relative overflow-hidden">
@@ -810,8 +668,7 @@ export default function TransportCompaniesIndex({ companies, stats, filters }) {
                             onPageChange={() => setIsLoading(true)}
                         />
                     </div>
-                </div>
-            </div>
+            </ListPage>
 
             {/* Portal Dropdown */}
             {openDropdown && createPortal(

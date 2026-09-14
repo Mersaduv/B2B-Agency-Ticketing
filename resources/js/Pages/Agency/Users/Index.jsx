@@ -2,14 +2,16 @@ import { Head, Link, useForm, router } from '@inertiajs/react';
 import AgencyLayout from '@/Layouts/AgencyLayout';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { FaUserPlus, FaEdit, FaTrash, FaEye, FaSearch, FaFilter, FaEllipsisV, FaUser, FaCog, FaCheckCircle, FaClock } from 'react-icons/fa';
+import { FaUserPlus, FaEdit, FaTrash, FaEye, FaEllipsisV, FaUser, FaCog, FaCheckCircle, FaClock } from 'react-icons/fa';
 import ReusableModal from '@/Components/ReusableModal';
 import { useAlert, AlertContainer } from '@/Components/Alert';
+import AdvancedFilter from '@/Components/AdvancedFilter';
+import FilterSelect from '@/Components/FilterSelect';
 
 export default function UsersIndex({ users, agency }) {
     const [searchTerm, setSearchTerm] = useState('');
-    const [statusFilter, setStatusFilter] = useState('all');
-    const [roleFilter, setRoleFilter] = useState('all');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [roleFilter, setRoleFilter] = useState('');
     const [showDeleteModal, setShowDeleteModal] = useState(false);
     const [userToDelete, setUserToDelete] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -25,17 +27,35 @@ export default function UsersIndex({ users, agency }) {
     // Alert system
     const { alerts, showErrorModal, showSuccessModal, hideAlert } = useAlert();
 
+    const statusOptions = [
+        { value: 'active', label: 'فعال' },
+        { value: 'inactive', label: 'غیرفعال' },
+        { value: 'suspended', label: 'معلق' },
+    ];
+
+    const roleOptions = [
+        { value: 'agency_agent', label: 'کارمند آژانس' },
+        { value: 'agency_counter', label: 'صندوق‌دار' },
+    ];
+
+    const activeFilterCount = [statusFilter, roleFilter].filter((v) => v && v !== 'all').length;
+
     // Filter users based on search and filters
     const filteredUsers = users.filter(user => {
         const matchesSearch = user.fullname?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             user.username?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             user.email?.toLowerCase().includes(searchTerm.toLowerCase());
 
-        const matchesStatus = statusFilter === 'all' || user.status === statusFilter;
-        const matchesRole = roleFilter === 'all' || user.role === roleFilter;
+        const matchesStatus = !statusFilter || statusFilter === 'all' || user.status === statusFilter;
+        const matchesRole = !roleFilter || roleFilter === 'all' || user.role === roleFilter;
 
         return matchesSearch && matchesStatus && matchesRole;
     });
+
+    const resetFilters = () => {
+        setStatusFilter('');
+        setRoleFilter('');
+    };
 
     const handleDeleteUser = (user) => {
         setUserToDelete(user);
@@ -222,57 +242,32 @@ export default function UsersIndex({ users, agency }) {
                         </div>
                     </div>
 
-                    {/* Filters and Search */}
-                    <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                            {/* Search */}
-                            <div className="relative">
-                                <FaSearch className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                                <input
-                                    type="text"
-                                    placeholder="جستجو در نام، نام کاربری یا ایمیل..."
-                                    value={searchTerm}
-                                    onChange={(e) => setSearchTerm(e.target.value)}
-                                    className="w-full pr-10 pl-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                />
-                            </div>
-
-                            {/* Status Filter */}
-                            <select
-                                value={statusFilter}
-                                onChange={(e) => setStatusFilter(e.target.value)}
-                                className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            >
-                                <option value="all">همه وضعیت‌ها</option>
-                                <option value="active">فعال</option>
-                                <option value="inactive">غیرفعال</option>
-                                <option value="suspended">معلق</option>
-                            </select>
-
-                            {/* Role Filter */}
-                            <select
-                                value={roleFilter}
-                                onChange={(e) => setRoleFilter(e.target.value)}
-                                className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            >
-                                <option value="all">همه نقش‌ها</option>
-                                <option value="agency_agent">کارمند آژانس</option>
-                                <option value="agency_counter">صندوق‌دار</option>
-                            </select>
-
-                            {/* Clear Filters */}
-                            <button
-                                onClick={() => {
-                                    setSearchTerm('');
-                                    setStatusFilter('all');
-                                    setRoleFilter('all');
-                                }}
-                                className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500"
-                            >
-                                پاک کردن فیلترها
-                            </button>
-                        </div>
-                    </div>
+                    {/* Advanced Filters */}
+                    <AdvancedFilter
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        searchPlaceholder="جستجو در نام، نام کاربری یا ایمیل..."
+                        onReset={resetFilters}
+                        resultCount={filteredUsers.length}
+                        activeCount={activeFilterCount}
+                    >
+                        <FilterSelect
+                            label="وضعیت"
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                            options={statusOptions}
+                            placeholder="همه وضعیت‌ها"
+                            icon={FaCheckCircle}
+                        />
+                        <FilterSelect
+                            label="نقش"
+                            value={roleFilter}
+                            onChange={(e) => setRoleFilter(e.target.value)}
+                            options={roleOptions}
+                            placeholder="همه نقش‌ها"
+                            icon={FaCog}
+                        />
+                    </AdvancedFilter>
 
                     {/* Users Table */}
                     <div className="bg-white rounded-2xl shadow-lg border border-gray-200 relative overflow-hidden">
@@ -580,11 +575,11 @@ export default function UsersIndex({ users, agency }) {
                                 </div>
                                 <h3 className="text-lg font-medium text-gray-900 mb-2">هیچ کاربری یافت نشد</h3>
                                 <p className="text-gray-500 mb-4">
-                                    {searchTerm || statusFilter !== 'all' || roleFilter !== 'all'
+                                    {searchTerm || statusFilter || roleFilter
                                         ? 'لطفاً فیلترهای جستجو را تغییر دهید'
                                         : 'هنوز هیچ کاربری اضافه نشده است'}
                                 </p>
-                                {!searchTerm && statusFilter === 'all' && roleFilter === 'all' && (
+                                {!searchTerm && !statusFilter && !roleFilter && (
                                     <Link
                                         href={route('agency.users.create')}
                                         className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"

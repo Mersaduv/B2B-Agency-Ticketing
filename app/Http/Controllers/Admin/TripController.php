@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Excel\TripExcelExportService;
 use App\Models\Trip;
 use App\Models\Route;
 use App\Models\Company;
@@ -14,17 +15,16 @@ use Illuminate\Support\Facades\DB;
 
 class TripController extends Controller
 {
-    /**
-     * Display a listing of trips
-     */
-    public function index(Request $request)
-    {
-        $query = Trip::with(['route', 'company', 'vehicle', 'bookings'])
-            ->select('trips.*')
-            ->join('companies', 'trips.company_id', '=', 'companies.id')
-            ->join('routes', 'trips.route_id', '=', 'routes.id');
+    public function __construct(
+        private readonly TripExcelExportService $tripExcelExportService
+    ) {
+    }
 
-        // Filters
+    /**
+     * Apply common trip list filters.
+     */
+    private function applyTripFilters(Request $request, $query)
+    {
         if ($request->filled('company_id')) {
             $query->where('trips.company_id', $request->company_id);
         }
@@ -47,16 +47,41 @@ class TripController extends Controller
 
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->where('trips.trip_code', 'like', "%{$search}%")
-                  ->orWhere('companies.name', 'like', "%{$search}%")
-                  ->orWhere('routes.origin', 'like', "%{$search}%")
-                  ->orWhere('routes.destination', 'like', "%{$search}%");
+            $query->where(function ($q) use ($search) {
+                $q->where('trip_code', 'like', "%{$search}%")
+                    ->orWhereHas('company', function ($company) use ($search) {
+                        $company->where('name', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('route.originCity', function ($city) use ($search) {
+                        $city->where('name', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('route.destinationCity', function ($city) use ($search) {
+                        $city->where('name', 'like', "%{$search}%");
+                    });
             });
         }
 
-        $trips = $query->orderBy('trips.departure_date', 'desc')
-            ->orderBy('trips.departure_time', 'desc')
+        return $query;
+    }
+
+    /**
+     * Display a listing of trips
+     */
+    public function index(Request $request)
+    {
+        $baseQuery = Trip::query();
+        $this->applyTripFilters($request, $baseQuery);
+
+        $stats = [
+            'total' => (clone $baseQuery)->count(),
+            'active' => (clone $baseQuery)->where('trips.status', 'active')->count(),
+            'completed' => (clone $baseQuery)->where('trips.status', 'completed')->count(),
+            'cancelled' => (clone $baseQuery)->where('trips.status', 'cancelled')->count(),
+        ];
+
+        $trips = (clone $baseQuery)->with(['route.originCity', 'route.destinationCity', 'company', 'vehicle', 'bookings'])
+            ->orderBy('departure_date', 'desc')
+            ->orderBy('departure_time', 'desc')
             ->paginate(20);
 
         // Add computed fields
@@ -73,13 +98,13 @@ class TripController extends Controller
 
         // Get filter options
         $companies = Company::select('id', 'name')->orderBy('name')->get();
-        $routes = Route::select('id', 'origin', 'destination')
-            ->orderBy('origin')
-            ->orderBy('destination')
-            ->get();
+        $routes = Route::with(['originCity', 'destinationCity'])
+            ->orderBy('id')
+            ->get(['id', 'origin_city_id', 'destination_city_id']);
 
         return Inertia::render('Admin/Trips/Index', [
             'trips' => $trips,
+            'stats' => $stats,
             'companies' => $companies,
             'routes' => $routes,
             'filters' => $request->only(['company_id', 'route_id', 'status', 'date_from', 'date_to', 'search'])
@@ -92,13 +117,13 @@ class TripController extends Controller
     public function show(Trip $trip)
     {
         $trip->load([
-            'route',
+            'route.originCity',
+            'route.destinationCity',
             'company',
             'vehicle',
-            'bookings' => function($query) {
-                $query->with('passenger');
-            },
-            'seats'
+            'bookings.seat',
+            'bookings.passengers',
+            'tripSeats',
         ]);
 
         // Calculate statistics
@@ -158,14 +183,16 @@ class TripController extends Controller
         // Trips by route
         $tripsByRoute = DB::table('trips')
             ->join('routes', 'trips.route_id', '=', 'routes.id')
+            ->leftJoin('cities as origin_cities', 'routes.origin_city_id', '=', 'origin_cities.id')
+            ->leftJoin('cities as dest_cities', 'routes.destination_city_id', '=', 'dest_cities.id')
             ->whereBetween('trips.departure_date', [$dateFrom, $dateTo])
             ->select(
-                'routes.origin',
-                'routes.destination',
+                'origin_cities.name as origin',
+                'dest_cities.name as destination',
                 DB::raw('COUNT(trips.id) as trip_count'),
                 DB::raw('AVG(trips.base_price) as avg_price')
             )
-            ->groupBy('routes.id', 'routes.origin', 'routes.destination')
+            ->groupBy('routes.id', 'origin_cities.name', 'dest_cities.name')
             ->orderBy('trip_count', 'desc')
             ->get();
 
@@ -210,6 +237,22 @@ class TripController extends Controller
         ]);
 
         return redirect()->back()->with('success', 'وضعیت سفر با موفقیت به‌روزرسانی شد.');
+    }
+
+    /**
+     * Export trips list to Excel
+     */
+    public function export(Request $request)
+    {
+        return $this->tripExcelExportService->exportTripsList($request);
+    }
+
+    /**
+     * Export trip analytics to Excel
+     */
+    public function exportAnalytics(Request $request)
+    {
+        return $this->tripExcelExportService->exportAnalytics($request);
     }
 
     /**

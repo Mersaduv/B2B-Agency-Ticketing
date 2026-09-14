@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AgencyLayout from '@/Layouts/AgencyLayout';
 import ReusableModal from '@/Components/ReusableModal';
 import { useAlert, AlertContainer } from '@/Components/Alert';
+import { csrfHeaders } from '@/Utils/csrf';
 
 // Add print styles
 const printStyles = `
@@ -28,7 +29,13 @@ const printStyles = `
     }
 `;
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
+import InfoCard from '@/Components/InfoCard';
+import SeatMap from '@/Components/SeatMap';
+import {
+    collectBookedSeatNumbers,
+    normalizeTripSeats,
+    resolveBusTypeFromTrip,
+} from '@/Utils/seatMapData';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
 import {
@@ -41,7 +48,6 @@ import {
     Bus,
     Square,
     DollarSign,
-    QrCode,
     Download,
     CheckCircle,
     XCircle,
@@ -50,9 +56,9 @@ import {
     ArrowLeft,
     Printer,
     Share2,
-    Users
+    Users,
 } from 'lucide-react';
-import { formatCurrency, formatDate, formatDateTime, formatDateWithTime } from '@/Utils/formatters';
+import { formatCurrency, formatDate, formatDateTime, formatDateWithTime, formatTime } from '@/Utils/formatters';
 import BackButton from '@/Components/BackButton';
 
 export default function BookingShow({ booking, groupBookings = [] }) {
@@ -60,7 +66,6 @@ export default function BookingShow({ booking, groupBookings = [] }) {
     const [showConfirmModal, setShowConfirmModal] = useState(false);
     const [showCancelModal, setShowCancelModal] = useState(false);
     const [cancelReason, setCancelReason] = useState('');
-    const [printedAt, setPrintedAt] = useState(booking.printed_at);
 
     // Alert system - مشابه پنل Admin
     const {
@@ -70,6 +75,16 @@ export default function BookingShow({ booking, groupBookings = [] }) {
         hideAlert
     } = useAlert();
 
+    const tripSeats = useMemo(() => normalizeTripSeats(booking.trip), [booking.trip]);
+    const bookedSeatNumbers = useMemo(
+        () => collectBookedSeatNumbers(booking, groupBookings),
+        [booking, groupBookings]
+    );
+    const highlightedSeats = useMemo(
+        () => tripSeats.filter((seat) => bookedSeatNumbers.includes(String(seat.seat_number))),
+        [tripSeats, bookedSeatNumbers]
+    );
+
     const handleConfirm = async () => {
         setLoading(true);
         setShowConfirmModal(false);
@@ -77,9 +92,10 @@ export default function BookingShow({ booking, groupBookings = [] }) {
         try {
             const response = await fetch(`/agency/bookings/${booking.id}/confirm`, {
                 method: 'POST',
-                headers: {
+                headers: csrfHeaders({
                     'Content-Type': 'application/json',
-                },
+                    Accept: 'application/json',
+                }),
             });
 
             const data = await response.json();
@@ -87,13 +103,10 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                 showSuccessModal(
                     'بلیت تأیید شد',
                     `بلیت "${booking.booking_reference}" با موفقیت تأیید شد.`,
-                    { duration: 0 }
+                    { duration: 3000 }
                 );
 
-                // Redirect to booking list after showing modal
-                setTimeout(() => {
-                    router.get('/agency/bookings');
-                }, 2000);
+                router.reload({ only: ['booking', 'groupBookings'], preserveScroll: true });
             } else {
                 showErrorModal(
                     'خطا در تأیید بلیت',
@@ -129,9 +142,10 @@ export default function BookingShow({ booking, groupBookings = [] }) {
         try {
             const response = await fetch(`/agency/bookings/${booking.id}/cancel`, {
                 method: 'POST',
-                headers: {
+                headers: csrfHeaders({
                     'Content-Type': 'application/json',
-                },
+                    Accept: 'application/json',
+                }),
                 body: JSON.stringify({ reason: cancelReason }),
             });
 
@@ -167,99 +181,29 @@ export default function BookingShow({ booking, groupBookings = [] }) {
         }
     };
 
-    useEffect(() => {
-        setPrintedAt(booking.printed_at);
-    }, [booking.printed_at]);
-
-    const handlePrint = async () => {
-        if (printedAt) {
+    const handlePrint = () => {
+        const printWindow = window.open(`/agency/bookings/${booking.id}/print`, '_blank');
+        if (!printWindow) {
             showErrorModal(
-                'چاپ مجدد مجاز نیست',
-                'این بلیت قبلاً چاپ یا دانلود شده است و امکان چاپ مجدد وجود ندارد.',
+                'چاپ بلیط امکان‌پذیر نیست',
+                'لطفاً پاپ‌آپ مرورگر را فعال کنید و دوباره تلاش کنید.',
                 { duration: 4000 }
             );
-            return;
-        }
-
-        try {
-            setLoading(true);
-            // Open PDF in new window for printing
-            window.open(`/agency/bookings/${booking.id}/print`, '_blank');
-            setPrintedAt(new Date().toISOString());
-        } catch (error) {
-            console.error('Error printing ticket:', error);
-            showErrorModal(
-                'خطا در چاپ بلیط',
-                'خطایی در چاپ بلیط رخ داد. لطفاً دوباره تلاش کنید.',
-                { duration: 3000 }
-            );
-        } finally {
-            setLoading(false);
         }
     };
 
-    const handleDownload = async () => {
-        if (printedAt) {
-            showErrorModal(
-                'دانلود مجدد مجاز نیست',
-                'این بلیت قبلاً چاپ یا دانلود شده است و امکان دانلود مجدد وجود ندارد.',
-                { duration: 4000 }
-            );
-            return;
-        }
+    const handleDownload = () => {
+        setLoading(true);
 
-        try {
-            setLoading(true);
-            // Download PDF file
-            const response = await fetch(`/agency/bookings/${booking.id}/download`);
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        iframe.src = `/agency/bookings/${booking.id}/download`;
+        document.body.appendChild(iframe);
 
-            if (!response.ok) {
-                let message = 'خطا در دانلود بلیط';
-                try {
-                    const data = await response.json();
-                    if (data?.message) {
-                        message = data.message;
-                    }
-                } catch (jsonError) {
-                    const text = await response.text();
-                    if (text) {
-                        message = text;
-                    }
-                }
-                throw new Error(message);
-            }
-
-            // Get filename from Content-Disposition header or use default
-            const contentDisposition = response.headers.get('content-disposition');
-            let filename = `ticket-${booking.pnr_code || booking.booking_reference}.pdf`;
-
-            if (contentDisposition) {
-                const filenameMatch = contentDisposition.match(/filename="?(.+)"?/i);
-                if (filenameMatch && filenameMatch[1]) {
-                    filename = filenameMatch[1];
-                }
-            }
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.URL.revokeObjectURL(url);
-            setPrintedAt(new Date().toISOString());
-        } catch (error) {
-            console.error('Error downloading ticket:', error);
-            showErrorModal(
-                'خطا در دانلود بلیط',
-                error.message || 'خطایی در دانلود بلیط رخ داد. لطفاً دوباره تلاش کنید.',
-                { duration: 3000 }
-            );
-        } finally {
+        window.setTimeout(() => {
+            iframe.remove();
             setLoading(false);
-        }
+        }, 3000);
     };
 
     const formatGenderLabel = (gender) => {
@@ -296,8 +240,7 @@ export default function BookingShow({ booking, groupBookings = [] }) {
     }
 
     const hasCompanionPassengers = companionPassengers.length > 0;
-    const printedAtLabel = printedAt ? formatDateTime(printedAt) : null;
-    const isPrintDownloadDisabled = loading || !!printedAt || booking.status !== 'confirmed';
+    const isPrintDownloadDisabled = loading || booking.status !== 'confirmed';
     const hidePrintDownload = booking.status !== 'confirmed';
 
     const handleShare = () => {
@@ -528,12 +471,7 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                                     </>
                                 )}
                             </div>
-                            {printedAtLabel && (
-                                <div className="text-xs text-white/80 bg-white/10 border border-white/20 rounded-lg px-4 py-2">
-                                    این بلیت در تاریخ {printedAtLabel} چاپ/دانلود شده است و امکان چاپ یا دانلود مجدد وجود ندارد.
-                                </div>
-                            )}
-                            {hidePrintDownload && !printedAtLabel && (
+                            {hidePrintDownload && (
                                 <div className="text-xs text-white/80 bg-white/10 border border-white/20 rounded-lg px-4 py-2">
                                     چاپ و دانلود تنها پس از تأیید بلیت امکان‌پذیر است.
                                 </div>
@@ -544,14 +482,8 @@ export default function BookingShow({ booking, groupBookings = [] }) {
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* Trip Information */}
-                    <Card className="bg-white rounded-2xl shadow-xl border border-gray-100">
-                        <CardHeader className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-t-2xl">
-                            <CardTitle className="flex items-center text-gray-800">
-                                <Bus className="w-5 h-5 ml-2 text-blue-600" />
-                                اطلاعات سفر
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-6 space-y-4">
+                    <InfoCard icon={Bus} title="اطلاعات سفر">
+                        <div className="space-y-4">
                             <div className="flex items-center space-x-2 space-x-reverse">
                                 <MapPin className="w-4 h-4 text-gray-500" />
                                 <span className="font-medium">
@@ -566,7 +498,7 @@ export default function BookingShow({ booking, groupBookings = [] }) {
 
                             <div className="flex items-center space-x-2 space-x-reverse">
                                 <Clock className="w-4 h-4 text-gray-500" />
-                                <span>{formatDateTime(booking.trip?.departure_time)} - {formatDateTime(booking.trip?.arrival_time)}</span>
+                                <span>{formatTime(booking.trip?.departure_time)} - {formatTime(booking.trip?.arrival_time)}</span>
                             </div>
 
                             <div className="flex items-center space-x-2 space-x-reverse">
@@ -696,18 +628,11 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                                     </>
                                 )}
                             </div>
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </InfoCard>
 
-                    {/* Passenger Information */}
-                    <Card className="bg-white rounded-2xl shadow-xl border border-gray-100">
-                        <CardHeader className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-t-2xl">
-                            <CardTitle className="flex items-center text-gray-800">
-                                <User className="w-5 h-5 ml-2 text-green-600" />
-                                اطلاعات مسافر
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-6 space-y-4">
+                    <InfoCard icon={User} title="اطلاعات مسافر">
+                        <div className="space-y-4">
                             <div>
                                 <p className="text-sm text-gray-600 mb-1">نام کامل</p>
                                 <p className="font-medium text-lg">{booking.passenger_name}</p>
@@ -758,18 +683,12 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                                     )}
                                 </div>
                             )}
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </InfoCard>
 
                     {hasCompanionPassengers && (
-                        <Card className="bg-white rounded-2xl shadow-xl border border-gray-100">
-                            <CardHeader className="bg-gradient-to-r from-indigo-50 to-blue-50 rounded-t-2xl">
-                                <CardTitle className="flex items-center text-gray-800">
-                                    <Users className="w-5 h-5 ml-2 text-indigo-600" />
-                                    اطلاعات مسافران همراه
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="p-6 space-y-4">
+                        <InfoCard icon={Users} title="اطلاعات مسافران همراه">
+                            <div className="space-y-4">
                                 {companionPassengers.map((passenger, index) => (
                                     <div
                                         key={passenger.seat_id || index}
@@ -801,19 +720,11 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                                         </div>
                                     </div>
                                 ))}
-                            </CardContent>
-                        </Card>
+                            </div>
+                        </InfoCard>
                     )}
 
-                    {/* Payment and Financial Information */}
-                    <Card className="mt-6 bg-white rounded-2xl shadow-xl border border-gray-100">
-                        <CardHeader className="bg-gradient-to-r from-yellow-50 to-orange-50 rounded-t-2xl">
-                            <CardTitle className="flex items-center text-gray-800">
-                                <DollarSign className="w-5 h-5 ml-2 text-yellow-600" />
-                                اطلاعات مالی و پرداخت
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-6">
+                    <InfoCard icon={DollarSign} title="اطلاعات مالی و پرداخت" className="mt-6">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div className="space-y-3">
                                     <h4 className="font-medium text-gray-900 mb-3">جزئیات قیمت</h4>
@@ -957,104 +868,64 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                                     )}
                                 </div>
                             </div>
-                        </CardContent>
-                    </Card>
+                    </InfoCard>
 
-                    {/* Booking Timeline */}
-                    <Card className="mt-6 bg-white rounded-2xl shadow-xl border border-gray-100">
-                        <CardHeader className="bg-gradient-to-r from-sky-50 to-sky-50 rounded-t-2xl">
-                            <CardTitle className="text-gray-800">تاریخچه بلیت</CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-6">
+                    <InfoCard icon={ClockIcon} title="تاریخچه بلیت" className="mt-6">
                             <div className="space-y-4">
-                                <div className="flex items-center space-x-4 space-x-reverse">
-                                    <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
-                                    <div>
+                                <div className="flex items-start gap-3 min-w-0">
+                                    <div className="mt-1.5 w-3 h-3 shrink-0 bg-blue-500 rounded-full"></div>
+                                    <div className="min-w-0 flex-1">
                                         <p className="font-medium">بلیت ایجاد شد</p>
-                                        <p className="text-sm text-gray-600">{formatDateWithTime(booking.booking_date)}</p>
+                                        <p className="text-sm text-gray-600 break-words">{formatDateWithTime(booking.booking_date)}</p>
                                     </div>
                                 </div>
 
                                 {booking.confirmed_at && (
-                                    <div className="flex items-center space-x-4 space-x-reverse">
-                                        <div className="w-3 h-3 bg-green-500 rounded-full"></div>
-                                        <div>
+                                    <div className="flex items-start gap-3 min-w-0">
+                                        <div className="mt-1.5 w-3 h-3 shrink-0 bg-green-500 rounded-full"></div>
+                                        <div className="min-w-0 flex-1">
                                             <p className="font-medium">بلیت تأیید شد</p>
-                                            <p className="text-sm text-gray-600">{formatDateWithTime(booking.confirmed_at)}</p>
+                                            <p className="text-sm text-gray-600 break-words">{formatDateWithTime(booking.confirmed_at)}</p>
                                         </div>
                                     </div>
                                 )}
 
                                 {booking.cancelled_at && (
-                                    <div className="flex items-center space-x-4 space-x-reverse">
-                                        <div className="w-3 h-3 bg-red-500 rounded-full"></div>
-                                        <div>
+                                    <div className="flex items-start gap-3 min-w-0">
+                                        <div className="mt-1.5 w-3 h-3 shrink-0 bg-red-500 rounded-full"></div>
+                                        <div className="min-w-0 flex-1">
                                             <p className="font-medium">بلیت لغو شد</p>
-                                            <p className="text-sm text-gray-600">{formatDateWithTime(booking.cancelled_at)}</p>
+                                            <p className="text-sm text-gray-600 break-words">{formatDateWithTime(booking.cancelled_at)}</p>
                                             {booking.cancellation_reason && (
-                                                <p className="text-sm text-gray-600">دلیل: {booking.cancellation_reason}</p>
+                                                <p className="text-sm text-gray-600 break-words">دلیل: {booking.cancellation_reason}</p>
                                             )}
                                         </div>
                                     </div>
                                 )}
 
                                 {booking.completed_at && (
-                                    <div className="flex items-center space-x-4 space-x-reverse">
-                                        <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
-                                        <div>
+                                    <div className="flex items-start gap-3 min-w-0">
+                                        <div className="mt-1.5 w-3 h-3 shrink-0 bg-blue-500 rounded-full"></div>
+                                        <div className="min-w-0 flex-1">
                                             <p className="font-medium">سفر تکمیل شد</p>
-                                            <p className="text-sm text-gray-600">{formatDateWithTime(booking.completed_at)}</p>
+                                            <p className="text-sm text-gray-600 break-words">{formatDateWithTime(booking.completed_at)}</p>
                                         </div>
                                     </div>
                                 )}
                             </div>
-                        </CardContent>
-                    </Card>
-
-                    {/* QR Code */}
-                    {booking.qr_code && (
-                        <Card className="mt-6 bg-white rounded-2xl shadow-xl border border-gray-100">
-                            <CardHeader className="bg-gradient-to-r from-sky-50 to-sky-50 rounded-t-2xl">
-                                <CardTitle className="flex items-center text-gray-800">
-                                    <QrCode className="w-5 h-5 ml-2 text-sky-600" />
-                                    کد QR بلیت
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="p-6">
-                                <div className="text-center">
-                                    <div className="inline-block p-4 bg-white border-2 border-gray-200 rounded-lg">
-                                        <div className="w-48 h-48 bg-gray-100 rounded flex items-center justify-center">
-                                            <QrCode className="w-24 h-24 text-gray-400" />
-                                        </div>
-                                    </div>
-                                    {/* <p className="text-sm text-gray-600 mt-4">
-                                        این کد QR را در زمان سوار شدن نشان دهید
-                                    </p> */}
-                                    {booking.qr_code_data && (
-                                        <div className="mt-4 p-4 bg-gray-50 rounded-lg text-right">
-                                            <h4 className="font-medium text-gray-900 mb-2">جزئیات بلیت:</h4>
-                                            <div className="text-sm space-y-1">
-                                                {(() => {
-                                                    try {
-                                                        const qrData = JSON.parse(booking.qr_code_data);
-                                                        return Object.entries(qrData).map(([key, value]) => (
-                                                            <div key={key} className="flex justify-between">
-                                                                <span className="font-medium">{key}:</span>
-                                                                <span>{value}</span>
-                                                            </div>
-                                                        ));
-                                                    } catch (e) {
-                                                        return <span>خطا در پردازش اطلاعات</span>;
-                                                    }
-                                                })()}
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            </CardContent>
-                        </Card>
-                    )}
+                    </InfoCard>
                 </div>
+
+                {tripSeats.length > 0 && (
+                    <InfoCard icon={Square} title="نقشه صندلی‌ها" className="mt-6 w-full">
+                        <SeatMap
+                            seatList={tripSeats}
+                            selectedSeats={highlightedSeats}
+                            busType={resolveBusTypeFromTrip(booking.trip)}
+                            readOnly
+                        />
+                    </InfoCard>
+                )}
 
                 {/* Confirmation Modals */}
                 <ReusableModal

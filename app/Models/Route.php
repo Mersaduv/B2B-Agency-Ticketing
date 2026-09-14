@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class Route extends Model
 {
@@ -25,7 +26,9 @@ class Route extends Model
 
     protected $appends = [
         'estimated_duration_hours',
-        'duration_hours'
+        'duration_hours',
+        'origin',
+        'destination',
     ];
 
     // روابط
@@ -54,6 +57,11 @@ class Route extends Model
         return $this->hasMany(Trip::class);
     }
 
+    public function bookings(): HasManyThrough
+    {
+        return $this->hasManyThrough(Booking::class, Trip::class);
+    }
+
     public function tripSchedules()
     {
         return $this->hasMany(TripSchedule::class);
@@ -71,9 +79,27 @@ class Route extends Model
     }
 
     // متدهای کمکی
+    public function getOriginAttribute(): ?string
+    {
+        if ($this->relationLoaded('originCity')) {
+            return $this->originCity?->name;
+        }
+
+        return $this->originCity()->value('name');
+    }
+
+    public function getDestinationAttribute(): ?string
+    {
+        if ($this->relationLoaded('destinationCity')) {
+            return $this->destinationCity?->name;
+        }
+
+        return $this->destinationCity()->value('name');
+    }
+
     public function getRouteNameAttribute()
     {
-        return $this->originCity->name . ' ← ' . $this->destinationCity->name;
+        return ($this->origin ?? '') . ' ← ' . ($this->destination ?? '');
     }
 
     public function getDurationFormattedAttribute()

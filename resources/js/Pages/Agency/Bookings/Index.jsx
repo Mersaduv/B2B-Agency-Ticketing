@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AgencyLayout from '@/Layouts/AgencyLayout';
-import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
+import PageActionButton from '@/Components/PageActionButton';
 import AdvancedFilter from '@/Components/AdvancedFilter';
-import FilterSearchInput from '@/Components/FilterSearchInput';
 import FilterSelect from '@/Components/FilterSelect';
 import ModernPagination from '@/Components/ModernPagination';
 import DatePicker from 'react-multi-date-picker';
@@ -14,11 +17,7 @@ import {
     Calendar,
     Users,
     DollarSign,
-    TrendingUp,
     Plus,
-    Search,
-    Filter,
-    Download,
     Eye,
     CheckCircle,
     XCircle,
@@ -27,7 +26,6 @@ import {
     CreditCard,
     FileText
 } from 'lucide-react';
-import { FaCalendarAlt } from 'react-icons/fa';
 import { formatCurrency, formatDate } from '@/Utils/formatters';
 
 // Afghan Persian locale with Afghan month names
@@ -74,6 +72,8 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
     const [sortOrder, setSortOrder] = useState(filters.sort_order || 'desc');
     const [isLoading, setIsLoading] = useState(false);
     const isFirstRender = useRef(true);
+
+    const activeFilterCount = [status, paymentStatus, bookingType, dateFrom, dateTo].filter(Boolean).length;
 
     // Auto-apply filters with debounce
     useEffect(() => {
@@ -135,12 +135,11 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
     };
 
     const resetFilters = () => {
-        setSearch('');
         setStatus('');
         setPaymentStatus('');
         setBookingType('');
-        setDateFrom('');
-        setDateTo('');
+        setDateFrom(null);
+        setDateTo(null);
         setSortBy('created_at');
         setSortOrder('desc');
     };
@@ -187,182 +186,101 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
                 `
             }} />
 
-            <div className="space-y-6">
-                {/* Header */}
-                <div className="flex justify-between items-center">
-                    <div>
-                        <h1 className="text-3xl font-bold text-gray-900">داشبورد بلیت‌ها</h1>
-                        <p className="text-gray-600 mt-1">مدیریت بلیت‌ها و رزروهای شما</p>
-                    </div>
-                    <div className="flex space-x-3 space-x-reverse">
-                        <Button className="flex items-center gap-2" onClick={() => router.get('/agency/bookings/create')}>
-                            <Plus className="w-4 h-4 mr-2" />
-                            <span className="">صدور بلیت جدید</span>
-                        </Button>
-                    </div>
-                </div>
+            <ListPage>
+                <ListPageHeader
+                    title="داشبورد بلیت‌ها"
+                    description="مدیریت بلیت‌ها و رزروهای شما"
+                    actions={
+                        <PageActionButton onClick={() => router.get('/agency/bookings/create')} icon={Plus}>
+                            صدور بلیت جدید
+                        </PageActionButton>
+                    }
+                />
 
-                {/* Stats Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <div className="p-2 bg-blue-100 rounded-lg">
-                                    <Users className="w-6 h-6 text-blue-600" />
-                                </div>
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">کل بلیت‌ها</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.total_bookings}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <div className="p-2 bg-green-100 rounded-lg">
-                                    <CheckCircle className="w-6 h-6 text-green-600" />
-                                </div>
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">تایید شده</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.confirmed_bookings}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <div className="p-2 bg-yellow-100 rounded-lg">
-                                    <Clock className="w-6 h-6 text-yellow-600" />
-                                </div>
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">در انتظار</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.pending_bookings}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <div className="p-2 bg-green-100 rounded-lg">
-                                    <DollarSign className="w-6 h-6 text-green-600" />
-                                </div>
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">کل درآمد</p>
-                                    <p className="text-2xl font-bold text-gray-900">{formatCurrency(stats.total_revenue)}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
+                <StatsGrid>
+                    <StatCard title="کل بلیت‌ها" value={stats.total_bookings} icon={Users} color="blue" />
+                    <StatCard title="تایید شده" value={stats.confirmed_bookings} icon={CheckCircle} color="green" />
+                    <StatCard title="در انتظار" value={stats.pending_bookings} icon={Clock} color="yellow" />
+                    <StatCard title="کل درآمد" value={formatCurrency(stats.total_revenue)} icon={DollarSign} color="emerald" />
+                </StatsGrid>
 
                 {/* Advanced Filters */}
                 <AdvancedFilter
+                    searchValue={search}
+                    onSearchChange={setSearch}
+                    searchPlaceholder="نام، کد PNR، شماره تلفن..."
                     onReset={resetFilters}
                     resultCount={bookings?.total || 0}
+                    activeCount={activeFilterCount}
                 >
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                        {/* Search Field */}
-                        <FilterSearchInput
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="نام، کد PNR، شماره تلفن..."
-                            delay={300}
-                        />
+                    <FilterSelect
+                        label="وضعیت"
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value)}
+                        options={statusOptions}
+                        placeholder="همه وضعیت‌ها"
+                        icon={CheckCircle}
+                    />
 
-                        {/* Status Filter */}
-                        <FilterSelect
-                            value={status}
-                            onChange={(e) => setStatus(e.target.value)}
-                            options={statusOptions}
-                            placeholder="همه وضعیت‌ها"
-                            icon={CheckCircle}
-                            delay={400}
-                        />
+                    <FilterSelect
+                        label="وضعیت پرداخت"
+                        value={paymentStatus}
+                        onChange={(e) => setPaymentStatus(e.target.value)}
+                        options={paymentStatusOptions}
+                        placeholder="همه وضعیت‌های پرداخت"
+                        icon={CreditCard}
+                    />
 
-                        {/* Payment Status Filter */}
-                        <FilterSelect
-                            value={paymentStatus}
-                            onChange={(e) => setPaymentStatus(e.target.value)}
-                            options={paymentStatusOptions}
-                            placeholder="همه وضعیت‌های پرداخت"
-                            icon={CreditCard}
-                            delay={500}
-                        />
+                    <FilterSelect
+                        label="نوع بلیت"
+                        value={bookingType}
+                        onChange={(e) => setBookingType(e.target.value)}
+                        options={bookingTypeOptions}
+                        placeholder="همه انواع بلیت"
+                        icon={FileText}
+                    />
 
-                        {/* Booking Type Filter */}
-                        <FilterSelect
-                            value={bookingType}
-                            onChange={(e) => setBookingType(e.target.value)}
-                            options={bookingTypeOptions}
-                            placeholder="همه انواع بلیت"
-                            icon={FileText}
-                            delay={600}
+                    <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-gray-600">از تاریخ</label>
+                        <DatePicker
+                            portal
+                            value={dateFrom}
+                            onChange={setDateFrom}
+                            calendar={persian}
+                            locale={afghanPersianLocale}
+                            calendarPosition="bottom-center"
+                            className="w-full"
+                            inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                            placeholder="انتخاب"
+                            title="تاریخ شروع جستجو را انتخاب کنید"
+                            format="YYYY/MM/DD"
+                            editable={false}
+                            showOtherDays={true}
+                            highlightToday={true}
+                            style={{ zIndex: 99999 }}
                         />
                     </div>
 
-                    {/* Date Range Filters */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-                        <div className="space-y-2">
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                از تاریخ
-                            </label>
-                            <div className="relative group">
-                                <DatePicker
-                                    portal
-                                    value={dateFrom}
-                                    onChange={setDateFrom}
-                                    calendar={persian}
-                                    locale={afghanPersianLocale}
-                                    calendarPosition="bottom-center"
-                                    className="w-full"
-                                    inputClass="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
-                                    placeholder="انتخاب"
-                                    title="تاریخ شروع جستجو را انتخاب کنید"
-                                    format="YYYY/MM/DD"
-                                    editable={false}
-                                    showOtherDays={true}
-                                    highlightToday={true}
-                                    style={{ zIndex: 99999 }}
-                                />
-                                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none z-10">
-                                    <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="space-y-2">
-                            <label className="flex items-center text-sm font-medium text-gray-700 mb-2">
-                                تا تاریخ
-                            </label>
-                            <div className="relative group">
-                                <DatePicker
-                                    portal
-                                    value={dateTo}
-                                    onChange={setDateTo}
-                                    calendar={persian}
-                                    locale={afghanPersianLocale}
-                                    calendarPosition="bottom-center"
-                                    className="w-full"
-                                    inputClass="w-full pr-12 pl-4 py-3 border border-blue-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-300 transition-all duration-200 from-white to-blue-50 hover:border-blue-400 cursor-pointer shadow-sm hover:shadow-md text-right"
-                                    placeholder="انتخاب"
-                                    title="تاریخ پایان جستجو را انتخاب کنید"
-                                    format="YYYY/MM/DD"
-                                    editable={false}
-                                    showOtherDays={true}
-                                    highlightToday={true}
-                                    minDate={dateFrom}
-                                    style={{ zIndex: 99999 }}
-                                />
-                                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none z-10">
-                                    <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                                </div>
-                            </div>
-                        </div>
+                    <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-gray-600">تا تاریخ</label>
+                        <DatePicker
+                            portal
+                            value={dateTo}
+                            onChange={setDateTo}
+                            calendar={persian}
+                            locale={afghanPersianLocale}
+                            calendarPosition="bottom-center"
+                            className="w-full"
+                            inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                            placeholder="انتخاب"
+                            title="تاریخ پایان جستجو را انتخاب کنید"
+                            format="YYYY/MM/DD"
+                            editable={false}
+                            showOtherDays={true}
+                            highlightToday={true}
+                            minDate={dateFrom}
+                            style={{ zIndex: 99999 }}
+                        />
                     </div>
                 </AdvancedFilter>
 
@@ -536,7 +454,7 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
                         </div>
                     )}
                 </div>
-            </div>
+            </ListPage>
         </AgencyLayout>
     );
 }

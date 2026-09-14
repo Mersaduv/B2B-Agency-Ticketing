@@ -10,24 +10,27 @@ import {
     FaExclamationTriangle,
     FaHistory,
     FaWallet,
-    FaFilter,
-    FaSearch,
     FaDownload,
     FaSync,
-    FaCog,
     FaMoneyBillWave,
     FaChartLine,
     FaBuilding,
     FaUser,
     FaEye,
-    FaUndo
+    FaUndo,
+    FaCog
 } from 'react-icons/fa';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
-import { Input } from '@/Components/ui/input';
 import AdminLayout from '@/Layouts/AdminLayout';
 import AdvancedFilter from '@/Components/AdvancedFilter';
+import FilterSelect from '@/Components/FilterSelect';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
+import PageActionButton from '@/Components/PageActionButton';
 import Autocomplete from '@/Components/ui/autocomplete';
 import { formatAmount, formatDate } from '@/Utils/formatters';
 import ModernPagination from '@/Components/ModernPagination';
@@ -40,6 +43,8 @@ export default function Transactions({ auth, transactions, filters, stats, agenc
     const [dateRangeFilter, setDateRangeFilter] = useState(filters?.date_range || '');
     const [loading, setLoading] = useState(false);
     const isFirstRender = useRef(true);
+
+    const activeFilterCount = [typeFilter, statusFilter, agencyFilter, dateRangeFilter].filter(Boolean).length;
 
     const getStatusIcon = (type) => {
         switch (type) {
@@ -119,206 +124,99 @@ export default function Transactions({ auth, transactions, filters, stats, agenc
         <AdminLayout user={auth.user}>
             <Head title="تراکنش‌های کیف پول" />
 
-            <div className="min-h-screen bg-gray-50">
-                <div className="container mx-auto px-4 py-8">
-                    {/* Header */}
-                    <div className="mb-8">
-                        <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-6">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center space-x-4 space-x-reverse">
-                                    <div className="p-3 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-xl shadow-lg">
-                                        <FaHistory className="w-8 h-8 text-white" />
-                                    </div>
-                                    <div>
-                                        <h1 className="text-3xl font-bold text-gray-900">تراکنش‌های کیف پول</h1>
-                                        <p className="text-gray-600 mt-1">مدیریت و نظارت بر تمام تراکنش‌های سیستم</p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center space-x-3 space-x-reverse">
-                                    <Button variant="outline">
-                                        <FaDownload className="w-4 h-4 ml-2" />
-                                        دانلود گزارش
-                                    </Button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+            <ListPage>
+                <ListPageHeader
+                    title="تراکنش‌های کیف پول"
+                    description="مدیریت و نظارت بر تمام تراکنش‌های سیستم"
+                    actions={
+                        <PageActionButton
+                            href={`${route('admin.wallet.transactions.export')}${typeof window !== 'undefined' ? window.location.search : ''}`}
+                            icon={FaDownload}
+                            variant="outline"
+                            native
+                        >
+                            دانلود گزارش
+                        </PageActionButton>
+                    }
+                />
 
-                    {/* Stats Cards */}
-                    {stats && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
-                            <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-blue-50 to-blue-100 hover:from-blue-100 hover:to-blue-200">
-                                <CardContent className="p-6">
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <p className="text-sm font-medium text-blue-700 mb-1">کل تراکنش‌ها</p>
-                                            <p className="text-3xl font-bold text-blue-900">{stats.total || 0}</p>
-                                            <p className="text-xs text-blue-600 mt-1">کل تراکنش‌های انجام شده</p>
-                                        </div>
-                                        <div className="p-3 bg-blue-200 rounded-full group-hover:bg-blue-300 transition-colors">
-                                            <FaChartLine className="w-6 h-6 text-blue-700" />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-
-                            <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-green-50 to-green-100 hover:from-green-100 hover:to-green-200">
-                                <CardContent className="p-6">
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <p className="text-sm font-medium text-green-700 mb-1">واریزها</p>
-                                            <p className="text-3xl font-bold text-green-900">{stats.credits || 0}</p>
-                                            <p className="text-xs text-green-600 mt-1">تراکنش‌های واریز</p>
-                                        </div>
-                                        <div className="p-3 bg-green-200 rounded-full group-hover:bg-green-300 transition-colors">
-                                            <FaArrowUp className="w-6 h-6 text-green-700" />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-
-                            <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-red-50 to-red-100 hover:from-red-100 hover:to-red-200">
-                                <CardContent className="p-6">
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <p className="text-sm font-medium text-red-700 mb-1">برداشت‌ها</p>
-                                            <p className="text-3xl font-bold text-red-900">{stats.debits || 0}</p>
-                                            <p className="text-xs text-red-600 mt-1">تراکنش‌های برداشت</p>
-                                        </div>
-                                        <div className="p-3 bg-red-200 rounded-full group-hover:bg-red-300 transition-colors">
-                                            <FaArrowDown className="w-6 h-6 text-red-700" />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-
-                            <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-amber-50 to-amber-100 hover:from-amber-100 hover:to-amber-200">
-                                <CardContent className="p-6">
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <p className="text-sm font-medium text-amber-700 mb-1">در انتظار</p>
-                                            <p className="text-3xl font-bold text-amber-900">{stats.pending || 0}</p>
-                                            <p className="text-xs text-amber-600 mt-1">تراکنش‌های در انتظار</p>
-                                        </div>
-                                        <div className="p-3 bg-amber-200 rounded-full group-hover:bg-amber-300 transition-colors">
-                                            <FaClock className="w-6 h-6 text-amber-700" />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-
-                            <Card className="group hover:shadow-xl transition-all duration-300 border-0 bg-gradient-to-br from-purple-50 to-purple-100 hover:from-purple-100 hover:to-purple-200">
-                                <CardContent className="p-6">
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <p className="text-sm font-medium text-purple-700 mb-1">کل مبلغ</p>
-                                            <p className="text-2xl font-bold text-purple-900">{formatAmount(stats.total_amount || 0)}</p>
-                                            <p className="text-xs text-purple-600 mt-1">افغانی</p>
-                                        </div>
-                                        <div className="p-3 bg-purple-200 rounded-full group-hover:bg-purple-300 transition-colors">
-                                            <FaMoneyBillWave className="w-6 h-6 text-purple-700" />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        </div>
-                    )}
+                {stats && (
+                    <StatsGrid columns={5}>
+                        <StatCard title="کل تراکنش‌ها" value={stats.total || 0} icon={FaChartLine} color="blue" />
+                        <StatCard title="واریزها" value={stats.credits || 0} icon={FaArrowUp} color="green" />
+                        <StatCard title="برداشت‌ها" value={stats.debits || 0} icon={FaArrowDown} color="red" />
+                        <StatCard title="در انتظار" value={stats.pending || 0} icon={FaClock} color="yellow" />
+                        <StatCard title="کل مبلغ" value={formatAmount(stats.total_amount || 0)} icon={FaMoneyBillWave} color="purple" />
+                    </StatsGrid>
+                )}
 
                     {/* Advanced Filters */}
                     <AdvancedFilter
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        searchPlaceholder="جستجو در تراکنش‌ها..."
                         onReset={resetFilters}
                         resultCount={transactions?.total || 0}
-                        defaultOpen={false}
+                        activeCount={activeFilterCount}
                     >
-                        <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
-                            <div>
-                                <label className="text-sm font-medium text-gray-700 mb-2 block">
-                                    جستجو
-                                </label>
-                                <div className="relative">
-                                    <FaSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                                    <Input
-                                        placeholder="جستجو در تراکنش‌ها..."
-                                        value={searchTerm}
-                                        onChange={(e) => setSearchTerm(e.target.value)}
-                                        className="pl-10 py-3.5 rounded-xl border-gray-300 focus:border-blue-500 focus:ring-blue-500"
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="text-sm font-medium text-gray-700 mb-2 block">
-                                    نوع تراکنش
-                                </label>
-                                <select
-                                    value={typeFilter}
-                                    onChange={(e) => setTypeFilter(e.target.value)}
-                                    className="block w-full px-3 py-3.5 border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                                >
-                                    <option value="">همه انواع</option>
-                                    <option value="credit">واریز</option>
-                                    <option value="debit">برداشت</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label className="text-sm font-medium text-gray-700 mb-2 block">
-                                    وضعیت
-                                </label>
-                                <select
-                                    value={statusFilter}
-                                    onChange={(e) => setStatusFilter(e.target.value)}
-                                    className="block w-full px-3 py-3.5 border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                                >
-                                    <option value="">همه وضعیت‌ها</option>
-                                    <option value="completed">تکمیل شده</option>
-                                    <option value="pending">در انتظار</option>
-                                    <option value="failed">ناموفق</option>
-                                    <option value="cancelled">لغو شده</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label className="text-sm font-medium text-gray-700 mb-2 block">
-                                    آژانس
-                                </label>
-                                <Autocomplete
-                                    options={agencies || []}
-                                    value={agencyFilter}
-                                    onSelect={(agency) => {
-                                        setAgencyFilter(agency ? agency.id.toString() : "");
-                                    }}
-                                    placeholder="جستجو و انتخاب آژانس..."
-                                    displayKey="name"
-                                    valueKey="id"
-                                    searchKeys={["name", "license_number"]}
-                                    clearable={true}
-                                    className="w-full"
-                                    noResultsText="هیچ آژانسی یافت نشد"
-                                    disabled={loading}
-                                    dir="rtl"
-                                    maxHeight="300px"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="text-sm font-medium text-gray-700 mb-2 block">
-                                    بازه زمانی
-                                </label>
-                                <select
-                                    value={dateRangeFilter}
-                                    onChange={(e) => setDateRangeFilter(e.target.value)}
-                                    className="block w-full px-3 py-3.5 border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                                >
-                                    <option value="">همه زمان‌ها</option>
-                                    <option value="today">امروز</option>
-                                    <option value="week">این هفته</option>
-                                    <option value="month">این ماه</option>
-                                    <option value="quarter">این فصل</option>
-                                    <option value="year">امسال</option>
-                                </select>
-                            </div>
+                        <FilterSelect
+                            label="نوع تراکنش"
+                            value={typeFilter}
+                            onChange={(e) => setTypeFilter(e.target.value)}
+                            options={[
+                                { value: 'credit', label: 'واریز' },
+                                { value: 'debit', label: 'برداشت' },
+                            ]}
+                            placeholder="همه انواع"
+                            icon={FaArrowUp}
+                        />
+                        <FilterSelect
+                            label="وضعیت"
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                            options={[
+                                { value: 'completed', label: 'تکمیل شده' },
+                                { value: 'pending', label: 'در انتظار' },
+                                { value: 'failed', label: 'ناموفق' },
+                                { value: 'cancelled', label: 'لغو شده' },
+                            ]}
+                            placeholder="همه وضعیت‌ها"
+                            icon={FaCheckCircle}
+                        />
+                        <div className="space-y-1.5">
+                            <label className="block text-xs font-medium text-gray-600">آژانس</label>
+                            <Autocomplete
+                                options={agencies || []}
+                                value={agencyFilter}
+                                onSelect={(agency) => {
+                                    setAgencyFilter(agency ? agency.id.toString() : "");
+                                }}
+                                placeholder="جستجو و انتخاب آژانس..."
+                                displayKey="name"
+                                valueKey="id"
+                                searchKeys={["name", "license_number"]}
+                                clearable={true}
+                                className="w-full"
+                                noResultsText="هیچ آژانسی یافت نشد"
+                                disabled={loading}
+                                dir="rtl"
+                                maxHeight="300px"
+                            />
                         </div>
+                        <FilterSelect
+                            label="بازه زمانی"
+                            value={dateRangeFilter}
+                            onChange={(e) => setDateRangeFilter(e.target.value)}
+                            options={[
+                                { value: 'today', label: 'امروز' },
+                                { value: 'week', label: 'این هفته' },
+                                { value: 'month', label: 'این ماه' },
+                                { value: 'quarter', label: 'این فصل' },
+                                { value: 'year', label: 'امسال' },
+                            ]}
+                            placeholder="همه زمان‌ها"
+                            icon={FaClock}
+                        />
                     </AdvancedFilter>
 
                     {/* Transactions List */}
@@ -549,8 +447,7 @@ export default function Transactions({ auth, transactions, filters, stats, agenc
                             }}
                         />
                     )}
-                </div>
-            </div>
+            </ListPage>
         </AdminLayout>
     );
 }

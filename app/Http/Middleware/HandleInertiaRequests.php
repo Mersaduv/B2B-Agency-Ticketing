@@ -29,10 +29,20 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+
+        if ($user) {
+            $user->load(['agency', 'company', 'roles']);
+        }
+
         return [
             ...parent::share($request),
+            'csrf_token' => csrf_token(),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $user,
+                'permissions' => $user?->getPermissionNames() ?? [],
+                'roles' => $user?->getRoleNames() ?? [],
+                'impersonator_id' => session('impersonator_id'),
             ],
             'flash' => [
                 'success' => session('success'),

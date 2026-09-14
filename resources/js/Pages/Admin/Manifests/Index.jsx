@@ -2,23 +2,24 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import AdvancedFilter from '@/Components/AdvancedFilter';
-import FilterSearchInput from '@/Components/FilterSearchInput';
 import FilterSelect from '@/Components/FilterSelect';
 import ModernPagination from '@/Components/ModernPagination';
-import { Card, CardContent } from '@/Components/ui/card';
 import { Badge } from '@/Components/ui/badge';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/Utils/formatters';
 import {
     FileText,
     Users,
     CheckCircle,
-    Clock,
     DollarSign,
     XCircle,
-    MapPin,
-    Bus,
     Building2,
-    Ticket
+    MapPin,
+    Ticket,
+    Bus,
 } from 'lucide-react';
 import { FaTicketAlt } from 'react-icons/fa';
 
@@ -38,6 +39,14 @@ export default function AdminManifestsIndex({
     const [dateTo, setDateTo] = useState(filters.date_to || '');
     const [isLoading, setIsLoading] = useState(false);
     const isFirstRender = useRef(true);
+
+    const activeFilterCount = [
+        status !== 'all' ? status : '',
+        paymentStatus !== 'all' ? paymentStatus : '',
+        companyId !== 'all' ? companyId : '',
+        dateFrom,
+        dateTo,
+    ].filter(Boolean).length;
 
     useEffect(() => {
         if (isFirstRender.current) {
@@ -68,7 +77,6 @@ export default function AdminManifestsIndex({
     };
 
     const resetFilters = () => {
-        setSearch('');
         setStatus('all');
         setPaymentStatus('all');
         setCompanyId('all');
@@ -76,127 +84,76 @@ export default function AdminManifestsIndex({
         setDateTo('');
     };
 
-    const companySelectOptions = [
-        { value: 'all', label: 'همه شرکت‌ها' },
-        ...companyOptions
-    ];
-
     const manifestRows = manifests?.data || [];
 
     return (
         <AdminLayout title="مانیفست‌ها">
             <Head title="مانیفست‌ها" />
 
-            <div className="space-y-6">
-                {/* Header */}
-                <div className="flex justify-between items-center">
-                    <div>
-                        <h1 className="text-3xl font-bold text-gray-900">مانیفست‌ سفرها</h1>
-                        <p className="text-gray-600 mt-1">
-                            مشاهده و مدیریت تمام مانیفست‌ها با جزئیات کامل مسافران
-                        </p>
-                    </div>
-                </div>
+            <ListPage>
+                <ListPageHeader
+                    title="مانیفست‌ سفرها"
+                    description="مشاهده و مدیریت تمام مانیفست‌ها با جزئیات کامل مسافران"
+                />
 
-                {/* Statistics */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <StatCard
-                        title="کل مانیفست‌ها"
-                        value={formatNumber(stats?.total || 0)}
-                        icon={FileText}
-                        gradient="from-blue-50 to-blue-100"
-                        iconBg="bg-blue-200"
-                        iconColor="text-blue-700"
-                        className="col-span-4"
-                    />
-                    <StatCard
-                        title="کل مسافران"
-                        value={formatNumber(stats?.passengers || 0)}
-                        icon={Users}
-                        gradient="from-indigo-50 to-indigo-100"
-                        iconBg="bg-indigo-200"
-                        iconColor="text-indigo-700"
-                    />
-                    <StatCard
-                        title="تایید شده"
-                        value={formatNumber(stats?.confirmed || 0)}
-                        icon={CheckCircle}
-                        gradient="from-emerald-50 to-emerald-100"
-                        iconBg="bg-emerald-200"
-                        iconColor="text-emerald-700"
-                    />
-                    <StatCard
-                        title="لغو شده"
-                        value={formatNumber(stats?.cancelled || 0)}
-                        icon={XCircle}
-                        gradient="from-red-50 to-red-100"
-                        iconBg="bg-red-200"
-                        iconColor="text-red-700"
-                    />
-                    <StatCard
-                        title="درآمد تایید شده"
-                        value={formatCurrency(stats?.revenue || 0)}
-                        icon={DollarSign}
-                        gradient="from-purple-50 to-purple-100"
-                        iconBg="bg-purple-200"
-                        iconColor="text-purple-700"
-                    />
-                </div>
+                <StatsGrid columns={5}>
+                    <StatCard title="کل مانیفست‌ها" value={formatNumber(stats?.total || 0)} icon={FileText} color="blue" />
+                    <StatCard title="کل مسافران" value={formatNumber(stats?.passengers || 0)} icon={Users} color="indigo" />
+                    <StatCard title="تایید شده" value={formatNumber(stats?.confirmed || 0)} icon={CheckCircle} color="green" />
+                    <StatCard title="لغو شده" value={formatNumber(stats?.cancelled || 0)} icon={XCircle} color="red" />
+                    <StatCard title="درآمد تایید شده" value={formatCurrency(stats?.revenue || 0)} icon={DollarSign} color="purple" />
+                </StatsGrid>
 
                 {/* Filters */}
-                <AdvancedFilter onReset={resetFilters} resultCount={manifests?.total || 0}>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                        <FilterSearchInput
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="جستجو بر اساس PNR، مسافر، سفر..."
-                            delay={300}
-                        />
-                        <FilterSelect
-                            value={status}
-                            onChange={(e) => setStatus(e.target.value)}
-                            options={statusOptions}
-                            placeholder="همه وضعیت‌ها"
-                            icon={CheckCircle}
-                            delay={300}
-                        />
-                        <FilterSelect
-                            value={paymentStatus}
-                            onChange={(e) => setPaymentStatus(e.target.value)}
-                            options={paymentStatusOptions}
-                            placeholder="وضعیت پرداخت"
-                            icon={DollarSign}
-                            delay={300}
-                        />
-                        <FilterSelect
-                            value={companyId}
-                            onChange={(e) => setCompanyId(e.target.value)}
-                            options={companySelectOptions}
-                            placeholder="همه شرکت‌ها"
-                            icon={Building2}
-                            delay={300}
+                <AdvancedFilter
+                    searchValue={search}
+                    onSearchChange={setSearch}
+                    searchPlaceholder="جستجو بر اساس PNR، مسافر، سفر..."
+                    onReset={resetFilters}
+                    resultCount={manifests?.total || 0}
+                    activeCount={activeFilterCount}
+                >
+                    <FilterSelect
+                        label="وضعیت"
+                        value={status === 'all' ? '' : status}
+                        onChange={(e) => setStatus(e.target.value || 'all')}
+                        options={statusOptions.filter((o) => o.value !== 'all')}
+                        placeholder="همه وضعیت‌ها"
+                        icon={CheckCircle}
+                    />
+                    <FilterSelect
+                        label="وضعیت پرداخت"
+                        value={paymentStatus === 'all' ? '' : paymentStatus}
+                        onChange={(e) => setPaymentStatus(e.target.value || 'all')}
+                        options={paymentStatusOptions.filter((o) => o.value !== 'all')}
+                        placeholder="وضعیت پرداخت"
+                        icon={DollarSign}
+                    />
+                    <FilterSelect
+                        label="شرکت"
+                        value={companyId === 'all' ? '' : companyId}
+                        onChange={(e) => setCompanyId(e.target.value || 'all')}
+                        options={companyOptions}
+                        placeholder="همه شرکت‌ها"
+                        icon={Building2}
+                    />
+                    <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-gray-600">از تاریخ حرکت</label>
+                        <input
+                            type="date"
+                            value={dateFrom}
+                            onChange={(e) => setDateFrom(e.target.value)}
+                            className="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                         />
                     </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-700">از تاریخ حرکت</label>
-                            <input
-                                type="date"
-                                value={dateFrom}
-                                onChange={(e) => setDateFrom(e.target.value)}
-                                className="w-full pr-4 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-700">تا تاریخ حرکت</label>
-                            <input
-                                type="date"
-                                value={dateTo}
-                                onChange={(e) => setDateTo(e.target.value)}
-                                className="w-full pr-4 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            />
-                        </div>
+                    <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-gray-600">تا تاریخ حرکت</label>
+                        <input
+                            type="date"
+                            value={dateTo}
+                            onChange={(e) => setDateTo(e.target.value)}
+                            className="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        />
                     </div>
                 </AdvancedFilter>
 
@@ -328,26 +285,8 @@ export default function AdminManifestsIndex({
                         />
                     )}
                 </div>
-            </div>
+            </ListPage>
         </AdminLayout>
-    );
-}
-
-function StatCard({ title, value, icon: Icon, gradient, iconBg, iconColor, className = '' }) {
-    return (
-        <Card className={`bg-gradient-to-br ${gradient} border-transparent ${className}`}>
-            <CardContent className="p-5">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <p className="text-sm font-medium text-gray-700">{title}</p>
-                        <p className="text-2xl font-bold text-gray-900 mt-1">{value}</p>
-                    </div>
-                    <div className={`p-3 rounded-lg ${iconBg}`}>
-                        <Icon className={`w-6 h-6 ${iconColor}`} />
-                    </div>
-                </div>
-            </CardContent>
-        </Card>
     );
 }
 

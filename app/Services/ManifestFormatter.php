@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Driver;
 use App\Models\Trip;
 use Carbon\Carbon;
 
@@ -306,6 +307,7 @@ class ManifestFormatter
             'vehicle',
             'company',
             'driver',
+            'coDriver',
             'tripSeats',
             'bookings' => function ($query) {
                 $query->with(['tripSeat', 'seat', 'agency'])
@@ -348,12 +350,14 @@ class ManifestFormatter
         $originName = optional(optional($route)->originCity)->name ?? optional($route)->origin ?? 'نامشخص';
         $destinationName = optional(optional($route)->destinationCity)->name ?? optional($route)->destination ?? 'نامشخص';
         $vehicle = $trip->vehicle;
-        $vehicleTypeName = optional(optional($vehicle)->type)->name ?? ($trip->bus_type ?? 'نامشخص');
-        $vehicleNumber = $trip->bus_number ?? optional($vehicle)->plate_number ?? 'نامشخص';
-        $driverName = $trip->driver_name
-            ?? optional($trip->driver)->full_name
-            ?? optional($trip->driver)->name
+        $vehicleTypeName = optional(optional($vehicle)->type)->name
+            ?? optional($vehicle)->bus_type
+            ?? ($trip->bus_type ?? 'نامشخص');
+        $vehicleNumber = $trip->bus_number
+            ?? optional($vehicle)->bus_number
+            ?? optional($vehicle)->plate_number
             ?? 'نامشخص';
+        $driverName = static::resolveDriverName($trip);
         $generatedAt = Carbon::now();
 
         return [
@@ -376,6 +380,49 @@ class ManifestFormatter
                 'departure_time_raw' => $trip->departure_time,
             ],
         ];
+    }
+
+    /**
+     * Resolve driver display name from trip.driver_id, then vehicle.driver_ids JSON.
+     */
+    private static function resolveDriverName(Trip $trip): string
+    {
+        $candidates = [];
+
+        if (! empty($trip->driver_name) && is_string($trip->driver_name)) {
+            $candidates[] = trim($trip->driver_name);
+        }
+
+        if ($trip->driver?->name) {
+            $candidates[] = trim((string) $trip->driver->name);
+        }
+
+        if ($trip->coDriver?->name) {
+            $candidates[] = trim((string) $trip->coDriver->name);
+        }
+
+        $driverIds = collect($trip->vehicle?->driver_ids ?? [])
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        if ($driverIds->isNotEmpty()) {
+            $names = Driver::whereIn('id', $driverIds->all())
+                ->orderByRaw('FIELD(id, '.$driverIds->implode(',').')')
+                ->pluck('name')
+                ->filter()
+                ->map(fn ($name) => trim((string) $name))
+                ->values();
+
+            foreach ($names as $name) {
+                $candidates[] = $name;
+            }
+        }
+
+        $candidates = array_values(array_unique(array_filter($candidates)));
+
+        return $candidates[0] ?? 'نامشخص';
     }
 
     private static function formatPersianDateTime($dateTime): string

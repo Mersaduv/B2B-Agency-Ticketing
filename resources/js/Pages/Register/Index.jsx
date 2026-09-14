@@ -12,9 +12,8 @@ import { FaArrowLeftLong } from "react-icons/fa6";
 export default function RegisterIndex() {
     return (
         <MainLayout title="انتخاب نوع ثبت نام">
-            {/* Main Content */}
-            <div className="flex-1 flex items-center justify-center py-12">
-                <div className="max-w-2xl w-full mx-auto p-4 bg-white rounded-2xl">
+            <div className="max-w-2xl w-full mx-auto">
+                <div className="p-4 bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/20">
                     {/* Header Section */}
                     {/* <div className="text-center mb-12">
                         <div className="w-20 h-20 flex items-center justify-center mx-auto mb-6">

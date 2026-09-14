@@ -1,5 +1,4 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
 
 export default function Login({ status, canResetPassword }) {
     const { data, setData, post, processing, errors, reset } = useForm({
@@ -17,14 +16,15 @@ export default function Login({ status, canResetPassword }) {
     };
 
     return (
-        <MainLayout title="ورود">
+        <>
             <Head title="ورود" />
 
-            {/* Main Content */}
-            <div className="flex-1 flex items-center justify-center py-12">
-                <div className="max-w-md w-full mx-auto px-4">
+            <div
+                className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 py-12 px-4"
+                dir="rtl"
+            >
+                <div className="max-w-md w-full mx-auto">
                     <div className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl overflow-hidden border border-white/20">
-                        {/* Header */}
                         <div className="text-center p-8 pb-6">
                             <div className="w-16 h-16 bg-gradient-to-br from-sky-500 to-sky-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg">
                                 <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -32,10 +32,8 @@ export default function Login({ status, canResetPassword }) {
                                 </svg>
                             </div>
                             <h2 className="text-3xl font-bold text-gray-900 mb-2">ورود</h2>
-                            {/* <p className="text-gray-600 text-lg">فقط آژانس‌ها و مدیران سیستم می‌توانند وارد شوند</p> */}
                         </div>
 
-                        {/* Form */}
                         <div className="p-8 pt-2" dir="rtl">
                             {status && (
                                 <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-xl text-green-700 text-sm">
@@ -125,7 +123,6 @@ export default function Login({ status, canResetPassword }) {
                                 </button>
                             </form>
 
-                            {/* Register Link */}
                             <div className="mt-6 text-center">
                                 <p className="text-gray-600 text-sm">
                                     حساب کاربری ندارید؟{' '}
@@ -141,6 +138,6 @@ export default function Login({ status, canResetPassword }) {
                     </div>
                 </div>
             </div>
-        </MainLayout>
+        </>
     );
 }

@@ -53,6 +53,7 @@ class CheckAgencyVerification
         // Allow access to KYC page and dashboard even if KYC is not approved
         $kycExemptPaths = [
             'agency/kyc',
+            'agency/profile',
             'dashboard',
             'profile'
         ];
@@ -65,9 +66,9 @@ class CheckAgencyVerification
             }
         }
 
-        $isKycExempt = false;
+        $isKycExempt = $currentPath === 'agency';
         foreach ($kycExemptPaths as $path) {
-            if (str_starts_with($currentPath, $path)) {
+            if ($currentPath === $path || str_starts_with($currentPath, $path.'/')) {
                 $isKycExempt = true;
                 break;
             }

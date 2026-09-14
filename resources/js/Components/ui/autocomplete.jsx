@@ -24,8 +24,10 @@ const Autocomplete = ({
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
     const [highlightedIndex, setHighlightedIndex] = useState(-1);
+    const containerRef = useRef(null);
     const inputRef = useRef(null);
     const dropdownRef = useRef(null);
+    const optionRefs = useRef([]);
 
     // Filter options based on search term
     const filteredOptions = useMemo(() => {
@@ -121,12 +123,7 @@ const Autocomplete = ({
     // Close dropdown when clicking outside
     useEffect(() => {
         const handleClickOutside = (event) => {
-            if (
-                dropdownRef.current &&
-                !dropdownRef.current.contains(event.target) &&
-                inputRef.current &&
-                !inputRef.current.contains(event.target)
-            ) {
+            if (containerRef.current && !containerRef.current.contains(event.target)) {
                 setIsOpen(false);
                 setHighlightedIndex(-1);
             }
@@ -135,6 +132,13 @@ const Autocomplete = ({
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
+
+    // Scroll highlighted option into view
+    useEffect(() => {
+        if (highlightedIndex >= 0 && optionRefs.current[highlightedIndex]) {
+            optionRefs.current[highlightedIndex].scrollIntoView({ block: 'nearest' });
+        }
+    }, [highlightedIndex]);
 
     // Update search term when value changes externally
     useEffect(() => {
@@ -146,7 +150,7 @@ const Autocomplete = ({
     }, [value, selectedOption, displayKey]);
 
     return (
-        <div className={`relative ${className}`} dir={dir}>
+        <div ref={containerRef} className={`relative ${className}`} dir={dir}>
             {/* Input */}
             <div className="relative">
                 <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
@@ -196,53 +200,46 @@ const Autocomplete = ({
                 <div
                     ref={dropdownRef}
                     className={`
-                        absolute z-[99999] w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg
+                        absolute z-[9999] w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-lg
+                        overflow-y-auto overscroll-contain
                         ${dropdownClassName}
                     `}
-                    style={{
-                        maxHeight,
-                        position: 'absolute',
-                        top: '100%',
-                        left: 0,
-                        right: 0,
-                        zIndex: 99999
-                    }}
+                    style={{ maxHeight }}
                 >
-                    <div className="max-h-full overflow-y-auto">
-                        {loading ? (
-                            <div className="px-4 py-3 text-center text-gray-500">
-                                <div className="flex items-center justify-center space-x-2 space-x-reverse">
-                                    <div className="animate-spin rounded-full h-4 w-4 border-2 border-gray-300 border-t-blue-600"></div>
-                                    <span>{loadingText}</span>
-                                </div>
+                    {loading ? (
+                        <div className="px-4 py-3 text-center text-gray-500">
+                            <div className="flex items-center justify-center space-x-2 space-x-reverse">
+                                <div className="animate-spin rounded-full h-4 w-4 border-2 border-gray-300 border-t-blue-600"></div>
+                                <span>{loadingText}</span>
                             </div>
-                        ) : filteredOptions.length > 0 ? (
-                            filteredOptions.map((option, index) => (
-                                <button
-                                    key={option[valueKey]}
-                                    type="button"
-                                    onClick={() => handleOptionSelect(option)}
-                                    className={`
-                                        w-full px-4 py-3 text-right text-sm hover:bg-gray-50
-                                        transition-colors duration-150 flex items-center justify-between
-                                        ${index === highlightedIndex ? 'bg-blue-50 text-blue-700' : 'text-gray-900'}
-                                        ${option[valueKey]?.toString() === value?.toString() ? 'bg-blue-100 text-blue-800' : ''}
-                                    `}
-                                >
-                                    <span className="truncate">
-                                        {option[displayKey]}
-                                    </span>
-                                    {option[valueKey]?.toString() === value?.toString() && (
-                                        <span className="text-blue-600 text-xs">✓</span>
-                                    )}
-                                </button>
-                            ))
-                        ) : (
-                            <div className="px-4 py-3 text-center text-gray-500 text-sm">
-                                {noResultsText}
-                            </div>
-                        )}
-                    </div>
+                        </div>
+                    ) : filteredOptions.length > 0 ? (
+                        filteredOptions.map((option, index) => (
+                            <button
+                                key={option[valueKey]}
+                                ref={(el) => { optionRefs.current[index] = el; }}
+                                type="button"
+                                onClick={() => handleOptionSelect(option)}
+                                className={`
+                                    w-full px-4 py-3 text-right text-sm hover:bg-gray-50
+                                    transition-colors duration-150 flex items-center justify-between
+                                    ${index === highlightedIndex ? 'bg-blue-50 text-blue-700' : 'text-gray-900'}
+                                    ${option[valueKey]?.toString() === value?.toString() ? 'bg-blue-100 text-blue-800' : ''}
+                                `}
+                            >
+                                <span className="truncate">
+                                    {option[displayKey]}
+                                </span>
+                                {option[valueKey]?.toString() === value?.toString() && (
+                                    <span className="text-blue-600 text-xs">✓</span>
+                                )}
+                            </button>
+                        ))
+                    ) : (
+                        <div className="px-4 py-3 text-center text-gray-500 text-sm">
+                            {noResultsText}
+                        </div>
+                    )}
                 </div>
             )}
         </div>

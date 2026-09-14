@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { FaClock, FaCheckCircle, FaTimesCircle, FaExclamationTriangle, FaTrash, FaCreditCard, FaCalendarAlt, FaInfoCircle, FaStickyNote, FaBuilding, FaCoins, FaFileAlt } from 'react-icons/fa';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
+import InfoCard from '@/Components/InfoCard';
 import { Button } from '@/Components/ui/button';
 import { Badge } from '@/Components/ui/badge';
 import { Alert, AlertDescription } from '@/Components/ui/alert';
@@ -153,103 +154,63 @@ export default function TopupRequestDetails({ topup_request }) {
                     </Card>
 
                     {/* Main Information */}
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-                        {/* Priority */}
-                        <Card>
-                            <CardContent className="p-6">
-                                <div className="flex items-center space-x-3 space-x-reverse">
-                                    <div className={`p-3 rounded-lg ${
-                                        topup_request.priority === 'urgent' ? 'bg-red-100' :
-                                        topup_request.priority === 'high' ? 'bg-orange-100' :
-                                        'bg-blue-100'
-                                    }`}>
-                                        <FaExclamationTriangle className={`w-6 h-6 ${
-                                            topup_request.priority === 'urgent' ? 'text-red-600' :
-                                            topup_request.priority === 'high' ? 'text-orange-600' :
-                                            'text-blue-600'
-                                        }`} />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm text-gray-600">اولویت</p>
-                                        <div className="mt-1">{getPriorityBadge(topup_request.priority)}</div>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">
+                        <InfoCard icon={FaExclamationTriangle} title="اولویت" className="h-full">
+                            <div className="flex items-center justify-between gap-3 min-h-[72px]">
+                                {getPriorityBadge(topup_request.priority)}
+                                <p className="text-sm text-gray-500">
+                                    {topup_request.priority === 'urgent' ? 'نیاز به رسیدگی فوری' :
+                                     topup_request.priority === 'high' ? 'اولویت بالا' : 'اولویت عادی'}
+                                </p>
+                            </div>
+                        </InfoCard>
 
-                        {/* Payment Method */}
-                        <Card>
-                            <CardContent className="p-6">
-                                <div className="flex items-center space-x-3 space-x-reverse">
-                                    <div className="p-3 bg-slate-100 rounded-lg">
-                                        {getPaymentMethodInfo(topup_request.payment_method).icon}
+                        <InfoCard icon={FaCreditCard} title="روش پرداخت" className="h-full">
+                            <div className="space-y-2 min-h-[72px]">
+                                <p className="text-base font-semibold text-gray-900">
+                                    {getPaymentMethodInfo(topup_request.payment_method).label}
+                                </p>
+                                {topup_request.payment_method === 'bank_transfer' && (
+                                    <div className="text-sm text-gray-600 space-y-1">
+                                        {topup_request.bank_name && <p>بانک: {topup_request.bank_name}</p>}
+                                        {topup_request.account_number && <p>حساب: {topup_request.account_number}</p>}
+                                        {topup_request.reference_number && <p>شناسه/ریف: {topup_request.reference_number}</p>}
                                     </div>
-                                    <div>
-                                        <p className="text-sm text-gray-600">روش پرداخت</p>
-                                        <p className="text-base font-semibold text-gray-900 mt-1">
-                                            {getPaymentMethodInfo(topup_request.payment_method).label}
-                                        </p>
-                                        {topup_request.payment_method === 'bank_transfer' && (
-                                            <div className="text-sm text-gray-700 mt-2 space-y-1">
-                                                {topup_request.bank_name && <p>بانک: {topup_request.bank_name}</p>}
-                                                {topup_request.account_number && <p>حساب: {topup_request.account_number}</p>}
-                                                {topup_request.reference_number && <p>شناسه/ریف: {topup_request.reference_number}</p>}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
+                                )}
+                            </div>
+                        </InfoCard>
 
-                        {/* Voucher Image (if any) */}
-                        {topup_request.voucher_image_url && (
-                            <Card>
-                                <CardContent className="p-6">
-                                    <p className="text-sm text-gray-600 mb-3">تصویر/رسید</p>
-                                    <img
-                                        src={topup_request.voucher_image_url}
-                                        alt="Voucher/Receipt"
-                                        className="h-32 w-auto object-contain rounded-md cursor-pointer hover:opacity-80 transition-opacity bg-white border"
-                                        onClick={() => setPreviewSrc(topup_request.voucher_image_url)}
-                                    />
-                                </CardContent>
-                            </Card>
-                        )}
+                        <InfoCard icon={FaCalendarAlt} title="تاریخ ایجاد" className="h-full sm:col-span-2 xl:col-span-1">
+                            <p className="text-base font-semibold text-gray-900 min-h-[72px] flex items-center">
+                                {formatDateTime(topup_request.created_at)}
+                            </p>
+                        </InfoCard>
 
-                        {/* Created Date */}
-                        <Card>
-                            <CardContent className="p-6">
-                                <div className="flex items-center space-x-3 space-x-reverse">
-                                    <div className="p-3 bg-purple-100 rounded-lg">
-                                        <FaCalendarAlt className="w-6 h-6 text-purple-600" />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm text-gray-600">تاریخ ایجاد</p>
-                                        <p className="text-base font-semibold text-gray-900 mt-1">
-                                            {formatDate(topup_request.created_at)}
-                                        </p>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                        {/* Requires Approval */}
                         {topup_request.requires_dual_approval && (
-                            <Card>
-                                <CardContent className="p-6">
-                                    <div className="flex items-center space-x-3 space-x-reverse">
-                                        <div className="p-3 bg-amber-100 rounded-lg">
-                                            <FaInfoCircle className="w-6 h-6 text-amber-600" />
-                                        </div>
-                                        <div>
-                                            <p className="text-sm text-gray-600">نیاز به تایید دوگانه</p>
-                                            <p className="text-base font-semibold text-amber-700 mt-1">بله</p>
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
+                            <InfoCard icon={FaInfoCircle} title="تأیید دو مرحله‌ای" className="h-full sm:col-span-2 xl:col-span-3">
+                                <p className="text-amber-700 font-medium">این درخواست نیاز به تأیید دو مدیر دارد.</p>
+                            </InfoCard>
                         )}
                     </div>
+
+                    {topup_request.voucher_image_url && (
+                        <InfoCard icon={FaFileAlt} title="تصویر / رسید پرداخت" className="mb-6">
+                            <div className="flex justify-center sm:justify-start">
+                                <button
+                                    type="button"
+                                    onClick={() => setPreviewSrc(topup_request.voucher_image_url)}
+                                    className="rounded-xl border border-gray-200 bg-gray-50 p-3 hover:border-sky-300 transition-colors"
+                                >
+                                    <img
+                                        src={topup_request.voucher_image_url}
+                                        alt="رسید پرداخت"
+                                        className="max-h-48 w-auto max-w-full object-contain rounded-lg"
+                                    />
+                                    <p className="text-xs text-gray-500 mt-2 text-center">برای بزرگ‌نمایی کلیک کنید</p>
+                                </button>
+                            </div>
+                        </InfoCard>
+                    )}
 
                     {/* Timeline */}
                     <Card className="mb-6">

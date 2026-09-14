@@ -31,9 +31,20 @@ class Vehicle extends Model
         return $this->belongsTo(Company::class);
     }
 
-    public function drivers()
+    /**
+     * Drivers assigned via JSON driver_ids (no pivot table).
+     */
+    public function assignedDrivers()
     {
-        return $this->belongsToMany(Driver::class, 'vehicle_driver', 'vehicle_id', 'driver_id');
+        $ids = collect($this->driver_ids ?? [])->filter()->map(fn ($id) => (int) $id)->unique()->values();
+
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        return Driver::whereIn('id', $ids->all())
+            ->orderByRaw('FIELD(id, '.$ids->implode(',').')')
+            ->get();
     }
 
     public function trips()

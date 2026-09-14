@@ -1,0 +1,49 @@
+---
+description: معماری سه پنل B2B Ticketing، مرز مسئولیت‌ها، وضعیت صفحات و فاز تکمیل — همیشه اعمال شود
+alwaysApply: true
+---
+
+# B2B Agency Ticketing — معماری و وضعیت پروژه
+
+منبع کامل: `docs/PROJECT_AUDIT.md` و `docs/CITIES_AND_ROUTES.md`
+
+## سه پنل و مرز مسئولیت
+
+| پنل | Prefix | نقش | مالک داده عملیاتی |
+|-----|--------|-----|-------------------|
+| Admin | `/admin` | حاکمیت پلتفرم | تأیید KYC/verification، wallet topup، شهرها، نظارت سراسری bookings/trips/manifests، کاربران/نقش‌ها، impersonation |
+| Transport | `/transport` | اپراتور حمل | ناوگان، راننده، مسیر، ترمینال، سفر، seat-map، مانیفست، زمان‌بندی، کارکنان شرکت |
+| Agency | `/agency` (+ `/dashboard`) | آژانس فروش | جستجو سفر، صدور بلیت، wallet، کارکنان، KYC |
+
+**Admin نباید CRUD ناوگان/مسیر/ترمینال بسازد.** آن‌ها دامنه Transport هستند.
+
+## جریان اصلی (MVP)
+
+1. Transport register → verification docs → Admin approve  
+2. Transport: fleet + routes + terminals + trips  
+3. Agency register → KYC → Admin approve  
+4. Agency wallet topup → Admin approve  
+5. Agency: search → seats → batch book → PDF  
+6. Transport: manifest / trip status  
+7. Admin: oversight
+
+## وضعیت فعلی (آگوست ۲۰۲۶)
+
+### آماده / نزدیک به آماده
+- Admin: Agencies, Users, Roles (جز Show), Wallet, Cities, Bookings R/O, Trips R/O, Manifests, Audit, Impersonation, Transport companies
+- Transport: Register, Verification, Fleet vehicles/drivers, Routes, Terminals, Trips lifecycle, Staff
+- Agency: Bookings create/list/show/PDF, Wallet, Staff/Permissions, KYC, Register
+
+### مشکلات شناخته‌شده — قبل از فیچر جدید در نظر بگیر
+- CSRF دوباره فعال شد؛ آپلود تصویر هنوز بدون CSRF است
+- فیچرهای عمیق P4 مثل surge/integration هنوز کامل محصولی نیستند (صفحات پایه دارند)
+- شهرها با `city_id` کار می‌کنند نه string؛ جزئیات در `docs/CITIES_AND_ROUTES.md`
+
+فازهای ۰ تا ۴ برای MVP تکمیل شدند. جزئیات: `docs/PROJECT_AUDIT.md`.
+
+## قوانین توسعه
+
+1. قبل از اضافه کردن صفحه منو: route + controller + Inertia page باید با هم بیایند؛ لینک خالی نگذار.
+2. فیچرهای خیلی پیشرفته (API channels, surge) را بدون تصمیم محصول عمیق نکن.
+3. تکرار را ادغام کن: یک جریان KYC، یک سیستم schedule، یک مانیفست canonical.
+4. فازها: ۰ پاکسازی → ۱ MVP فروش → ۲ عملیات Transport → ۳ مالی/گزارش → ۴ پیشرفته.

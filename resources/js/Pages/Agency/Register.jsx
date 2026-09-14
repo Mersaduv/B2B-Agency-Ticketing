@@ -487,10 +487,8 @@ export default function AgencyRegister() {
 
     return (
         <MainLayout title="ثبت نام آژانس">
-            {/* Main Content */}
-            <div className="flex-1 flex items-center justify-center py-12">
-                    <div className="max-w-3xl w-full mx-auto px-4">
-                        <div className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl overflow-hidden border border-white/20">
+            <div className="max-w-3xl w-full mx-auto">
+                <div className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl overflow-hidden border border-white/20">
                             {/* Form Content */}
                             <div className="p-8">
                                 <form onSubmit={handleSubmit}>
@@ -569,7 +567,6 @@ export default function AgencyRegister() {
                                 </form>
                             </div>
                         </div>
-                    </div>
             </div>
         </MainLayout>
     );

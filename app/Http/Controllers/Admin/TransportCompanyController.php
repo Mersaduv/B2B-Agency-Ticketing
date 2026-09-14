@@ -155,6 +155,8 @@ class TransportCompanyController extends Controller
 
         $company->update([
             'is_active' => true,
+            'verification_status' => 'approved',
+            'verification_approved_at' => $company->verification_approved_at ?? now(),
         ]);
 
         return redirect()->back()->with('success', 'شرکت حمل‌ونقل با موفقیت تأیید شد.');
@@ -219,6 +221,8 @@ class TransportCompanyController extends Controller
 
         $company->update([
             'is_active' => true,
+            'verification_status' => 'approved',
+            'verification_approved_at' => $company->verification_approved_at ?? now(),
         ]);
 
         return redirect()->back()->with('success', 'تعلیق شرکت حمل‌ونقل برداشته شد.');

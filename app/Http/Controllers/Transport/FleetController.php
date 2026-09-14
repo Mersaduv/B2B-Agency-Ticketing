@@ -194,7 +194,7 @@ class FleetController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:255',
-            'national_id' => 'required|string|max:50',
+            'national_id' => 'nullable|string|max:50',
             'license_number' => 'required|string|max:100',
             'license_expiry' => 'required|date|after:today',
             'phone' => 'required|string|max:20',
@@ -228,8 +228,11 @@ class FleetController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
+        $vehicles = Vehicle::where('company_id', Auth::user()->company_id)->get();
+
         return Inertia::render('Transport/Fleet/Maintenance', [
-            'maintenances' => $maintenances
+            'maintenances' => $maintenances,
+            'vehicles' => $vehicles,
         ]);
     }
 

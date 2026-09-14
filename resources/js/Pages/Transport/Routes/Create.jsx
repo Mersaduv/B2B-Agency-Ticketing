@@ -6,7 +6,7 @@ import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
+import CityAutocomplete from '@/Components/CityAutocomplete';
 import BackButton from '@/Components/BackButton';
 import {
     MapPin,
@@ -61,29 +61,13 @@ export default function CreateRoute({ cities = [] }) {
                                                 <MapPin className="w-4 h-4 ml-2 text-blue-500" />
                                                 شهر مبدا *
                                             </Label>
-                                            <div className="relative">
-                                                <Select
-                                                    value={data.origin_city_id}
-                                                    onValueChange={(value) => setData('origin_city_id', value)}
-                                                    className={`w-full pr-4 pl-12 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 ${errors.origin_city_id ? 'border-red-500' : 'border-gray-300'}`}
-                                                >
-                                                    <SelectValue placeholder="انتخاب شهر مبدا" />
-                                                    {cities.map((city) => (
-                                                        <SelectItem key={city.id} value={city.id.toString()}>
-                                                            {city.name} - {city.province}
-                                                        </SelectItem>
-                                                    ))}
-                                                </Select>
-                                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                                    <MapPin className="h-4 w-4 text-gray-400" />
-                                                </div>
-                                            </div>
-                                            {errors.origin_city_id && (
-                                                <p className="text-sm text-red-600 flex items-center">
-                                                    <span className="w-1 h-1 bg-red-500 rounded-full ml-2"></span>
-                                                    {errors.origin_city_id}
-                                                </p>
-                                            )}
+                                            <CityAutocomplete
+                                                cities={cities}
+                                                value={data.origin_city_id}
+                                                onChange={(id) => setData('origin_city_id', id)}
+                                                placeholder="جستجو شهر مبدا..."
+                                                error={errors.origin_city_id}
+                                            />
                                         </div>
 
                                 <div className="space-y-2">
@@ -91,29 +75,13 @@ export default function CreateRoute({ cities = [] }) {
                                         <MapPin className="w-4 h-4 ml-2 text-green-500" />
                                         شهر مقصد *
                                     </Label>
-                                    <div className="relative">
-                                        <Select
-                                            value={data.destination_city_id}
-                                            onValueChange={(value) => setData('destination_city_id', value)}
-                                            className={`w-full pr-4 pl-12 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 ${errors.destination_city_id ? 'border-red-500' : 'border-gray-300'}`}
-                                        >
-                                            <SelectValue placeholder="انتخاب شهر مقصد" />
-                                            {cities.map((city) => (
-                                                <SelectItem key={city.id} value={city.id.toString()}>
-                                                    {city.name} - {city.province}
-                                                </SelectItem>
-                                            ))}
-                                        </Select>
-                                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                            <MapPin className="h-4 w-4 text-gray-400" />
-                                        </div>
-                                    </div>
-                                    {errors.destination_city_id && (
-                                        <p className="text-sm text-red-600 flex items-center">
-                                            <span className="w-1 h-1 bg-red-500 rounded-full ml-2"></span>
-                                            {errors.destination_city_id}
-                                        </p>
-                                    )}
+                                    <CityAutocomplete
+                                        cities={cities}
+                                        value={data.destination_city_id}
+                                        onChange={(id) => setData('destination_city_id', id)}
+                                        placeholder="جستجو شهر مقصد..."
+                                        error={errors.destination_city_id}
+                                    />
                                 </div>
                             </div>
 

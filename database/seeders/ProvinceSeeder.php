@@ -2,15 +2,11 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
-use Illuminate\Database\Seeder;
 use App\Models\Province;
+use Illuminate\Database\Seeder;
 
 class ProvinceSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
         $provinces = [
@@ -40,18 +36,20 @@ class ProvinceSeeder extends Seeder
             ['name_dari' => 'زابل', 'name_pashto' => 'زابل', 'name_english' => 'Zabul', 'code' => 'ZAB', 'sort_order' => 24],
             ['name_dari' => 'کنر', 'name_pashto' => 'کنر', 'name_english' => 'Kunar', 'code' => 'KUN2', 'sort_order' => 25],
             ['name_dari' => 'نورستان', 'name_pashto' => 'نورستان', 'name_english' => 'Nuristan', 'code' => 'NUR', 'sort_order' => 26],
-            ['name_dari' => 'لگمان', 'name_pashto' => 'لگمان', 'name_english' => 'Laghman', 'code' => 'LAG', 'sort_order' => 27],
+            ['name_dari' => 'لغمان', 'name_pashto' => 'لغمان', 'name_english' => 'Laghman', 'code' => 'LAG', 'sort_order' => 27],
             ['name_dari' => 'پنجشیر', 'name_pashto' => 'پنجشیر', 'name_english' => 'Panjshir', 'code' => 'PAN', 'sort_order' => 28],
             ['name_dari' => 'سمنگان', 'name_pashto' => 'سمنگان', 'name_english' => 'Samangan', 'code' => 'SAM', 'sort_order' => 29],
             ['name_dari' => 'بغلان', 'name_pashto' => 'بغلان', 'name_english' => 'Baghlan', 'code' => 'BAG', 'sort_order' => 30],
             ['name_dari' => 'سرپل', 'name_pashto' => 'سرپل', 'name_english' => 'Sar-e Pol', 'code' => 'SAR', 'sort_order' => 31],
             ['name_dari' => 'جوزجان', 'name_pashto' => 'جوزجان', 'name_english' => 'Jowzjan', 'code' => 'JOW', 'sort_order' => 32],
             ['name_dari' => 'بادغیس', 'name_pashto' => 'بادغیس', 'name_english' => 'Badghis', 'code' => 'BAD2', 'sort_order' => 33],
-            ['name_dari' => 'فراه', 'name_pashto' => 'فراه', 'name_english' => 'Farah', 'code' => 'FAR3', 'sort_order' => 34],
         ];
 
         foreach ($provinces as $province) {
-            Province::create($province);
+            Province::updateOrCreate(
+                ['code' => $province['code']],
+                array_merge($province, ['is_active' => true])
+            );
         }
     }
 }

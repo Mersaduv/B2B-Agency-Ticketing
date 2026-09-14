@@ -61,3 +61,26 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
 
 php artisan config:clear ; php artisan cache:clear ; php artisan route:clear 
+
+## مستندات پروژه
+
+- [بررسی کامل سه پنل + فازبندی تکمیل](docs/PROJECT_AUDIT.md)
+- [شهرها و مسیرها](docs/CITIES_AND_ROUTES.md)
+
+## حساب‌های تست
+
+پس از `php artisan migrate:fresh --seed`:
+
+| پنل | ایمیل | رمز |
+|-----|--------|-----|
+| Admin | superadmin@example.com | password |
+| Agency | agency@test.com | password |
+| Transport | transport@test.com | password |
+
+داده‌های دمو: شهرهای افغانستان، ناوگان/مسیر/ترمینال، سفرهای ۴ هفته گذشته + **امروز تا ۳۰ روز آینده** (چند حرکت روزانه روی همه مسیرهای فعال، با صندلی کامل)، بلیت نمونه، کیف پول ۱٬۰۰۰٬۰۰۰ افغانی، تیکت پشتیبانی.
+
+### تست سریع صدور بلیت (آژانس)
+1. ورود با `agency@test.com` / `password`
+2. صدور بلیت → جستجو مثلاً مبدا **کابل** مقصد **هرات** (یا مزار شریف / قندهار / جلال‌آباد)
+3. تاریخ امروز یا هر روز تا ۳۰ روز آینده را انتخاب کنید
+4. صندلی انتخاب و بلیت صادر کنید (موجودی کیف پول کافی است)

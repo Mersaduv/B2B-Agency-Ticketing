@@ -2,23 +2,11 @@ import React, { useMemo, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import SeatMap from '@/Components/SeatMap';
+import { normalizeTripSeats, resolveBusTypeFromTrip } from '@/Utils/seatMapData';
 import { Settings, Save, ArrowLeft } from 'lucide-react';
 
 export default function TripSeatMap({ trip }) {
-    const [seats, setSeats] = useState(() => {
-        const list = (trip?.trip_seats || trip?.tripSeats || []).map((ts) => {
-            const md = ts.seat_metadata || ts.seatMetadata || {};
-            return {
-                id: ts.id,
-                seat_number: String(ts.seat_no || ts.seat_number || ts.seatNumber || ''),
-                status: ts.status || 'free',
-                seat_type: md.type || 'standard',
-                seat_position: md.position || 'middle',
-                price: md.price ?? trip?.base_price ?? 0,
-            };
-        });
-        return list.sort((a,b) => Number(a.seat_number) - Number(b.seat_number));
-    });
+    const [seats, setSeats] = useState(() => normalizeTripSeats(trip));
     const [editingSeat, setEditingSeat] = useState(null);
     const [saving, setSaving] = useState(false);
 
@@ -71,7 +59,7 @@ export default function TripSeatMap({ trip }) {
         <TransportOperatorLayout title={`نقشه صندلی سفر ${trip?.trip_code || trip?.id}` }>
             <Head title="نقشه صندلی‌ها" />
 
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="w-full">
                 <div className="flex items-center justify-between mb-6">
                     <div className="flex items-center space-x-3 space-x-reverse">
                         <Link href={route('transport.trips.upcoming')} className="inline-flex items-center px-3 py-2 rounded-lg border border-gray-200 hover:bg-gray-50">
@@ -92,18 +80,19 @@ export default function TripSeatMap({ trip }) {
                     </button>
                 </div>
 
-                <div className="grid grid-cols-12 gap-6">
-                    <div className="col-span-12 lg:col-span-8">
-                        <div className="bg-white rounded-xl border border-gray-200 p-4">
+                <div className="flex flex-col xl:flex-row gap-6">
+                    <div className="w-full min-w-0">
+                        <div className="bg-white rounded-xl border border-gray-200 p-4 w-full">
                             <SeatMap
                                 seatList={seats}
                                 selectedSeats={selectedSeats}
                                 onSelectSeat={(seat) => setEditingSeat(seat.seat_number)}
                                 ignoreAvailability={true}
+                                busType={resolveBusTypeFromTrip(trip)}
                             />
                         </div>
                     </div>
-                    <div className="col-span-12 lg:col-span-4">
+                    <div className="w-full xl:w-80 shrink-0">
                         <div className="bg-white rounded-xl border border-gray-200 p-4">
                             <h3 className="text-sm font-semibold text-gray-800 mb-4">تنظیمات صندلی {editingSeat || ''}</h3>
                             {editingSeat ? (

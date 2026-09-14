@@ -68,7 +68,7 @@ class TopupService
                 'priority' => $priority, // Use user-selected priority instead of auto-calculation
                 'requires_dual_approval' => $workflow->requires_dual_approval,
                 'approval_chain' => $workflow->approval_chain,
-                'expires_at' => $workflow->getApprovalTimeout(),
+                'expires_at' => now()->addMonth(),
                 'is_fraud_suspected' => $fraudCheck['risk_score'] >= 70,
                 'payment_method' => $request?->input('payment_method', 'cash'),
                 'bank_name' => $request?->input('bank_name'),

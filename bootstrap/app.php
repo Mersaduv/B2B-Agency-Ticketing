@@ -12,6 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withSchedule(function (Schedule $schedule): void {
+        $schedule->command('trips:generate --days=14')->dailyAt('00:10');
         $schedule->command('trips:cleanup-generated')->dailyAt('02:00');
     })
     ->withMiddleware(function (Middleware $middleware): void {
@@ -27,15 +28,6 @@ return Application::configure(basePath: dirname(__DIR__))
             'agency.verification' => \App\Http\Middleware\CheckAgencyVerification::class,
             'transport.verification' => \App\Http\Middleware\CheckTransportVerification::class,
             'wallet.security' => \App\Http\Middleware\WalletSecurityMiddleware::class,
-        ]);
-
-        // Completely remove CSRF middleware from all groups
-        $middleware->web(remove: [
-            \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
-        ]);
-
-        $middleware->api(remove: [
-            \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

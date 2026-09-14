@@ -2,14 +2,20 @@ import { Head, Link, useForm, router } from '@inertiajs/react';
 import AgencyLayout from '@/Layouts/AgencyLayout';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FaUserPlus, FaEdit, FaTrash, FaEye, FaSearch, FaFilter, FaUserCheck, FaUserTimes, FaCog, FaEllipsisV } from 'react-icons/fa';
+import { FaUserPlus, FaEdit, FaTrash, FaEye, FaUserCheck, FaUserTimes, FaCog, FaEllipsisV } from 'react-icons/fa';
 import ReusableModal from '@/Components/ReusableModal';
+import AdvancedFilter from '@/Components/AdvancedFilter';
+import FilterSelect from '@/Components/FilterSelect';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
+import PageActionButton from '@/Components/PageActionButton';
 
 export default function StaffIndex({ staff, agency }) {
     const [searchTerm, setSearchTerm] = useState('');
-    const [statusFilter, setStatusFilter] = useState('all');
-    const [roleFilter, setRoleFilter] = useState('all');
-    const [showFilters, setShowFilters] = useState(false);
+    const [statusFilter, setStatusFilter] = useState('');
+    const [roleFilter, setRoleFilter] = useState('');
     const [openDropdown, setOpenDropdown] = useState(null);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
     const [staffToDelete, setStaffToDelete] = useState(null);
@@ -23,17 +29,34 @@ export default function StaffIndex({ staff, agency }) {
 
     const { delete: destroy, put } = useForm();
 
+    const statusOptions = [
+        { value: 'active', label: 'فعال' },
+        { value: 'inactive', label: 'غیرفعال' },
+    ];
+
+    const roleOptions = [
+        { value: 'agency_agent', label: 'کارمند آژانس' },
+        { value: 'agency_counter', label: 'صندوق‌دار' },
+    ];
+
+    const activeFilterCount = [statusFilter, roleFilter].filter((v) => v && v !== 'all').length;
+
     // Filter staff based on search and filters
     const filteredStaff = staff.filter(member => {
         const matchesSearch = member.fullname?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             member.username?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             member.email?.toLowerCase().includes(searchTerm.toLowerCase());
 
-        const matchesStatus = statusFilter === 'all' || member.status === statusFilter;
-        const matchesRole = roleFilter === 'all' || member.role === roleFilter;
+        const matchesStatus = !statusFilter || statusFilter === 'all' || member.status === statusFilter;
+        const matchesRole = !roleFilter || roleFilter === 'all' || member.role === roleFilter;
 
         return matchesSearch && matchesStatus && matchesRole;
     });
+
+    const resetFilters = () => {
+        setStatusFilter('');
+        setRoleFilter('');
+    };
 
     const handleDeleteStaff = (member) => {
         setStaffToDelete(member);
@@ -202,220 +225,50 @@ export default function StaffIndex({ staff, agency }) {
         <AgencyLayout>
             <Head title="مدیریت کارکنان" />
 
-            <div className="py-6">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    {/* Header */}
-                    <div className="mb-8">
-                        <div className="flex justify-between items-center">
-                            <div>
-                                <h1 className="text-3xl font-bold text-gray-900">مدیریت کارکنان</h1>
-                                <p className="mt-2 text-gray-600">مدیریت کارکنان و دسترسی‌های آژانس</p>
-                            </div>
-                            <Link
-                                href={route('agency.staff.create')}
-                                className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
-                            >
-                                <FaUserPlus className="w-4 h-4 ml-2" />
-                                افزودن کارمند جدید
-                            </Link>
-                        </div>
-                    </div>
+            <ListPage>
+                <ListPageHeader
+                    title="مدیریت کارکنان"
+                    description="مدیریت کارکنان و دسترسی‌های آژانس"
+                    actions={
+                        <PageActionButton href={route('agency.staff.create')} icon={FaUserPlus}>
+                            افزودن کارمند جدید
+                        </PageActionButton>
+                    }
+                />
 
-                    {/* Statistics Cards */}
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-                        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                                    <FaUserCheck className="w-6 h-6 text-blue-600" />
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-600">کل کارکنان</p>
-                                    <p className="text-2xl font-bold text-gray-900">{staff.length}</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                                    <FaUserCheck className="w-6 h-6 text-green-600" />
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-600">کارکنان فعال</p>
-                                    <p className="text-2xl font-bold text-gray-900">
-                                        {staff.filter(s => s.status === 'active').length}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                                    <FaUserCheck className="w-6 h-6 text-purple-600" />
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-600">صندوق‌داران</p>
-                                    <p className="text-2xl font-bold text-gray-900">
-                                        {staff.filter(s => s.role === 'agency_counter').length}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
-                                    <FaUserTimes className="w-6 h-6 text-yellow-600" />
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-600">کارکنان غیرفعال</p>
-                                    <p className="text-2xl font-bold text-gray-900">
-                                        {staff.filter(s => s.status !== 'active').length}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Filter Toggle Button */}
-                    {!showFilters && (
-                        <div className="mb-6 w-full">
-                            <button
-                                onClick={() => setShowFilters(true)}
-                                className="inline-flex w-full items-center px-6 py-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl hover:from-blue-100 hover:to-indigo-100 hover:border-blue-300 transition-all duration-300 shadow-sm hover:shadow-md"
-                            >
-                                <div className="p-2 bg-blue-100 rounded-lg ml-3">
-                                    <FaFilter className="h-5 w-5 text-blue-600" />
-                                </div>
-                                <div className="text-right">
-                                    <div className="text-sm font-semibold text-gray-900">فیلترها</div>
-                                </div>
-                            </button>
-                        </div>
-                    )}
+                <StatsGrid>
+                    <StatCard title="کل کارکنان" value={staff.length} icon={FaUserCheck} color="blue" />
+                    <StatCard title="کارکنان فعال" value={staff.filter(s => s.status === 'active').length} icon={FaUserCheck} color="green" />
+                    <StatCard title="صندوق‌داران" value={staff.filter(s => s.role === 'agency_counter').length} icon={FaUserCheck} color="purple" />
+                    <StatCard title="کارکنان غیرفعال" value={staff.filter(s => s.status !== 'active').length} icon={FaUserTimes} color="yellow" />
+                </StatsGrid>
 
                     {/* Advanced Filters */}
-                    <div className={`transition-all duration-700 ease-in-out overflow-hidden ${
-                        showFilters
-                            ? 'max-h-screen opacity-100 mb-6 transform scale-100'
-                            : 'max-h-0 opacity-0 mb-0 transform scale-95'
-                    }`}>
-                        <div className="bg-gradient-to-br from-gray-50 to-blue-50 rounded-2xl border border-gray-200 shadow-lg overflow-hidden transform transition-all duration-500">
-                            {/* Filter Header */}
-                            <div className="bg-white px-6 py-4 border-b border-gray-100">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center space-x-3 space-x-reverse">
-                                        <div className="p-2 bg-blue-100 rounded-lg">
-                                            <FaFilter className="h-5 w-5 text-blue-600" />
-                                        </div>
-                                        <div>
-                                            <h3 className="text-lg font-semibold text-gray-900">فیلترهای پیشرفته</h3>
-                                        </div>
-                                    </div>
-                                    <button
-                                        onClick={() => setShowFilters(!showFilters)}
-                                        className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                                        title={showFilters ? 'بستن فیلترها' : 'باز کردن فیلترها'}
-                                    >
-                                        <FaCog className={`h-4 w-4 transition-transform duration-300 ${showFilters ? 'rotate-45' : 'rotate-0'}`} />
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* Filter Content */}
-                            <div className={`p-6 transition-all duration-500 delay-200 ${
-                                showFilters
-                                    ? 'opacity-100 transform translate-y-0 scale-100'
-                                    : 'opacity-0 transform -translate-y-8 scale-95'
-                            }`}>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                                    {/* Search Field */}
-                                    <div className={`space-y-2 transition-all duration-500 delay-300 ${
-                                        showFilters
-                                            ? 'opacity-100 transform translate-y-0'
-                                            : 'opacity-0 transform translate-y-4'
-                                    }`}>
-                                        <div className="relative group">
-                                            <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
-                                                <FaSearch className="h-4 w-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
-                                            </div>
-                                            <input
-                                                type="text"
-                                                value={searchTerm}
-                                                onChange={(e) => setSearchTerm(e.target.value)}
-                                                placeholder="جستجو در نام، نام کاربری یا ایمیل..."
-                                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    {/* Status Filter */}
-                                    <div className={`space-y-2 transition-all duration-500 delay-400 ${
-                                        showFilters
-                                            ? 'opacity-100 transform translate-y-0'
-                                            : 'opacity-0 transform translate-y-4'
-                                    }`}>
-                                        <div className="relative">
-                                            <select
-                                                value={statusFilter}
-                                                onChange={(e) => setStatusFilter(e.target.value)}
-                                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer custom-select"
-                                            >
-                                                <option value="all">همه وضعیت‌ها</option>
-                                                <option value="active">فعال</option>
-                                                <option value="inactive">غیرفعال</option>
-                                            </select>
-                                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                                <FaCog className="h-4 w-4 text-gray-400" />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Role Filter */}
-                                    <div className={`space-y-2 transition-all duration-500 delay-500 ${
-                                        showFilters
-                                            ? 'opacity-100 transform translate-y-0'
-                                            : 'opacity-0 transform translate-y-4'
-                                    }`}>
-                                        <div className="relative">
-                                            <select
-                                                value={roleFilter}
-                                                onChange={(e) => setRoleFilter(e.target.value)}
-                                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer custom-select"
-                                            >
-                                                <option value="all">همه نقش‌ها</option>
-                                                <option value="agency_agent">کارمند آژانس</option>
-                                                <option value="agency_counter">صندوق‌دار</option>
-                                            </select>
-                                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                                <FaUserCheck className="h-4 w-4 text-gray-400" />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Filter Actions */}
-                                <div className={`flex items-center justify-between mt-6 pt-6 border-t border-gray-200 transition-all duration-500 delay-600 ${
-                                    showFilters
-                                        ? 'opacity-100 transform translate-y-0'
-                                        : 'opacity-0 transform translate-y-4'
-                                }`}>
-                                    <button
-                                        onClick={() => {
-                                            setSearchTerm('');
-                                            setStatusFilter('all');
-                                            setRoleFilter('all');
-                                        }}
-                                        className="inline-flex items-center px-6 py-2.5 border border-gray-300 rounded-xl text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors shadow-sm"
-                                    >
-                                        <FaTrash className="h-4 w-4 ml-2" />
-                                        پاک کردن فیلترها
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <AdvancedFilter
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        searchPlaceholder="جستجو در نام، نام کاربری یا ایمیل..."
+                        onReset={resetFilters}
+                        resultCount={filteredStaff.length}
+                        activeCount={activeFilterCount}
+                    >
+                        <FilterSelect
+                            label="وضعیت"
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                            options={statusOptions}
+                            placeholder="همه وضعیت‌ها"
+                            icon={FaCog}
+                        />
+                        <FilterSelect
+                            label="نقش"
+                            value={roleFilter}
+                            onChange={(e) => setRoleFilter(e.target.value)}
+                            options={roleOptions}
+                            placeholder="همه نقش‌ها"
+                            icon={FaUserCheck}
+                        />
+                    </AdvancedFilter>
 
                     {/* Staff Table */}
                     <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
@@ -511,11 +364,11 @@ export default function StaffIndex({ staff, agency }) {
                                 </div>
                                 <h3 className="text-lg font-medium text-gray-900 mb-2">هیچ کارمندی یافت نشد</h3>
                                 <p className="text-gray-500 mb-4">
-                                    {searchTerm || statusFilter !== 'all' || roleFilter !== 'all'
+                                    {searchTerm || statusFilter || roleFilter
                                         ? 'لطفاً فیلترهای جستجو را تغییر دهید'
                                         : 'هنوز هیچ کارمندی اضافه نشده است'}
                                 </p>
-                                {!searchTerm && statusFilter === 'all' && roleFilter === 'all' && (
+                                {!searchTerm && !statusFilter && !roleFilter && (
                                     <Link
                                         href={route('agency.staff.create')}
                                         className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
@@ -527,8 +380,7 @@ export default function StaffIndex({ staff, agency }) {
                             </div>
                         )}
                     </div>
-                </div>
-            </div>
+            </ListPage>
 
             {/* Portal Dropdown */}
             {openDropdown && createPortal(

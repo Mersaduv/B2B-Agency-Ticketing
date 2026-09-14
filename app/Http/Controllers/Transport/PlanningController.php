@@ -26,9 +26,9 @@ class PlanningController extends Controller
             'total_routes' => Route::where('company_id', $companyId)->count(),
             'active_routes' => Route::where('company_id', $companyId)->where('is_active', true)->count(),
             'total_vehicles' => Vehicle::where('company_id', $companyId)->count(),
-            'available_vehicles' => Vehicle::where('company_id', $companyId)->where('is_active', true)->count(),
+            'available_vehicles' => Vehicle::where('company_id', $companyId)->where('status', 'active')->count(),
             'total_drivers' => Driver::where('company_id', $companyId)->count(),
-            'available_drivers' => Driver::where('company_id', $companyId)->where('is_active', true)->count(),
+            'available_drivers' => Driver::where('company_id', $companyId)->where('status', 'active')->count(),
             'scheduled_trips' => Trip::where('company_id', $companyId)
                 ->where('departure_date', '>=', Carbon::today())
                 ->count(),
@@ -40,31 +40,44 @@ class PlanningController extends Controller
         // Get upcoming trips
         $upcomingTrips = Trip::where('company_id', $companyId)
             ->where('departure_date', '>=', Carbon::today())
-            ->with(['route', 'vehicle', 'driver'])
+            ->with(['route.originCity', 'route.destinationCity', 'vehicle', 'driver'])
             ->orderBy('departure_date')
             ->orderBy('departure_time')
             ->take(10)
             ->get();
 
-        // Get route performance
         $routePerformance = Route::where('company_id', $companyId)
+            ->with(['originCity', 'destinationCity'])
             ->withCount(['trips', 'bookings'])
-            ->with(['trips' => function($query) {
-                $query->where('departure_date', '>=', Carbon::today()->subDays(30));
-            }])
+            ->with([
+                'trips' => function ($query) {
+                    $query->where('departure_date', '>=', Carbon::today()->subDays(30));
+                },
+                'bookings' => function ($query) {
+                    $query->where('bookings.status', '!=', 'cancelled');
+                },
+            ])
             ->get()
-            ->map(function($route) {
-                $route->occupancy_rate = $route->trips->avg('occupancy_percentage') ?? 0;
-                $route->revenue = $route->bookings->sum('total_amount');
+            ->map(function ($route) {
+                $route->occupancy_rate = $route->trips->avg(function ($trip) {
+                    if ($trip->total_seats <= 0) {
+                        return 0;
+                    }
+
+                    return (($trip->total_seats - $trip->available_seats) / $trip->total_seats) * 100;
+                }) ?? 0;
+                $route->revenue = $route->bookings->sum('final_amount');
+
                 return $route;
             })
             ->sortByDesc('revenue')
-            ->take(5);
+            ->take(5)
+            ->values();
 
         return Inertia::render('Transport/Planning/Index', [
             'stats' => $stats,
-            'upcoming_trips' => $upcomingTrips,
-            'route_performance' => $routePerformance
+            'upcomingTrips' => $upcomingTrips,
+            'routePerformance' => $routePerformance
         ]);
     }
 
@@ -76,7 +89,7 @@ class PlanningController extends Controller
         $companyId = auth()->user()->company_id;
 
         $routes = Route::where('company_id', $companyId)
-            ->with(['trips' => function($query) {
+            ->with(['originCity', 'destinationCity', 'trips' => function ($query) {
                 $query->where('departure_date', '>=', Carbon::today());
             }])
             ->get()
@@ -152,12 +165,12 @@ class PlanningController extends Controller
             $date = Carbon::today()->addDays($i);
 
             $trips = Trip::where('company_id', $companyId)
-                ->where('departure_date', $date)
-                ->where('status', 'published')
-                ->with(['vehicle', 'bookings'])
+                ->whereDate('departure_date', $date)
+                ->whereIn('status', ['scheduled', 'published', 'active', 'draft'])
+                ->with(['bookings'])
                 ->get();
 
-            $totalCapacity = $trips->sum('max_capacity');
+            $totalCapacity = $trips->sum('total_seats');
             $totalBookings = $trips->sum(function($trip) {
                 return $trip->bookings->count();
             });
@@ -176,11 +189,11 @@ class PlanningController extends Controller
             ->with(['trips' => function($query) {
                 $query->where('departure_date', '>=', Carbon::today())
                       ->where('departure_date', '<=', Carbon::today()->addDays(7))
-                      ->where('status', 'published');
+                      ->whereIn('status', ['scheduled', 'published', 'active', 'draft']);
             }])
             ->get()
             ->map(function($route) {
-                $totalCapacity = $route->trips->sum('max_capacity');
+                $totalCapacity = $route->trips->sum('total_seats');
                 $totalBookings = $route->trips->sum(function($trip) {
                     return $trip->bookings->count();
                 });
@@ -208,11 +221,12 @@ class PlanningController extends Controller
         for ($i = 29; $i >= 0; $i--) {
             $date = Carbon::today()->subDays($i);
 
-            $revenue = Booking::whereHas('trip', function($query) use ($companyId) {
+            $revenue = Booking::whereHas('trip', function ($query) use ($companyId) {
                 $query->where('company_id', $companyId);
             })
             ->whereDate('created_at', $date)
-            ->sum('total_amount');
+            ->where('status', '!=', 'cancelled')
+            ->sum('final_amount');
 
             $bookings = Booking::whereHas('trip', function($query) use ($companyId) {
                 $query->where('company_id', $companyId);
@@ -230,18 +244,22 @@ class PlanningController extends Controller
 
         // Get route revenue
         $routeRevenue = Route::where('company_id', $companyId)
-            ->with(['bookings' => function($query) {
-                $query->where('created_at', '>=', Carbon::today()->subDays(30));
+            ->with(['originCity', 'destinationCity'])
+            ->with(['bookings' => function ($query) {
+                $query->where('bookings.created_at', '>=', Carbon::today()->subDays(30))
+                    ->where('bookings.status', '!=', 'cancelled');
             }])
             ->get()
-            ->map(function($route) {
-                $route->revenue = $route->bookings->sum('total_amount');
+            ->map(function ($route) {
+                $route->revenue = $route->bookings->sum('final_amount');
                 $route->bookings_count = $route->bookings->count();
                 $route->average_ticket = $route->bookings_count > 0 ? $route->revenue / $route->bookings_count : 0;
+
                 return $route;
             })
             ->sortByDesc('revenue')
-            ->take(10);
+            ->take(10)
+            ->values();
 
         return Inertia::render('Transport/Planning/Revenue', [
             'revenue_data' => $revenueData,

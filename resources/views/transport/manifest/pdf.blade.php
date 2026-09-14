@@ -39,10 +39,13 @@
         }
 
         .section-title {
-            font-size: 13px;
+            font-size: 11px;
             font-weight: bold;
-            margin: 16px 0 8px;
-            color: #0f172a;
+            margin: 14px 0 8px;
+            padding: 6px 8px;
+            background: #0f172a;
+            color: #fff;
+            border-radius: 3px;
         }
 
         table {
@@ -149,18 +152,16 @@
     </style>
 </head>
 <body>
-    @vite('resources/js/Transport/manifestPrint.js')
     @php
         $meta = $meta ?? [];
         $seatSummary = $seatSummary ?? ['total_seats' => 0, 'occupied_seats' => 0, 'available_seats' => 0];
         $stats = $stats ?? ['total' => 0, 'confirmed' => 0, 'pending' => 0, 'cancelled' => 0, 'revenue' => 0];
+        $driverLabel = filled($meta['driver_name'] ?? null) && ($meta['driver_name'] !== 'نامشخص')
+            ? $meta['driver_name']
+            : 'Unknown';
     @endphp
 
-    <div class="wrapper"
-         data-manifest-meta
-         data-generated-at="{{ $meta['generated_at_raw'] ?? '' }}"
-         data-departure-date="{{ $meta['departure_date_raw'] ?? '' }}"
-         data-departure-time="{{ $meta['departure_time_raw'] ?? '' }}">
+    <div class="wrapper">
         <h1>Trip Manifest</h1>
 
         <table class="info-table" style="margin-top: 14px;">
@@ -168,19 +169,19 @@
                 <th>Trip Code</th>
                 <td>{{ $trip->trip_code ?? $trip->id }}</td>
                 <th>Report Generated At</th>
-                <td style="text-align: center;" dir="rtl" data-manifest-field="generated_at">{{ $meta['generated_at_label'] ?? 'Unknown' }}</td>
+                <td>{{ $meta['generated_at_label'] ?? 'Unknown' }}</td>
             </tr>
             <tr>
                 <th>Transport Company</th>
                 <td>{{ $trip->company->name ?? 'Unknown' }}</td>
                 <th>Route</th>
-                <td>{{ ($meta['origin_name'] ?? 'Unknown') . ' به ' . ($meta['destination_name'] ?? 'Unknown') }}</td>
+                <td>{{ ($meta['origin_name'] ?? 'Unknown') . ' → ' . ($meta['destination_name'] ?? 'Unknown') }}</td>
             </tr>
-            <tr dir="rtl">
+            <tr>
                 <th>Departure Date</th>
-                <td style="text-align: center;" dir="rtl" data-manifest-field="departure_date">{{ $meta['departure_date_label'] ?? 'Unknown' }}</td>
+                <td>{{ $meta['departure_date_label'] ?? 'Unknown' }}</td>
                 <th>Departure Time</th>
-                <td style="text-align: center;" dir="rtl" data-manifest-field="departure_time">{{ $meta['departure_time_label'] ?? 'Unknown' }}</td>
+                <td>{{ $meta['departure_time_label'] ?? 'Unknown' }}</td>
             </tr>
             <tr>
                 <th>Vehicle Type</th>
@@ -190,7 +191,7 @@
             </tr>
             <tr>
                 <th>Driver Name</th>
-                <td>{{ $meta['driver_name'] ?? 'Unknown' }}</td>
+                <td>{{ $driverLabel }}</td>
                 <th>Total Seats</th>
                 <td>{{ $seatSummary['total_seats'] ?? 0 }}</td>
             </tr>

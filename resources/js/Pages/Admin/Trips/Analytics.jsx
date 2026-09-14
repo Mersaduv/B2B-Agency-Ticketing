@@ -1,274 +1,295 @@
 import React, { useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import BackButton from '@/Components/BackButton';
-import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
-import { Button } from '@/Components/ui/button';
-import { Input } from '@/Components/ui/input';
-import { Label } from '@/Components/ui/label';
-import { Badge } from '@/Components/ui/badge';
 import {
-    ArrowLeft,
-    Calendar,
-    TrendingUp,
-    TrendingDown,
-    DollarSign,
-    Users,
-    Bus,
-    BarChart3,
-    Download,
-    Filter,
-    RefreshCw
-} from 'lucide-react';
+    FaBus,
+    FaCalendarAlt,
+    FaChartLine,
+    FaChartBar,
+    FaDollarSign,
+    FaUsers,
+    FaDownload,
+} from 'react-icons/fa';
+import PageActionButton from '@/Components/PageActionButton';
+import { formatCurrency, formatDate, formatNumber } from '@/Utils/formatters';
 
-export default function AdminTripAnalytics({ stats, revenueByCompany, tripsByRoute, dailyRevenue, filters }) {
+export default function AdminTripAnalytics({
+    stats = {},
+    revenueByCompany = [],
+    tripsByRoute = [],
+    dailyRevenue = [],
+    filters = {},
+}) {
     const [dateFrom, setDateFrom] = useState(filters.date_from || '');
     const [dateTo, setDateTo] = useState(filters.date_to || '');
 
     const handleDateFilter = () => {
         router.get('/admin/trips/analytics', {
-            date_from: dateFrom,
-            date_to: dateTo,
+            date_from: dateFrom || undefined,
+            date_to: dateTo || undefined,
+        }, {
+            preserveState: true,
+            replace: true,
         });
     };
 
-    const formatCurrency = (amount) => {
-        return new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency: 'AFN',
-            minimumFractionDigits: 0,
-        }).format(amount);
+    const resetDates = () => {
+        setDateFrom('');
+        setDateTo('');
+        router.get('/admin/trips/analytics', {}, {
+            preserveState: true,
+            replace: true,
+        });
     };
 
-    const formatDate = (date) => {
-        return new Date(date).toLocaleDateString('fa-IR');
-    };
+    const exportUrl = (() => {
+        const params = new URLSearchParams();
+        if (dateFrom) params.set('date_from', dateFrom);
+        if (dateTo) params.set('date_to', dateTo);
+        const query = params.toString();
+        return route('admin.trips.analytics.export') + (query ? `?${query}` : '');
+    })();
 
-    const formatNumber = (number) => {
-        return new Intl.NumberFormat('fa-IR').format(number);
-    };
+    const summaryCards = [
+        {
+            title: 'کل سفرها',
+            value: formatNumber(stats.total_trips ?? 0),
+            icon: FaBus,
+            bg: 'bg-blue-100',
+            color: 'text-blue-700',
+        },
+        {
+            title: 'سفرهای فعال',
+            value: formatNumber(stats.active_trips ?? 0),
+            icon: FaChartLine,
+            bg: 'bg-green-100',
+            color: 'text-green-700',
+        },
+        {
+            title: 'تکمیل‌شده',
+            value: formatNumber(stats.completed_trips ?? 0),
+            icon: FaCalendarAlt,
+            bg: 'bg-amber-100',
+            color: 'text-amber-700',
+        },
+        {
+            title: 'کل درآمد',
+            value: formatCurrency(stats.total_revenue ?? 0),
+            icon: FaDollarSign,
+            bg: 'bg-emerald-100',
+            color: 'text-emerald-700',
+        },
+        {
+            title: 'کل رزروها',
+            value: formatNumber(stats.total_bookings ?? 0),
+            icon: FaUsers,
+            bg: 'bg-indigo-100',
+            color: 'text-indigo-700',
+        },
+    ];
 
     return (
         <AdminLayout>
             <Head title="گزارشات سفرها" />
 
-            <div className="space-y-6">
-                {/* Header */}
-                <div className="flex justify-between items-center">
-                    <div className="flex items-center space-x-4">
-                        <BackButton
-                            href="/admin/trips"
-                            label="بازگشت به سفرها"
-                        />
-                        <div>
-                            <h1 className="text-3xl font-bold text-gray-900">گزارشات سفرها</h1>
-                            <p className="text-gray-600 mt-1">آمار و تحلیل عملکرد سفرها</p>
+            <div className="min-h-screen bg-gray-50">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6" dir="rtl">
+                    <div className="mb-6 sm:mb-8">
+                        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white rounded-2xl shadow-lg border border-gray-200 px-6 sm:px-8 py-6">
+                            <div className="flex items-start gap-4">
+                                <BackButton href="/admin/trips" />
+                                <div>
+                                    <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">گزارشات سفرها</h1>
+                                    <p className="mt-1 text-sm sm:text-base text-gray-600">
+                                        آمار و تحلیل عملکرد سفرها در بازه زمانی انتخابی
+                                    </p>
+                                </div>
+                            </div>
+                            <PageActionButton href={exportUrl} icon={FaDownload} variant="secondary" native>
+                                خروجی اکسل
+                            </PageActionButton>
                         </div>
                     </div>
-                    <div className="flex space-x-2">
-                        <Button variant="outline">
-                            <Download className="w-4 h-4 mr-2" />
-                            خروجی
-                        </Button>
-                    </div>
-                </div>
 
-                {/* Date Filter */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center">
-                            <Filter className="w-5 h-5 mr-2" />
-                            فیلتر تاریخ
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="flex items-center space-x-4">
-                            <div className="space-y-2">
-                                <Label htmlFor="date_from">از تاریخ</Label>
-                                <Input
-                                    id="date_from"
+                    <div className="mb-6 bg-white rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6">
+                        <h2 className="text-sm font-semibold text-gray-900 mb-4">فیلتر بازه زمانی</h2>
+                        <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+                            <div className="flex-1 space-y-1.5">
+                                <label className="block text-xs font-medium text-gray-600">از تاریخ</label>
+                                <input
                                     type="date"
                                     value={dateFrom}
                                     onChange={(e) => setDateFrom(e.target.value)}
+                                    className="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                 />
                             </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="date_to">تا تاریخ</Label>
-                                <Input
-                                    id="date_to"
+                            <div className="flex-1 space-y-1.5">
+                                <label className="block text-xs font-medium text-gray-600">تا تاریخ</label>
+                                <input
                                     type="date"
                                     value={dateTo}
                                     onChange={(e) => setDateTo(e.target.value)}
+                                    className="w-full border border-gray-300 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                 />
                             </div>
-                            <div className="flex items-end">
-                                <Button onClick={handleDateFilter}>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={handleDateFilter}
+                                    className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors"
+                                >
                                     اعمال فیلتر
-                                </Button>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={resetDates}
+                                    className="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 text-sm font-medium hover:bg-gray-200 transition-colors"
+                                >
+                                    پاک کردن
+                                </button>
                             </div>
                         </div>
-                    </CardContent>
-                </Card>
+                    </div>
 
-                {/* Overall Statistics */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <div className="p-2 bg-blue-100 rounded-lg">
-                                    <Bus className="w-6 h-6 text-blue-600" />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4 mb-6">
+                        {summaryCards.map((card) => {
+                            const Icon = card.icon;
+                            return (
+                                <div
+                                    key={card.title}
+                                    className="bg-white rounded-2xl shadow-sm border border-gray-200 p-5"
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <div className={`p-2.5 rounded-xl ${card.bg}`}>
+                                            <Icon className={`w-5 h-5 ${card.color}`} />
+                                        </div>
+                                        <div>
+                                            <p className="text-xs font-medium text-gray-500">{card.title}</p>
+                                            <p className="text-xl font-bold text-gray-900 tabular-nums mt-0.5">
+                                                {card.value}
+                                            </p>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">کل سفرها</p>
-                                    <p className="text-2xl font-bold text-gray-900">{formatNumber(stats.total_trips)}</p>
-                                </div>
+                            );
+                        })}
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                        <div className="bg-white rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
+                            <div className="px-6 py-4 border-b border-gray-100">
+                                <h2 className="text-lg font-semibold text-gray-900">درآمد بر اساس شرکت</h2>
                             </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <div className="p-2 bg-green-100 rounded-lg">
-                                    <TrendingUp className="w-6 h-6 text-green-600" />
-                                </div>
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">سفرهای فعال</p>
-                                    <p className="text-2xl font-bold text-gray-900">{formatNumber(stats.active_trips)}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <div className="p-2 bg-yellow-100 rounded-lg">
-                                    <Calendar className="w-6 h-6 text-yellow-600" />
-                                </div>
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">تکمیل شده</p>
-                                    <p className="text-2xl font-bold text-gray-900">{formatNumber(stats.completed_trips)}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <div className="p-2 bg-purple-100 rounded-lg">
-                                    <DollarSign className="w-6 h-6 text-purple-600" />
-                                </div>
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">کل درآمد</p>
-                                    <p className="text-2xl font-bold text-gray-900">{formatCurrency(stats.total_revenue)}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardContent className="p-6">
-                            <div className="flex items-center">
-                                <div className="p-2 bg-indigo-100 rounded-lg">
-                                    <Users className="w-6 h-6 text-indigo-600" />
-                                </div>
-                                <div className="ml-4">
-                                    <p className="text-sm font-medium text-gray-600">کل رزروها</p>
-                                    <p className="text-2xl font-bold text-gray-900">{formatNumber(stats.total_bookings)}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    {/* Revenue by Company */}
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>درآمد بر اساس شرکت</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-4">
-                                {revenueByCompany.map((company, index) => (
-                                    <div key={index} className="flex items-center justify-between">
-                                        <div className="flex items-center space-x-3">
-                                            <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                                                <span className="text-sm font-medium text-blue-600">{index + 1}</span>
+                            <div className="p-5 space-y-3">
+                                {revenueByCompany.length > 0 ? (
+                                    revenueByCompany.map((company, index) => (
+                                        <div
+                                            key={company.id || index}
+                                            className="flex items-center justify-between gap-3 p-3 rounded-xl border border-gray-100 bg-gray-50/50"
+                                        >
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <div className="w-8 h-8 shrink-0 bg-blue-100 rounded-full flex items-center justify-center">
+                                                    <span className="text-sm font-semibold text-blue-700">
+                                                        {index + 1}
+                                                    </span>
+                                                </div>
+                                                <span className="font-medium text-gray-900 truncate">
+                                                    {company.name}
+                                                </span>
                                             </div>
-                                            <span className="font-medium">{company.name}</span>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="font-bold text-gray-900">{formatCurrency(company.revenue)}</p>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    {/* Trips by Route */}
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>سفرها بر اساس مسیر</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-4">
-                                {tripsByRoute.map((route, index) => (
-                                    <div key={index} className="border border-gray-200 rounded-lg p-3">
-                                        <div className="flex items-center justify-between mb-2">
-                                            <span className="font-medium">
-                                                {route.origin} - {route.destination}
+                                            <span className="text-sm font-bold text-gray-900 tabular-nums shrink-0">
+                                                {formatCurrency(company.revenue)}
                                             </span>
-                                            <Badge variant="outline">{route.trip_count} سفر</Badge>
                                         </div>
-                                        <div className="flex items-center justify-between text-sm text-gray-600">
-                                            <span>میانگین قیمت:</span>
-                                            <span>{formatCurrency(route.avg_price)}</span>
-                                        </div>
-                                    </div>
-                                ))}
+                                    ))
+                                ) : (
+                                    <p className="text-sm text-gray-500 text-center py-8">داده‌ای موجود نیست</p>
+                                )}
                             </div>
-                        </CardContent>
-                    </Card>
-                </div>
+                        </div>
 
-                {/* Daily Revenue Trend */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle>روند درآمد روزانه</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="space-y-4">
-                            {dailyRevenue.map((day, index) => (
-                                <div key={index} className="flex items-center justify-between p-3 border border-gray-200 rounded-lg">
-                                    <div className="flex items-center space-x-3">
-                                        <Calendar className="w-4 h-4 text-gray-500" />
-                                        <span className="font-medium">{formatDate(day.departure_date)}</span>
-                                    </div>
-                                    <div className="flex items-center space-x-6">
-                                        <div className="text-center">
-                                            <p className="text-sm text-gray-600">درآمد</p>
-                                            <p className="font-bold text-green-600">{formatCurrency(day.revenue)}</p>
+                        <div className="bg-white rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
+                            <div className="px-6 py-4 border-b border-gray-100">
+                                <h2 className="text-lg font-semibold text-gray-900">سفرها بر اساس مسیر</h2>
+                            </div>
+                            <div className="p-5 space-y-3">
+                                {tripsByRoute.length > 0 ? (
+                                    tripsByRoute.map((route, index) => (
+                                        <div
+                                            key={route.id || index}
+                                            className="rounded-xl border border-gray-100 bg-gray-50/50 p-3"
+                                        >
+                                            <div className="flex items-center justify-between gap-3 mb-2">
+                                                <span className="font-medium text-gray-900">
+                                                    {route.origin} ← {route.destination}
+                                                </span>
+                                                <span className="inline-flex px-2.5 py-1 text-xs font-medium rounded-full bg-blue-100 text-blue-800">
+                                                    {formatNumber(route.trip_count)} سفر
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center justify-between text-sm text-gray-600">
+                                                <span>میانگین قیمت</span>
+                                                <span className="font-semibold tabular-nums text-gray-900">
+                                                    {formatCurrency(route.avg_price)}
+                                                </span>
+                                            </div>
                                         </div>
-                                        <div className="text-center">
-                                            <p className="text-sm text-gray-600">رزروها</p>
-                                            <p className="font-bold text-blue-600">{formatNumber(day.booking_count)}</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
+                                    ))
+                                ) : (
+                                    <p className="text-sm text-gray-500 text-center py-8">داده‌ای موجود نیست</p>
+                                )}
+                            </div>
+                        </div>
+                    </div>
 
-                            {dailyRevenue.length === 0 && (
-                                <div className="text-center py-8">
-                                    <BarChart3 className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                                    <p className="text-gray-500">هیچ داده‌ای برای این بازه زمانی یافت نشد</p>
+                    <div className="bg-white rounded-2xl shadow-lg border border-gray-200 overflow-hidden">
+                        <div className="px-6 py-4 border-b border-gray-100">
+                            <h2 className="text-lg font-semibold text-gray-900">روند درآمد روزانه</h2>
+                        </div>
+                        <div className="p-5 space-y-3">
+                            {dailyRevenue.length > 0 ? (
+                                dailyRevenue.map((day, index) => (
+                                    <div
+                                        key={day.departure_date || index}
+                                        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-xl border border-gray-100 bg-gray-50/50"
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <div className="p-2 bg-white border border-gray-200 rounded-lg">
+                                                <FaCalendarAlt className="w-4 h-4 text-gray-500" />
+                                            </div>
+                                            <span className="font-medium text-gray-900">
+                                                {formatDate(day.departure_date)}
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center gap-6">
+                                            <div className="text-center">
+                                                <p className="text-xs text-gray-500">درآمد</p>
+                                                <p className="font-bold text-green-700 tabular-nums">
+                                                    {formatCurrency(day.revenue)}
+                                                </p>
+                                            </div>
+                                            <div className="text-center">
+                                                <p className="text-xs text-gray-500">رزروها</p>
+                                                <p className="font-bold text-blue-700 tabular-nums">
+                                                    {formatNumber(day.booking_count)}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))
+                            ) : (
+                                <div className="text-center py-12">
+                                    <div className="w-14 h-14 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                                        <FaChartBar className="w-7 h-7 text-gray-400" />
+                                    </div>
+                                    <p className="text-gray-600 font-medium">داده‌ای برای این بازه زمانی یافت نشد</p>
+                                    <p className="text-sm text-gray-500 mt-1">بازه تاریخ را تغییر دهید یا فیلتر را پاک کنید</p>
                                 </div>
                             )}
                         </div>
-                    </CardContent>
-                </Card>
+                    </div>
+                </div>
             </div>
         </AdminLayout>
     );

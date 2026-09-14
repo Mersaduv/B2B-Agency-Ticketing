@@ -2,10 +2,17 @@ import { Head, Link, useForm, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FaPlus, FaEdit, FaTrash, FaEye, FaSearch, FaFilter, FaUser, FaBuilding, FaSort, FaSortUp, FaSortDown, FaCog, FaUsers, FaClock, FaCheckCircle, FaExclamationTriangle, FaEllipsisV } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaEye, FaUser, FaBuilding, FaSort, FaSortUp, FaSortDown, FaCog, FaUsers, FaClock, FaCheckCircle, FaExclamationTriangle, FaEllipsisV } from 'react-icons/fa';
 import ModernPagination from '@/Components/ModernPagination';
 import SkeletonLoader from '@/Components/SkeletonLoader';
 import UsersTableSkeleton from '@/Components/UsersTableSkeleton';
+import AdvancedFilter from '@/Components/AdvancedFilter';
+import FilterSelect from '@/Components/FilterSelect';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
+import PageActionButton from '@/Components/PageActionButton';
 import { useAlert, AlertContainer } from '@/Components/Alert';
 
 export default function UsersIndex({ users, stats, agencies, roles }) {
@@ -15,7 +22,6 @@ export default function UsersIndex({ users, stats, agencies, roles }) {
     const [roleFilter, setRoleFilter] = useState('all');
     const [sortBy, setSortBy] = useState('created_at');
     const [sortOrder, setSortOrder] = useState('desc');
-    const [showFilters, setShowFilters] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [openDropdown, setOpenDropdown] = useState(null);
     const [dropdownPosition, setDropdownPosition] = useState({ x: 0, y: 0, width: 0 });
@@ -30,6 +36,12 @@ export default function UsersIndex({ users, stats, agencies, roles }) {
 
     // Alert system
     const { alerts, showErrorModal, showSuccessModal, hideAlert } = useAlert();
+
+    const activeFilterCount = [
+        statusFilter !== 'all' ? statusFilter : '',
+        agencyFilter !== 'all' ? agencyFilter : '',
+        roleFilter !== 'all' ? roleFilter : '',
+    ].filter(Boolean).length;
 
     // Apply filters function
     const applyFilters = () => {
@@ -69,6 +81,12 @@ export default function UsersIndex({ users, stats, agencies, roles }) {
 
         return () => clearTimeout(timeoutId);
     }, [searchTerm, statusFilter, agencyFilter, roleFilter, sortBy, sortOrder]);
+
+    const resetFilters = () => {
+        setStatusFilter('all');
+        setAgencyFilter('all');
+        setRoleFilter('all');
+    };
 
     const calculateDropdownPosition = (buttonElement) => {
         if (!buttonElement) return { x: 0, y: 0, width: 0, direction: 'bottom' };
@@ -269,270 +287,62 @@ export default function UsersIndex({ users, stats, agencies, roles }) {
         <AdminLayout>
             <Head title="مدیریت کاربران" />
 
-            <div className="">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    {/* Header */}
-                    <div className="mb-8">
-                        <div className="flex items-center justify-between bg-white px-8 py-6 rounded-2xl shadow-lg border border-gray-200 ">
-                            <div className="">
-                                <div>
-                                <h1 className="text-3xl font-bold text-gray-900">مدیریت کاربران</h1>
-                                    <p className="mt-2 text-gray-600">مدیریت و نظارت بر کاربران سیستم</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center space-x-3 space-x-reverse ">
-                                <Link
-                                    href="/admin/users/create"
-                                    className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-                                >
-                                    <FaPlus className="w-4 h-4 ml-2" />
-                                    افزودن کاربر
-                                </Link>
-                            </div>
-                        </div>
-                    </div>
+            <ListPage>
+                <ListPageHeader
+                    title="مدیریت کاربران"
+                    description="مدیریت و نظارت بر کاربران سیستم"
+                    actions={
+                        <PageActionButton href="/admin/users/create" icon={FaPlus}>
+                            افزودن کاربر
+                        </PageActionButton>
+                    }
+                />
 
-                    {/* Stats Cards */}
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="p-3 bg-blue-100 rounded-lg">
-                                    <FaUsers className="h-6 w-6 text-blue-600" />
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-600">کل کاربران</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="p-3 bg-green-100 rounded-lg">
-                                    <FaCheckCircle className="h-6 w-6 text-green-600" />
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-600">فعال</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.active}</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="p-3 bg-gray-100 rounded-lg">
-                                    <FaClock className="h-6 w-6 text-gray-600" />
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-600">غیرفعال</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.inactive}</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                            <div className="flex items-center">
-                                <div className="p-3 bg-yellow-100 rounded-lg">
-                                    <FaExclamationTriangle className="h-6 w-6 text-yellow-600" />
-                                </div>
-                                <div className="mr-4">
-                                    <p className="text-sm font-medium text-gray-600">معلق</p>
-                                    <p className="text-2xl font-bold text-gray-900">{stats.suspended}</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Filter Toggle Button */}
-                    {!showFilters && (
-                        <div className="mb-6 w-full">
-                            <button
-                                onClick={() => setShowFilters(true)}
-                                className="inline-flex w-full items-center px-6 py-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl hover:from-blue-100 hover:to-indigo-100 hover:border-blue-300 transition-all duration-300 shadow-sm hover:shadow-md"
-                            >
-                                <div className="p-2 bg-blue-100 rounded-lg ml-3">
-                                    <FaFilter className="h-5 w-5 text-blue-600" />
-                                </div>
-                                <div className="text-right">
-                                    <div className="text-sm font-semibold text-gray-900">فیلترها</div>
-                                </div>
-                            </button>
-                        </div>
-                    )}
+                <StatsGrid>
+                    <StatCard title="کل کاربران" value={stats.total} icon={FaUsers} color="blue" />
+                    <StatCard title="فعال" value={stats.active} icon={FaCheckCircle} color="green" />
+                    <StatCard title="غیرفعال" value={stats.inactive} icon={FaClock} color="gray" />
+                    <StatCard title="معلق" value={stats.suspended} icon={FaExclamationTriangle} color="yellow" />
+                </StatsGrid>
 
                     {/* Advanced Filters */}
-                    <div className={`transition-all duration-700 ease-in-out overflow-hidden ${
-                        showFilters
-                            ? 'max-h-screen opacity-100 mb-6 transform scale-100'
-                            : 'max-h-0 opacity-0 mb-0 transform scale-95'
-                    }`}>
-                        <div className="bg-gradient-to-br from-gray-50 to-blue-50 rounded-2xl border border-gray-200 shadow-lg overflow-hidden transform transition-all duration-500">
-                            {/* Filter Header */}
-                            <div className="bg-white px-6 py-4 border-b border-gray-100">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center space-x-3 space-x-reverse">
-                                        <div className="p-2 bg-blue-100 rounded-lg">
-                                            <FaFilter className="h-5 w-5 text-blue-600" />
-                                        </div>
-                                        <div>
-                                            <h3 className="text-lg font-semibold text-gray-900">فیلترهای پیشرفته</h3>
-                                        </div>
-                                    </div>
-                                    <button
-                                        onClick={() => setShowFilters(!showFilters)}
-                                        className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                                        title={showFilters ? 'بستن فیلترها' : 'باز کردن فیلترها'}
-                                    >
-                                        <FaCog className={`h-4 w-4 transition-transform duration-300 ${showFilters ? 'rotate-45' : 'rotate-0'}`} />
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* Filter Content */}
-                            <div className={`p-6 transition-all duration-500 delay-200 ${
-                                showFilters
-                                    ? 'opacity-100 transform translate-y-0 scale-100'
-                                    : 'opacity-0 transform -translate-y-8 scale-95'
-                            }`}>
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                                    {/* Search Field */}
-                                    <div className={`space-y-2 transition-all duration-500 delay-300 ${
-                                        showFilters
-                                            ? 'opacity-100 transform translate-y-0'
-                                            : 'opacity-0 transform translate-y-4'
-                                    }`}>
-                                        <div className="relative group">
-                                            <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
-                                                <FaSearch className="h-4 w-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
-                                            </div>
-                            <input
-                                type="text"
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                onKeyPress={(e) => e.key === 'Enter' && applyFilters()}
-                                placeholder="نام، ایمیل یا نام کامل..."
-                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400"
-                            />
-                                        </div>
-                                    </div>
-
-                                    {/* Status Filter */}
-                                    <div className={`space-y-2 transition-all duration-500 delay-400 ${
-                                        showFilters
-                                            ? 'opacity-100 transform translate-y-0'
-                                            : 'opacity-0 transform translate-y-4'
-                                    }`}>
-                                        <div className="relative">
-                                            <select
-                                                value={statusFilter}
-                                                onChange={(e) => setStatusFilter(e.target.value)}
-                                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer custom-select"
-                                            >
-                                                <option value="all">همه وضعیت‌ها</option>
-                                                <option value="active"> فعال</option>
-                                                <option value="inactive"> غیرفعال</option>
-                                                <option value="suspended"> معلق</option>
-                                            </select>
-                                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                                <FaCog className="h-4 w-4 text-gray-400" />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Agency Filter */}
-                                    <div className={`space-y-2 transition-all duration-500 delay-500 ${
-                                        showFilters
-                                            ? 'opacity-100 transform translate-y-0'
-                                            : 'opacity-0 transform translate-y-4'
-                                    }`}>
-                                        <div className="relative">
-                                            <select
-                                                value={agencyFilter}
-                                                onChange={(e) => setAgencyFilter(e.target.value)}
-                                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer custom-select"
-                                            >
-                                                <option value="all">همه آژانس‌ها</option>
-                                                {agencies.map(agency => (
-                                                    <option key={agency.id} value={agency.id}>
-                                                        🏢 {agency.name}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                                <FaBuilding className="h-4 w-4 text-gray-400" />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Role Filter */}
-                                    <div className={`space-y-2 transition-all duration-500 delay-600 ${
-                                        showFilters
-                                            ? 'opacity-100 transform translate-y-0'
-                                            : 'opacity-0 transform translate-y-4'
-                                    }`}>
-                                        <div className="relative">
-                                            <select
-                                                value={roleFilter}
-                                                onChange={(e) => setRoleFilter(e.target.value)}
-                                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer custom-select"
-                                            >
-                                                <option value="all">همه نقش‌ها</option>
-                                                {roles.map(role => (
-                                                    <option key={role.id} value={role.id}>
-                                                        👤 {role.display_name}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                                <FaUser className="h-4 w-4 text-gray-400" />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Filter Actions */}
-                                <div className={`flex items-center justify-between mt-6 pt-6 border-t border-gray-200 transition-all duration-500 delay-700 ${
-                                    showFilters
-                                        ? 'opacity-100 transform translate-y-0'
-                                        : 'opacity-0 transform translate-y-4'
-                                }`}>
-                    <div className="flex items-center space-x-4 space-x-reverse">
-                        <button
-                            onClick={() => {
-                                setSearchTerm('');
-                                setStatusFilter('all');
-                                setAgencyFilter('all');
-                                setRoleFilter('all');
-                                setSortBy('created_at');
-                                setSortOrder('desc');
-                            }}
-                            className="inline-flex items-center px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors duration-200"
-                        >
-                            <FaCog className="w-4 h-4 ml-2 rotate-180" />
-                            پاک کردن همه
-                        </button>
-
-                        {/* <button
-                            onClick={applyFilters}
-                            className="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors duration-200"
-                        >
-                            <FaFilter className="w-4 h-4 ml-2" />
-                            اعمال فیلتر
-                        </button> */}
-                    </div>
-
-                                    <div className="flex items-center space-x-4 space-x-reverse">
-                                        <div className="flex items-center space-x-2 space-x-reverse">
-                                            <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
-                                            <span className="text-sm font-medium text-gray-700">
-                                                {users.total || 0} نتیجه یافت شد
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <AdvancedFilter
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        searchPlaceholder="نام، ایمیل یا نام کامل..."
+                        onReset={resetFilters}
+                        resultCount={users.total || 0}
+                        activeCount={activeFilterCount}
+                    >
+                        <FilterSelect
+                            label="وضعیت"
+                            value={statusFilter === 'all' ? '' : statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value || 'all')}
+                            options={[
+                                { value: 'active', label: 'فعال' },
+                                { value: 'inactive', label: 'غیرفعال' },
+                                { value: 'suspended', label: 'معلق' },
+                            ]}
+                            placeholder="همه وضعیت‌ها"
+                            icon={FaCog}
+                        />
+                        <FilterSelect
+                            label="آژانس"
+                            value={agencyFilter === 'all' ? '' : agencyFilter}
+                            onChange={(e) => setAgencyFilter(e.target.value || 'all')}
+                            options={agencies.map(agency => ({ value: agency.id, label: agency.name }))}
+                            placeholder="همه آژانس‌ها"
+                            icon={FaBuilding}
+                        />
+                        <FilterSelect
+                            label="نقش"
+                            value={roleFilter === 'all' ? '' : roleFilter}
+                            onChange={(e) => setRoleFilter(e.target.value || 'all')}
+                            options={roles.map(role => ({ value: role.id, label: role.display_name }))}
+                            placeholder="همه نقش‌ها"
+                            icon={FaUser}
+                        />
+                    </AdvancedFilter>
 
                     {/* Users Table */}
                     <div className="bg-white rounded-2xl shadow-lg border border-gray-200 relative overflow-hidden">
@@ -930,8 +740,7 @@ export default function UsersIndex({ users, stats, agencies, roles }) {
                             onPageChange={() => setIsLoading(true)}
                         />
                     </div>
-                </div>
-            </div>
+            </ListPage>
 
             {/* Portal Dropdown */}
             {openDropdown && createPortal(

@@ -7,8 +7,8 @@ use App\Models\TripSchedule;
 use App\Models\Route;
 use App\Models\VehicleType;
 use App\Models\Terminal;
-use App\Models\City;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class TripScheduleController extends Controller
@@ -35,64 +35,17 @@ class TripScheduleController extends Controller
 
     public function create()
     {
-        $companyId = auth()->user()->company_id;
-
-        $routes = Route::where('company_id', $companyId)
-            ->with(['originCity', 'destinationCity'])
-            ->active()
-            ->get();
-
-        $vehicleTypes = VehicleType::active()->get();
-
-        $cities = City::active()->get();
-
-        $terminals = Terminal::with('city')
-            ->active()
-            ->get();
-
-        return Inertia::render('Transport/Schedules/Create', [
-            'routes' => $routes,
-            'vehicleTypes' => $vehicleTypes,
-            'cities' => $cities,
-            'terminals' => $terminals
-        ]);
+        return Inertia::render('Transport/Schedules/Create', $this->formOptions());
     }
 
     public function store(Request $request)
     {
-        $request->validate([
-            'route_id' => 'required|exists:routes,id',
-            'vehicle_type_id' => 'required|exists:vehicle_types,id',
-            'departure_terminal_id' => 'required|exists:terminals,id',
-            'arrival_terminal_id' => 'required|exists:terminals,id',
-            'departure_time' => 'required|date_format:H:i',
-            'arrival_estimated_time' => 'nullable|date_format:H:i',
-            'days_of_week' => 'required|array|min:1',
-            'days_of_week.*' => 'integer|between:0,6',
-            'recurrence_type' => 'required|in:daily,weekly,custom',
-            'base_price' => 'required|numeric|min:0',
-            'commission_percent' => 'nullable|numeric|min:0|max:100',
-            'notes' => 'nullable|string|max:1000',
-            'valid_from' => 'nullable|date',
-            'valid_until' => 'nullable|date|after:valid_from'
-        ]);
+        $data = $this->validatedSchedule($request);
 
-        $schedule = TripSchedule::create([
+        TripSchedule::create(array_merge($data, [
             'operator_id' => auth()->user()->company_id,
-            'route_id' => $request->route_id,
-            'vehicle_type_id' => $request->vehicle_type_id,
-            'departure_terminal_id' => $request->departure_terminal_id,
-            'arrival_terminal_id' => $request->arrival_terminal_id,
-            'departure_time' => $request->departure_time,
-            'arrival_estimated_time' => $request->arrival_estimated_time,
-            'days_of_week' => $request->days_of_week,
-            'recurrence_type' => $request->recurrence_type,
-            'base_price' => $request->base_price,
-            'commission_percent' => $request->commission_percent ?? 0,
-            'notes' => $request->notes,
-            'valid_from' => $request->valid_from,
-            'valid_until' => $request->valid_until
-        ]);
+            'is_active' => true,
+        ]));
 
         return redirect()->route('transport.schedules.index')
             ->with('success', 'برنامه سفر با موفقیت ایجاد شد.');
@@ -100,42 +53,29 @@ class TripScheduleController extends Controller
 
     public function show(TripSchedule $schedule)
     {
+        $this->authorizeCompany($schedule);
+
         $schedule->load([
             'route.originCity',
             'route.destinationCity',
             'vehicleType',
             'departureTerminal.city',
             'arrivalTerminal.city',
-            'generatedTrips' => function($query) {
-                $query->orderBy('departure_date', 'desc')->limit(10);
+            'generatedTrips' => function ($query) {
+                $query->with(['route.originCity', 'route.destinationCity'])
+                    ->orderBy('departure_date', 'desc')
+                    ->limit(20);
             }
         ]);
 
         return Inertia::render('Transport/Schedules/Show', [
-            'schedule' => $schedule
+            'schedule' => $schedule,
         ]);
     }
 
     public function edit(TripSchedule $schedule)
     {
-        $companyId = auth()->user()->company_id;
-
-        if ($schedule->operator_id !== $companyId) {
-            abort(403, 'شما دسترسی به این برنامه ندارید.');
-        }
-
-        $routes = Route::where('company_id', $companyId)
-            ->with(['originCity', 'destinationCity'])
-            ->active()
-            ->get();
-
-        $vehicleTypes = VehicleType::active()->get();
-
-        $cities = City::active()->get();
-
-        $terminals = Terminal::with('city')
-            ->active()
-            ->get();
+        $this->authorizeCompany($schedule);
 
         $schedule->load([
             'route.originCity',
@@ -145,57 +85,19 @@ class TripScheduleController extends Controller
             'arrivalTerminal.city'
         ]);
 
-        return Inertia::render('Transport/Schedules/Edit', [
+        $schedule->departure_time = $this->normalizeTime($schedule->departure_time);
+        $schedule->arrival_estimated_time = $this->normalizeTime($schedule->arrival_estimated_time);
+
+        return Inertia::render('Transport/Schedules/Edit', array_merge($this->formOptions(), [
             'schedule' => $schedule,
-            'routes' => $routes,
-            'vehicleTypes' => $vehicleTypes,
-            'cities' => $cities,
-            'terminals' => $terminals
-        ]);
+        ]));
     }
 
     public function update(Request $request, TripSchedule $schedule)
     {
-        $companyId = auth()->user()->company_id;
+        $this->authorizeCompany($schedule);
 
-        if ($schedule->operator_id !== $companyId) {
-            abort(403, 'شما دسترسی به این برنامه ندارید.');
-        }
-
-        $request->validate([
-            'route_id' => 'required|exists:routes,id',
-            'vehicle_type_id' => 'required|exists:vehicle_types,id',
-            'departure_terminal_id' => 'required|exists:terminals,id',
-            'arrival_terminal_id' => 'required|exists:terminals,id',
-            'departure_time' => 'required|date_format:H:i',
-            'arrival_estimated_time' => 'nullable|date_format:H:i',
-            'days_of_week' => 'required|array|min:1',
-            'days_of_week.*' => 'integer|between:0,6',
-            'recurrence_type' => 'required|in:daily,weekly,custom',
-            'base_price' => 'required|numeric|min:0',
-            'commission_percent' => 'nullable|numeric|min:0|max:100',
-            'notes' => 'nullable|string|max:1000',
-            'valid_from' => 'nullable|date',
-            'valid_until' => 'nullable|date|after:valid_from',
-            'is_active' => 'boolean'
-        ]);
-
-        $schedule->update([
-            'route_id' => $request->route_id,
-            'vehicle_type_id' => $request->vehicle_type_id,
-            'departure_terminal_id' => $request->departure_terminal_id,
-            'arrival_terminal_id' => $request->arrival_terminal_id,
-            'departure_time' => $request->departure_time,
-            'arrival_estimated_time' => $request->arrival_estimated_time,
-            'days_of_week' => $request->days_of_week,
-            'recurrence_type' => $request->recurrence_type,
-            'base_price' => $request->base_price,
-            'commission_percent' => $request->commission_percent ?? 0,
-            'notes' => $request->notes,
-            'valid_from' => $request->valid_from,
-            'valid_until' => $request->valid_until,
-            'is_active' => $request->is_active ?? true
-        ]);
+        $schedule->update($this->validatedSchedule($request, true));
 
         return redirect()->route('transport.schedules.index')
             ->with('success', 'برنامه سفر با موفقیت به‌روزرسانی شد.');
@@ -203,16 +105,9 @@ class TripScheduleController extends Controller
 
     public function destroy(TripSchedule $schedule)
     {
-        $companyId = auth()->user()->company_id;
+        $this->authorizeCompany($schedule);
 
-        if ($schedule->operator_id !== $companyId) {
-            abort(403, 'شما دسترسی به این برنامه ندارید.');
-        }
-
-        // بررسی اینکه آیا سفرهای تولید شده از این برنامه وجود دارد یا نه
-        $hasGeneratedTrips = $schedule->generatedTrips()->exists();
-
-        if ($hasGeneratedTrips) {
+        if ($schedule->generatedTrips()->exists()) {
             return redirect()->back()
                 ->with('error', 'نمی‌توانید برنامه‌ای که سفرهای تولید شده دارد را حذف کنید.');
         }
@@ -225,14 +120,10 @@ class TripScheduleController extends Controller
 
     public function toggleStatus(TripSchedule $schedule)
     {
-        $companyId = auth()->user()->company_id;
-
-        if ($schedule->operator_id !== $companyId) {
-            abort(403, 'شما دسترسی به این برنامه ندارید.');
-        }
+        $this->authorizeCompany($schedule);
 
         $schedule->update([
-            'is_active' => !$schedule->is_active
+            'is_active' => ! $schedule->is_active
         ]);
 
         $status = $schedule->is_active ? 'فعال' : 'غیرفعال';
@@ -243,11 +134,7 @@ class TripScheduleController extends Controller
 
     public function generateTrips(Request $request, TripSchedule $schedule)
     {
-        $companyId = auth()->user()->company_id;
-
-        if ($schedule->operator_id !== $companyId) {
-            abort(403, 'شما دسترسی به این برنامه ندارید.');
-        }
+        $this->authorizeCompany($schedule);
 
         $request->validate([
             'date' => 'required|date|after_or_equal:today'
@@ -255,9 +142,14 @@ class TripScheduleController extends Controller
 
         $date = $request->date;
 
-        if (!$schedule->isActiveForDate($date)) {
+        if (! $schedule->isActiveForDate($date)) {
             return redirect()->back()
-                ->with('error', 'این برنامه برای تاریخ انتخابی فعال نیست.');
+                ->with('error', 'این برنامه برای تاریخ انتخابی فعال نیست (روز هفته یا بازه اعتبار).');
+        }
+
+        if ($schedule->generatedTrips()->whereDate('departure_date', $date)->exists()) {
+            return redirect()->back()
+                ->with('error', "برای تاریخ {$date} قبلاً سفر ساخته شده است.");
         }
 
         $trip = $schedule->generateTripForDate($date);
@@ -265,9 +157,104 @@ class TripScheduleController extends Controller
         if ($trip) {
             return redirect()->back()
                 ->with('success', "سفر برای تاریخ {$date} با موفقیت تولید شد.");
-        } else {
-            return redirect()->back()
-                ->with('error', 'خطا در تولید سفر. لطفاً دوباره تلاش کنید.');
         }
+
+        return redirect()->back()
+            ->with('error', 'خطا در تولید سفر. لطفاً دوباره تلاش کنید.');
+    }
+
+    private function authorizeCompany(TripSchedule $schedule): void
+    {
+        if ($schedule->operator_id !== auth()->user()->company_id) {
+            abort(403, 'شما دسترسی به این برنامه ندارید.');
+        }
+    }
+
+    private function formOptions(): array
+    {
+        $companyId = auth()->user()->company_id;
+
+        return [
+            'routes' => Route::where('company_id', $companyId)
+                ->with(['originCity', 'destinationCity'])
+                ->active()
+                ->get(),
+            'vehicleTypes' => VehicleType::active()->get(),
+            'terminals' => Terminal::byCompany($companyId)
+                ->active()
+                ->with('city')
+                ->orderBy('name')
+                ->get(),
+        ];
+    }
+
+    private function validatedSchedule(Request $request, bool $updating = false): array
+    {
+        $request->merge([
+            'departure_time' => $this->normalizeTime($request->departure_time),
+            'arrival_estimated_time' => $this->normalizeTime($request->arrival_estimated_time),
+        ]);
+
+        $companyId = auth()->user()->company_id;
+
+        $rules = [
+            'route_id' => 'required|exists:routes,id',
+            'vehicle_type_id' => 'required|exists:vehicle_types,id',
+            'departure_terminal_id' => 'required|exists:terminals,id|different:arrival_terminal_id',
+            'arrival_terminal_id' => 'required|exists:terminals,id',
+            'departure_time' => 'required|date_format:H:i',
+            'arrival_estimated_time' => 'nullable|date_format:H:i',
+            'days_of_week' => 'required|array|min:1',
+            'days_of_week.*' => 'integer|between:0,6',
+            'recurrence_type' => 'required|in:daily,weekly,custom',
+            'base_price' => 'required|numeric|min:0',
+            'commission_percent' => 'nullable|numeric|min:0|max:100',
+            'notes' => 'nullable|string|max:1000',
+            'valid_from' => 'nullable|date',
+            'valid_until' => 'nullable|date|after_or_equal:valid_from',
+        ];
+
+        if ($updating) {
+            $rules['is_active'] = 'boolean';
+        }
+
+        $data = $request->validate($rules, [
+            'departure_terminal_id.different' => 'ترمینال مبدأ و مقصد نباید یکسان باشند.',
+            'days_of_week.required' => 'حداقل یک روز هفته را انتخاب کنید.',
+        ]);
+
+        Route::where('company_id', $companyId)->findOrFail($data['route_id']);
+
+        $ownedTerminals = Terminal::byCompany($companyId)
+            ->whereIn('id', [$data['departure_terminal_id'], $data['arrival_terminal_id']])
+            ->pluck('id');
+
+        if (
+            ! $ownedTerminals->contains((int) $data['departure_terminal_id']) ||
+            ! $ownedTerminals->contains((int) $data['arrival_terminal_id'])
+        ) {
+            throw ValidationException::withMessages([
+                'departure_terminal_id' => 'ترمینال انتخابی متعلق به شرکت شما نیست.',
+            ]);
+        }
+
+        $data['days_of_week'] = array_map('intval', $data['days_of_week']);
+
+        if ($data['recurrence_type'] === 'daily') {
+            $data['days_of_week'] = [0, 1, 2, 3, 4, 5, 6];
+        }
+
+        $data['commission_percent'] = $data['commission_percent'] ?? 0;
+
+        return $data;
+    }
+
+    private function normalizeTime(?string $time): ?string
+    {
+        if (! $time) {
+            return null;
+        }
+
+        return substr($time, 0, 5);
     }
 }

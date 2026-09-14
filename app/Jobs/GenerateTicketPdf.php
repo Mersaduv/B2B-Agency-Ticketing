@@ -126,8 +126,6 @@ class GenerateTicketPdf implements ShouldQueue
             'operator' => $booking->operator ?? $booking->trip->company,
             'tripSeat' => $booking->tripSeat,
             'seatNumbers' => $seatNumbers,
-            'qr_code' => $booking->qr_code,
-            'qr_signature' => $booking->qr_signature,
             'generated_at' => $this->formatJalaliDateTime(Carbon::now($kabulTz)),
             'ticket_number' => $booking->pnr_code ?? $booking->pnr,
             'issued_at' => $booking->issued_at ? $this->formatJalaliDateTime(Carbon::parse($booking->issued_at)->setTimezone($kabulTz)) : '',

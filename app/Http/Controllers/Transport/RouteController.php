@@ -59,7 +59,7 @@ class RouteController extends Controller
             return $route;
         });
 
-        $cities = \App\Models\City::active()->get();
+        $cities = \App\Models\City::forAutocomplete();
 
         return Inertia::render('Transport/Routes/Index', [
             'routes' => $routes,
@@ -70,7 +70,7 @@ class RouteController extends Controller
 
     public function create()
     {
-        $cities = \App\Models\City::active()->get();
+        $cities = \App\Models\City::forAutocomplete();
 
         return Inertia::render('Transport/Routes/Create', [
             'cities' => $cities
@@ -124,11 +124,11 @@ class RouteController extends Controller
 
     public function edit(Route $route)
     {
-        $cities = \App\Models\City::active()->get();
+        $cities = \App\Models\City::forAutocomplete();
         $route->load(['originCity', 'destinationCity']);
 
         return Inertia::render('Transport/Routes/Edit', [
-            'route' => $route,
+            'routeData' => $route,
             'cities' => $cities
         ]);
     }
@@ -245,37 +245,7 @@ class RouteController extends Controller
 
     public function analytics()
     {
-        $companyId = auth()->user()->company_id;
-
-        $routes = Route::where('company_id', $companyId)
-            ->withCount(['trips', 'bookings'])
-            ->with(['trips' => function($query) {
-                $query->where('status', 'published');
-            }])
-            ->get();
-
-        $totalRoutes = $routes->count();
-        $activeRoutes = $routes->where('is_active', true)->count();
-        $totalTrips = $routes->sum('trips_count');
-        $totalBookings = $routes->sum('bookings_count');
-
-        $popularRoutes = $routes->sortByDesc('bookings_count')->take(5);
-        $recentTrips = \App\Models\Trip::where('company_id', $companyId)
-            ->with(['route', 'vehicle'])
-            ->orderBy('created_at', 'desc')
-            ->take(10)
-            ->get();
-
-        return Inertia::render('Transport/Planning/Index', [
-            'stats' => [
-                'total_routes' => $totalRoutes,
-                'active_routes' => $activeRoutes,
-                'total_trips' => $totalTrips,
-                'total_bookings' => $totalBookings,
-            ],
-            'popular_routes' => $popularRoutes,
-            'recent_trips' => $recentTrips
-        ]);
+        return redirect()->route('transport.planning.index');
     }
 
     public function schedule()

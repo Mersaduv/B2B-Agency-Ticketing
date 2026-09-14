@@ -23,7 +23,7 @@ import {
 import { formatCurrency, formatDate } from '@/Utils/formatters';
 import { useAlert, AlertContainer } from '@/Components/Alert';
 
-export default function Manifest({ trip }) {
+export default function Manifest({ trip, meta = {} }) {
     if (!trip) {
         return (
             <TransportOperatorLayout>
@@ -564,6 +564,19 @@ export default function Manifest({ trip }) {
                                 <div>
                                     <p className="text-sm text-gray-600">شماره اتوبوس</p>
                                     <p className="font-semibold text-gray-900">{trip.bus_number || 'نامشخص'}</p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-3">
+                                <User className="w-5 h-5 text-gray-400 mt-1" />
+                                <div>
+                                    <p className="text-sm text-gray-600">راننده</p>
+                                    <p className="font-semibold text-gray-900">
+                                        {meta.driver_name
+                                            || trip.driver?.name
+                                            || trip.driver_name
+                                            || 'نامشخص'}
+                                    </p>
                                 </div>
                             </div>
                         </div>

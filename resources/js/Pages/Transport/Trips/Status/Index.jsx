@@ -10,11 +10,12 @@ import {
     FaSort,
     FaSortUp,
     FaSortDown,
-    FaSearch,
     FaCog,
     FaCalendarAlt,
 } from 'react-icons/fa';
 import ModernPagination from '@/Components/ModernPagination';
+import AdvancedFilter from '@/Components/AdvancedFilter';
+import FilterSelect from '@/Components/FilterSelect';
 import { formatDate, formatTime, formatNumber, formatDateTime } from '@/Utils/formatters';
 import DatePicker from 'react-multi-date-picker';
 import persian from 'react-date-object/calendars/persian';
@@ -89,7 +90,6 @@ export default function TripStatusIndex({ trips, routes = [], stats = {}, filter
     const [isLoading, setIsLoading] = useState(false);
     const [sortBy, setSortBy] = useState('departure');
     const [sortOrder, setSortOrder] = useState('asc');
-    const [showFilters, setShowFilters] = useState(false);
 
     const isFirstRender = useRef(true);
 
@@ -148,6 +148,37 @@ export default function TripStatusIndex({ trips, routes = [], stats = {}, filter
         return () => clearTimeout(timeout);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [searchTerm, routeFilter, statusFilter, dateFromFilter, dateToFilter]);
+
+    const statusOptions = [
+        { value: 'upcoming', label: 'آماده حرکت' },
+        { value: 'boarding', label: 'چک‌این در جریان' },
+        { value: 'in_progress', label: 'در مسیر' },
+        { value: 'completed', label: 'اتمام یافته' },
+        { value: 'cancelled', label: 'لغو شده' },
+        { value: 'draft', label: 'پیش‌نویس' },
+    ];
+
+    const routeOptions = (routes || []).map((route) => ({
+        value: String(route.id),
+        label: `${route.origin_city?.name || ''} ← ${route.destination_city?.name || ''}`,
+    }));
+
+    const activeFilterCount = [
+        statusFilter !== 'all' ? statusFilter : '',
+        routeFilter !== 'all' ? routeFilter : '',
+        dateFromFilter ? 'date_from' : '',
+        dateToFilter ? 'date_to' : '',
+    ].filter(Boolean).length;
+
+    const resetFilters = () => {
+        setSearchTerm('');
+        setStatusFilter('all');
+        setRouteFilter('all');
+        setDateFromFilter(null);
+        setDateToFilter(null);
+        setSortBy('departure');
+        setSortOrder('asc');
+    };
 
     const statusBreakdown = useMemo(() => {
         return Array.isArray(stats.status_breakdown) ? stats.status_breakdown : [];
@@ -295,229 +326,80 @@ export default function TripStatusIndex({ trips, routes = [], stats = {}, filter
                         </div>
                     </div>
 
-                    {!showFilters && (
-                        <div className="mb-6 w-full">
-                            <button
-                                onClick={() => setShowFilters(true)}
-                                className="inline-flex w-full items-center px-6 py-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl hover:from-blue-100 hover:to-indigo-100 hover:border-blue-300 transition-all duration-300 shadow-sm hover:shadow-md"
-                            >
-                                <div className="p-2 bg-blue-100 rounded-lg ml-3">
-                                    <FaFilter className="h-5 w-5 text-blue-600" />
-                                </div>
-                                <div className="text-right">
-                                    <div className="text-sm font-semibold text-gray-900">فیلترها</div>
-                                </div>
-                            </button>
-                        </div>
-                    )}
-
-                    <div
-                        className={`transition-all duration-700 ease-in-out overflow-hidden ${
-                            showFilters
-                                ? 'max-h-screen opacity-100 mb-6 transform scale-100'
-                                : 'max-h-0 opacity-0 mb-0 transform scale-95'
-                        }`}
+                    <AdvancedFilter
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        searchPlaceholder="جستجو در مسیر، شماره اتوبوس..."
+                        onReset={resetFilters}
+                        resultCount={trips?.total ?? sortedTrips.length}
+                        activeCount={activeFilterCount}
                     >
-                        <div className="bg-gradient-to-br from-gray-50 to-blue-50 rounded-2xl border border-gray-200 shadow-lg overflow-visible transform transition-all duration-500">
-                            <div className="bg-white px-6 py-4 border-b border-gray-100">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center space-x-3 space-x-reverse">
-                                        <div className="p-2 bg-blue-100 rounded-lg">
-                                            <FaFilter className="h-5 w-5 text-blue-600" />
-                                        </div>
-                                        <div>
-                                            <h3 className="text-lg font-semibold text-gray-900">فیلترهای پیشرفته</h3>
-                                        </div>
-                                    </div>
-                                    <button
-                                        onClick={() => setShowFilters(!showFilters)}
-                                        className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                                        title={showFilters ? 'بستن فیلترها' : 'باز کردن فیلترها'}
-                                    >
-                                        <FaCog className={`h-4 w-4 transition-transform duration-300 ${showFilters ? 'rotate-45' : 'rotate-0'}`} />
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div
-                                className={`p-6 transition-all duration-500 delay-200 ${
-                                    showFilters ? 'opacity-100 transform translate-y-0 scale-100' : 'opacity-0 transform -translate-y-8 scale-95'
-                                }`}
-                            >
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
-                                    <div
-                                        className={`space-y-2 transition-all duration-500 delay-300 ${
-                                            showFilters ? 'opacity-100 transform translate-y-0' : 'opacity-0 transform translate-y-4'
-                                        }`}
-                                    >
-                                        <label className="block text-sm font-medium text-gray-700 mb-2">جستجو</label>
-                                        <div className="relative group">
-                                            <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
-                                                <FaSearch className="h-4 w-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
-                                            </div>
-                                            <input
-                                                type="text"
-                                                value={searchTerm}
-                                                onChange={(e) => setSearchTerm(e.target.value)}
-                                                onKeyPress={(e) => e.key === 'Enter' && applyFilters()}
-                                                placeholder="جستجو در مسیر، شماره اتوبوس..."
-                                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className={`space-y-2 transition-all duration-500 delay-400 ${
-                                            showFilters ? 'opacity-100 transform translate-y-0' : 'opacity-0 transform translate-y-4'
-                                        }`}
-                                    >
-                                        <label className="block text-sm font-medium text-gray-700 mb-2">وضعیت زنده</label>
-                                        <div className="relative">
-                                            <select
-                                                value={statusFilter}
-                                                onChange={(e) => setStatusFilter(e.target.value)}
-                                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer custom-select"
-                                            >
-                                                <option value="all">همه وضعیت‌ها</option>
-                                                <option value="upcoming">آماده حرکت</option>
-                                                <option value="boarding">چک‌این در جریان</option>
-                                                <option value="in_progress">در مسیر</option>
-                                                <option value="completed">اتمام یافته</option>
-                                                <option value="cancelled">لغو شده</option>
-                                                <option value="draft">پیش‌نویس</option>
-                                            </select>
-                                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                                <FaCog className="h-4 w-4 text-gray-400" />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className={`space-y-2 transition-all duration-500 delay-500 ${
-                                            showFilters ? 'opacity-100 transform translate-y-0' : 'opacity-0 transform translate-y-4'
-                                        }`}
-                                    >
-                                        <label className="block text-sm font-medium text-gray-700 mb-2">مسیر</label>
-                                        <div className="relative">
-                                            <select
-                                                value={routeFilter}
-                                                onChange={(e) => setRouteFilter(e.target.value)}
-                                                className="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer custom-select"
-                                            >
-                                                <option value="all">همه مسیرها</option>
-                                                {routes?.map((route) => (
-                                                    <option key={route.id} value={route.id}>
-                                                        🚌 {route.origin_city?.name} ← {route.destination_city?.name}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                                <FaMapMarkerAlt className="h-4 w-4 text-gray-400" />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className={`space-y-2 transition-all duration-500 delay-600 ${
-                                            showFilters ? 'opacity-100 transform translate-y-0' : 'opacity-0 transform translate-y-4'
-                                        }`}
-                                    >
-                                        <label className="block text-sm font-medium text-gray-700 mb-2">از تاریخ</label>
-                                        <div className="relative group">
-                                            <DatePicker
-                                                portal
-                                                value={dateFromFilter}
-                                                onChange={setDateFromFilter}
-                                                calendar={persian}
-                                                locale={afghanPersianLocale}
-                                                calendarPosition="bottom-center"
-                                                className="w-full"
-                                                inputClass="w-full pr-12 pl-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
-                                                placeholder="انتخاب"
-                                                title="تاریخ شروع جستجو را انتخاب کنید"
-                                                format="YYYY/MM/DD"
-                                                editable={false}
-                                                showOtherDays
-                                                highlightToday
-                                                style={{ zIndex: 99999 }}
-                                            />
-                                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
-                                                <FaCalendarAlt className="h-4 w-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
-                                            </div>
-                                            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none z-10">
-                                                <div className="w-2 h-2 bg-sky-500 rounded-full" />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className={`space-y-2 transition-all duration-500 delay-700 ${
-                                            showFilters ? 'opacity-100 transform translate-y-0' : 'opacity-0 transform translate-y-4'
-                                        }`}
-                                    >
-                                        <label className="flex items-center text-sm font-medium text-gray-700 mb-2">تا تاریخ</label>
-                                        <div className="relative group">
-                                            <DatePicker
-                                                portal
-                                                value={dateToFilter}
-                                                onChange={setDateToFilter}
-                                                calendar={persian}
-                                                locale={afghanPersianLocale}
-                                                calendarPosition="bottom-center"
-                                                className="w-full"
-                                                inputClass="w-full pr-12 pl-4 py-3 border border-indigo-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-300 transition-all duration-200 from-white to-indigo-50 hover:border-indigo-400 cursor-pointer shadow-sm hover:shadow-md text-right"
-                                                placeholder="انتخاب"
-                                                title="تاریخ پایان جستجو را انتخاب کنید"
-                                                format="YYYY/MM/DD"
-                                                editable={false}
-                                                showOtherDays
-                                                highlightToday
-                                                minDate={dateFromFilter}
-                                                style={{ zIndex: 99999 }}
-                                            />
-                                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
-                                                <FaCalendarAlt className="h-4 w-4 text-gray-400 group-focus-within:text-indigo-600 transition-colors" />
-                                            </div>
-                                            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none z-10">
-                                                <div className="w-2 h-2 bg-sky-500 rounded-full" />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div
-                                    className={`flex items-center justify-between mt-6 pt-6 border-t border-gray-200 transition-all duration-500 delay-700 ${
-                                        showFilters ? 'opacity-100 transform translate-y-0' : 'opacity-0 transform translate-y-4'
-                                    }`}
-                                >
-                                    <div className="flex items-center space-x-4 space-x-reverse">
-                                        <button
-                                            onClick={() => {
-                                                setSearchTerm('');
-                                                setStatusFilter('all');
-                                                setRouteFilter('all');
-                                                setDateFromFilter(null);
-                                                setDateToFilter(null);
-                                                setSortBy('departure');
-                                                setSortOrder('asc');
-                                            }}
-                                            className="inline-flex items-center px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors duration-200"
-                                        >
-                                            <FaCog className="w-4 h-4 ml-2 rotate-180" />
-                                            پاک کردن همه
-                                        </button>
-                                    </div>
-
-                                    <div className="flex items-center space-x-4 space-x-reverse">
-                                        <div className="flex items-center space-x-2 space-x-reverse">
-                                            <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
-                                            <span className="text-sm font-medium text-gray-700">{sortedTrips.length} نتیجه یافت شد</span>
-                                        </div>
-                                    </div>
+                        <FilterSelect
+                            label="وضعیت زنده"
+                            value={statusFilter === 'all' ? '' : statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value || 'all')}
+                            options={statusOptions}
+                            placeholder="همه وضعیت‌ها"
+                            icon={FaCog}
+                        />
+                        <FilterSelect
+                            label="مسیر"
+                            value={routeFilter === 'all' ? '' : routeFilter}
+                            onChange={(e) => setRouteFilter(e.target.value || 'all')}
+                            options={routeOptions}
+                            placeholder="همه مسیرها"
+                            icon={FaMapMarkerAlt}
+                        />
+                        <div className="space-y-1.5">
+                            <label className="block text-xs font-medium text-gray-600">از تاریخ</label>
+                            <div className="relative">
+                                <DatePicker
+                                    portal
+                                    value={dateFromFilter}
+                                    onChange={setDateFromFilter}
+                                    calendar={persian}
+                                    locale={afghanPersianLocale}
+                                    calendarPosition="bottom-center"
+                                    className="w-full"
+                                    inputClass="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                                    placeholder="انتخاب"
+                                    format="YYYY/MM/DD"
+                                    editable={false}
+                                    showOtherDays
+                                    highlightToday
+                                    style={{ zIndex: 99999 }}
+                                />
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
+                                    <FaCalendarAlt className="h-3.5 w-3.5 text-gray-400" />
                                 </div>
                             </div>
                         </div>
-                    </div>
+                        <div className="space-y-1.5">
+                            <label className="block text-xs font-medium text-gray-600">تا تاریخ</label>
+                            <div className="relative">
+                                <DatePicker
+                                    portal
+                                    value={dateToFilter}
+                                    onChange={setDateToFilter}
+                                    calendar={persian}
+                                    locale={afghanPersianLocale}
+                                    calendarPosition="bottom-center"
+                                    className="w-full"
+                                    inputClass="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                                    placeholder="انتخاب"
+                                    format="YYYY/MM/DD"
+                                    editable={false}
+                                    showOtherDays
+                                    highlightToday
+                                    minDate={dateFromFilter}
+                                    style={{ zIndex: 99999 }}
+                                />
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
+                                    <FaCalendarAlt className="h-3.5 w-3.5 text-gray-400" />
+                                </div>
+                            </div>
+                        </div>
+                    </AdvancedFilter>
 
                     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                         <div className="overflow-x-auto">

@@ -14,6 +14,7 @@ import {
     FaClock,
     FaExclamationTriangle,
 } from "react-icons/fa";
+import { formatDateTime } from "@/Utils/formatters";
 
 export default function UserShow({ user }) {
     const getStatusBadge = (status) => {
@@ -366,50 +367,34 @@ export default function UserShow({ user }) {
                     </div> */}
 
                     {/* Activity Timeline */}
-                    <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                        <div className="flex items-center space-x-3 space-x-reverse mb-6">
-                            <FaCalendar className="w-5 h-5 text-purple-600" />
-                            <h3 className="text-lg font-semibold text-gray-900">
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 overflow-hidden">
+                        <div className="flex items-center gap-3 mb-6 min-w-0">
+                            <FaCalendar className="w-5 h-5 shrink-0 text-purple-600" />
+                            <h3 className="text-lg font-semibold text-gray-900 truncate">
                                 تاریخچه فعالیت
                             </h3>
                         </div>
                         <div className="space-y-4">
-                            <div className="flex items-center space-x-4 space-x-reverse">
-                                <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                                <div>
+                            <div className="flex items-start gap-3 min-w-0">
+                                <div className="mt-1.5 w-2 h-2 shrink-0 bg-blue-500 rounded-full"></div>
+                                <div className="min-w-0 flex-1">
                                     <p className="text-sm font-medium text-gray-900">
                                         حساب کاربری ایجاد شد
                                     </p>
-                                    <p className="text-sm text-gray-500">
-                                        {new Date(
-                                            user.created_at
-                                        ).toLocaleDateString("fa-IR", {
-                                            year: "numeric",
-                                            month: "long",
-                                            day: "numeric",
-                                            hour: "2-digit",
-                                            minute: "2-digit",
-                                        })}
+                                    <p className="text-sm text-gray-500 break-words">
+                                        {formatDateTime(user.created_at) || 'نامشخص'}
                                     </p>
                                 </div>
                             </div>
                             {user.updated_at !== user.created_at && (
-                                <div className="flex items-center space-x-4 space-x-reverse">
-                                    <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                                    <div>
+                                <div className="flex items-start gap-3 min-w-0">
+                                    <div className="mt-1.5 w-2 h-2 shrink-0 bg-green-500 rounded-full"></div>
+                                    <div className="min-w-0 flex-1">
                                         <p className="text-sm font-medium text-gray-900">
                                             آخرین به‌روزرسانی
                                         </p>
-                                        <p className="text-sm text-gray-500">
-                                            {new Date(
-                                                user.updated_at
-                                            ).toLocaleDateString("fa-IR", {
-                                                year: "numeric",
-                                                month: "long",
-                                                day: "numeric",
-                                                hour: "2-digit",
-                                                minute: "2-digit",
-                                            })}
+                                        <p className="text-sm text-gray-500 break-words">
+                                            {formatDateTime(user.updated_at)}
                                         </p>
                                     </div>
                                 </div>

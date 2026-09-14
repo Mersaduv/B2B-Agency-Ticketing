@@ -3,6 +3,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { useState } from 'react';
 import { FaTruck, FaCheckCircle, FaTimesCircle, FaExclamationTriangle, FaClock, FaEye, FaImage } from 'react-icons/fa';
 import ReusableModal from '@/Components/ReusableModal';
+import { formatDateTime } from '@/Utils/formatters';
 
 export default function VerificationReview({ companies }) {
     const [selectedCompany, setSelectedCompany] = useState(null);
@@ -130,7 +131,7 @@ export default function VerificationReview({ companies }) {
                                                 </div>
                                                 {company.verification_submitted_at && (
                                                     <p className="mt-2 text-xs text-gray-400">
-                                                        تاریخ ارسال: {new Date(company.verification_submitted_at).toLocaleDateString('fa-IR')}
+                                                        تاریخ ارسال: {formatDateTime(company.verification_submitted_at)}
                                                     </p>
                                                 )}
                                             </div>

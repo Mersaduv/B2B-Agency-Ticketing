@@ -1539,7 +1539,11 @@ class TripController extends Controller
 
     public function show(Trip $trip)
     {
-        $trip->load(['route', 'vehicle', 'tripSeats', 'bookings']);
+        if ($trip->company_id !== Auth::user()->company_id) {
+            abort(403, 'شما دسترسی به این سفر ندارید.');
+        }
+
+        $trip->load(['route.originCity', 'route.destinationCity', 'vehicle', 'tripSeats', 'bookings']);
 
         return Inertia::render('Transport/Trips/Show', [
             'trip' => $trip
@@ -3163,6 +3167,11 @@ class TripController extends Controller
         /** @var Trip $trip */
         $trip = $context['trip'];
 
+        $tempDir = storage_path('app/temp');
+        if (! is_dir($tempDir)) {
+            mkdir($tempDir, 0775, true);
+        }
+
         $html = View::make('transport.manifest.pdf', [
             'trip' => $trip,
             'bookings' => $context['bookings'],
@@ -3187,7 +3196,7 @@ class TripController extends Controller
             'directionality' => 'rtl',
             'autoScriptToLang' => true,
             'autoLangToFont' => true,
-            'tempDir' => storage_path('app/temp'),
+            'tempDir' => $tempDir,
             'shrink_tables_to_fit' => 1,
             'use_kwt' => true,
             'keep_table_proportions' => true,

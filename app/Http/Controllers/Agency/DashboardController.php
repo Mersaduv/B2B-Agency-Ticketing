@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Agency;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Models\Booking;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 
@@ -14,13 +14,17 @@ class DashboardController extends Controller
         $user = Auth::user();
         $agency = $user->agency;
 
-        // Get basic stats
+        $bookingQuery = $agency
+            ? Booking::query()->where('agency_id', $agency->id)
+            : Booking::query()->whereRaw('1 = 0');
+
         $stats = [
-            'totalUsers' => $user->agency ? $user->agency->users()->count() : 0,
-            'activeUsers' => $user->agency ? $user->agency->users()->where('status', 'active')->count() : 0,
-            'totalStaff' => 0, // You can implement this based on your staff model
-            'totalTickets' => 0, // You can implement this based on your booking model
-            'recentUsers' => $user->agency ? $user->agency->users()->latest()->limit(5)->get() : [],
+            'totalUsers' => $agency ? $agency->users()->count() : 0,
+            'activeUsers' => $agency ? $agency->users()->where('status', 'active')->count() : 0,
+            'totalStaff' => $agency ? $agency->users()->count() : 0,
+            'totalTickets' => (clone $bookingQuery)->where('status', '!=', 'cancelled')->count(),
+            'todayTickets' => (clone $bookingQuery)->whereDate('created_at', today())->where('status', '!=', 'cancelled')->count(),
+            'walletBalance' => $agency?->wallet_balance ?? 0,
         ];
 
         return Inertia::render('Agency/Dashboard', [

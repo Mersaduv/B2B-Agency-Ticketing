@@ -16,23 +16,20 @@ export default function FilterSelect({
     onChange,
     options = [],
     placeholder = "همه",
+    label,
     icon: Icon = FaCog,
     delay = 400
 }) {
     return (
-        <div className={`space-y-2 transition-all duration-500 ${delay ? `delay-${delay}` : ''} opacity-100 transform translate-y-0`}>
+        <div className={`space-y-1.5 transition-all duration-500 ${delay ? `delay-${delay}` : ''} opacity-100 transform translate-y-0`}>
+            {label && (
+                <label className="block text-xs font-medium text-gray-600">{label}</label>
+            )}
             <div className="relative">
                 <select
                     value={value || ''}
                     onChange={onChange}
-                    className="w-full pr-4 pl-12 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer"
-                    style={{
-                        appearance: 'none',
-                        WebkitAppearance: 'none',
-                        MozAppearance: 'none',
-                        backgroundImage: 'none',
-                        background: 'white'
-                    }}
+                    className="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer"
                 >
                     <option value="">{placeholder}</option>
                     {options.map((option) => (
@@ -42,7 +39,7 @@ export default function FilterSelect({
                     ))}
                 </select>
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <Icon className="h-4 w-4 text-gray-400" />
+                    <Icon className="h-3.5 w-3.5 text-gray-400" />
                 </div>
             </div>
         </div>

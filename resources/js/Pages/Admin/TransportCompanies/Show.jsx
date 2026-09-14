@@ -20,6 +20,7 @@ import {
     FaUsers,
 } from "react-icons/fa";
 import ReusableModal from "@/Components/ReusableModal";
+import { formatDateTime } from "@/Utils/formatters";
 
 export default function TransportCompanyShow({ company }) {
     // Debug: Log company data
@@ -859,18 +860,9 @@ export default function TransportCompanyShow({ company }) {
                                                                     </svg>
                                                                 </div>
                                                                 <div>
-                                                                    <p className="text-blue-700 text-sm mt-1">
-                                                                        {new Date(
+                                                                    <p className="text-blue-700 text-sm mt-1 break-words">
+                                                                        {formatDateTime(
                                                                             company.verification_submitted_at
-                                                                        ).toLocaleDateString(
-                                                                            "fa-IR",
-                                                                            {
-                                                                                year: "numeric",
-                                                                                month: "long",
-                                                                                day: "numeric",
-                                                                                hour: "2-digit",
-                                                                                minute: "2-digit",
-                                                                            }
                                                                         )}
                                                                     </p>
                                                                 </div>
@@ -1537,117 +1529,54 @@ export default function TransportCompanyShow({ company }) {
                             </div>
 
                             {/* Timeline Card */}
-                            <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-                                <div className="px-6 py-6">
-                                    <div className="flex items-center mb-6">
-                                        <div className="w-10 h-10 bg-pink-100 rounded-lg flex items-center justify-center ml-3">
+                            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                                <div className="px-4 py-5 sm:px-6">
+                                    <div className="flex items-center mb-5 min-w-0">
+                                        <div className="w-10 h-10 shrink-0 bg-pink-100 rounded-lg flex items-center justify-center ml-3">
                                             <FaCalendarAlt className="text-pink-600" />
                                         </div>
-                                        <h2 className="text-xl font-bold text-gray-900">
+                                        <h2 className="text-lg font-bold text-gray-900 truncate">
                                             تاریخچه رویدادها
                                         </h2>
                                     </div>
-                                    <div className="flow-root">
-                                        <ul className="-mb-8">
-                                            <li>
-                                                <div className="relative pb-8">
-                                                    <span
-                                                        className="absolute top-4 right-4 -mr-px h-full w-0.5 bg-gray-200"
-                                                        aria-hidden="true"
-                                                    ></span>
-                                                    <div className="relative flex space-x-3 space-x-reverse">
-                                                        <div>
-                                                            <span className="h-8 w-8 rounded-full bg-blue-500 flex items-center justify-center ring-8 ring-white">
-                                                                <FaTruck className="h-4 w-4 text-white" />
-                                                            </span>
-                                                        </div>
-                                                        <div className="flex-1 pt-1.5">
-                                                            <p className="text-sm text-gray-500">
-                                                                ثبت نام شرکت
-                                                            </p>
-                                                            <p className="text-xs text-gray-400">
-                                                                {new Date(
-                                                                    company.created_at
-                                                                ).toLocaleDateString(
-                                                                    "fa-IR",
-                                                                    {
-                                                                        year: "numeric",
-                                                                        month: "long",
-                                                                        day: "numeric",
-                                                                    }
-                                                                )}
-                                                            </p>
-                                                        </div>
-                                                    </div>
+                                    <div className="space-y-4 overflow-hidden">
+                                        <div className="flex items-start gap-3 min-w-0">
+                                            <span className="mt-0.5 h-8 w-8 shrink-0 rounded-full bg-blue-500 flex items-center justify-center">
+                                                <FaTruck className="h-4 w-4 text-white" />
+                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-sm text-gray-700">ثبت نام شرکت</p>
+                                                <p className="text-xs text-gray-500 break-words">
+                                                    {formatDateTime(company.created_at) || 'نامشخص'}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        {company.verification_submitted_at && (
+                                            <div className="flex items-start gap-3 min-w-0">
+                                                <span className="mt-0.5 h-8 w-8 shrink-0 rounded-full bg-yellow-500 flex items-center justify-center">
+                                                    <FaFileAlt className="h-4 w-4 text-white" />
+                                                </span>
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-sm text-gray-700">ارسال مدارک احراز هویت</p>
+                                                    <p className="text-xs text-gray-500 break-words">
+                                                        {formatDateTime(company.verification_submitted_at)}
+                                                    </p>
                                                 </div>
-                                            </li>
-                                            {company.verification_submitted_at && (
-                                                <li>
-                                                    <div className="relative pb-8">
-                                                        <span
-                                                            className="absolute top-4 right-4 -mr-px h-full w-0.5 bg-gray-200"
-                                                            aria-hidden="true"
-                                                        ></span>
-                                                        <div className="relative flex space-x-3 space-x-reverse">
-                                                            <div>
-                                                                <span className="h-8 w-8 rounded-full bg-yellow-500 flex items-center justify-center ring-8 ring-white">
-                                                                    <FaFileAlt className="h-4 w-4 text-white" />
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex-1 pt-1.5">
-                                                                <p className="text-sm text-gray-500">
-                                                                    ارسال مدارک
-                                                                    احراز هویت
-                                                                </p>
-                                                                <p className="text-xs text-gray-400">
-                                                                    {new Date(
-                                                                        company.verification_submitted_at
-                                                                    ).toLocaleDateString(
-                                                                        "fa-IR",
-                                                                        {
-                                                                            year: "numeric",
-                                                                            month: "long",
-                                                                            day: "numeric",
-                                                                        }
-                                                                    )}
-                                                                </p>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </li>
-                                            )}
-                                            {company.verification_approved_at && (
-                                                <li>
-                                                    <div className="relative">
-                                                        <div className="relative flex space-x-3 space-x-reverse">
-                                                            <div>
-                                                                <span className="h-8 w-8 rounded-full bg-green-500 flex items-center justify-center ring-8 ring-white">
-                                                                    <FaCheckCircle className="h-4 w-4 text-white" />
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex-1 pt-1.5">
-                                                                <p className="text-sm text-gray-500">
-                                                                    تأیید احراز
-                                                                    هویت
-                                                                </p>
-                                                                <p className="text-xs text-gray-400">
-                                                                    {new Date(
-                                                                        company.verification_approved_at
-                                                                    ).toLocaleDateString(
-                                                                        "fa-IR",
-                                                                        {
-                                                                            year: "numeric",
-                                                                            month: "long",
-                                                                            day: "numeric",
-                                                                        }
-                                                                    )}
-                                                                </p>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </li>
-                                            )}
-                                        </ul>
+                                            </div>
+                                        )}
+                                        {company.verification_approved_at && (
+                                            <div className="flex items-start gap-3 min-w-0">
+                                                <span className="mt-0.5 h-8 w-8 shrink-0 rounded-full bg-green-500 flex items-center justify-center">
+                                                    <FaCheckCircle className="h-4 w-4 text-white" />
+                                                </span>
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-sm text-gray-700">تأیید احراز هویت</p>
+                                                    <p className="text-xs text-gray-500 break-words">
+                                                        {formatDateTime(company.verification_approved_at)}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             </div>

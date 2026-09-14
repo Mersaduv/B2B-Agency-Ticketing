@@ -72,7 +72,7 @@ class TopupRequest extends Model
                 $model->request_token = Str::random(64);
             }
             if (empty($model->expires_at)) {
-                $model->expires_at = now()->addHours(24);
+                $model->expires_at = now()->addMonth();
             }
             if (empty($model->ip_address)) {
                 $model->ip_address = request()->ip() ?? '127.0.0.1';

@@ -9,7 +9,9 @@ import {
     FaMapMarkerAlt,
     FaFileAlt,
     FaUsers,
+    FaMoneyBillWave,
 } from "react-icons/fa";
+import { formatDateTime, formatNumber } from "@/Utils/formatters";
 
 export default function AgencyShow({ agency }) {
     const [showApproveModal, setShowApproveModal] = useState(false);
@@ -250,24 +252,10 @@ export default function AgencyShow({ agency }) {
                                         </p>
                                         <div className="mt-3">
                                             <div className="inline-flex items-center px-4 py-2 bg-green-100 text-green-800 rounded-lg">
-                                                <svg
-                                                    className="w-5 h-5 ml-2"
-                                                    fill="none"
-                                                    stroke="currentColor"
-                                                    viewBox="0 0 24 24"
-                                                >
-                                                    <path
-                                                        strokeLinecap="round"
-                                                        strokeLinejoin="round"
-                                                        strokeWidth={2}
-                                                        d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"
-                                                    />
-                                                </svg>
-                                                <span className="font-semibold">
+                                                <FaMoneyBillWave className="w-5 h-5 ml-2 shrink-0" />
+                                                <span className="font-semibold tabular-nums">
                                                     موجودی کیف پول:{" "}
-                                                    {agency.wallet_balance.toLocaleString(
-                                                        "fa-IR"
-                                                    )}{" "}
+                                                    {formatNumber(agency.wallet_balance ?? 0)}{" "}
                                                     AFN
                                                 </span>
                                             </div>
@@ -615,14 +603,8 @@ export default function AgencyShow({ agency }) {
                                                                             </svg>
                                                                         </div>
                                                                         <div>
-                                                                            <p className="text-blue-700 text-sm mt-1">
-                                                                                {new Date(agency.kyc_submitted_at).toLocaleDateString('fa-IR', {
-                                                                                    year: 'numeric',
-                                                                                    month: 'long',
-                                                                                    day: 'numeric',
-                                                                                    hour: '2-digit',
-                                                                                    minute: '2-digit'
-                                                                                })}
+                                                                            <p className="text-blue-700 text-sm mt-1 break-words">
+                                                                                {formatDateTime(agency.kyc_submitted_at)}
                                                                             </p>
                                                                         </div>
                                                                     </div>

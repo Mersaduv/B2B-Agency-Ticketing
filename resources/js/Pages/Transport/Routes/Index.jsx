@@ -1,32 +1,29 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import TransportOperatorLayout from "@/Layouts/TransportOperatorLayout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/Components/ui/card";
 import { Button } from "@/Components/ui/button";
 import { Badge } from "@/Components/ui/badge";
-import { Input } from "@/Components/ui/input";
-import { Select, SelectItem, SelectValue } from "@/Components/ui/select";
 import AdvancedFilter from "@/Components/AdvancedFilter";
-import FilterSearchInput from "@/Components/FilterSearchInput";
 import FilterSelect from "@/Components/FilterSelect";
-import BackButton from "@/Components/BackButton";
+import ListPage from "@/Components/ListPage";
+import ListPageHeader from "@/Components/ListPageHeader";
+import StatsGrid from "@/Components/StatsGrid";
+import StatCard from "@/Components/StatCard";
+import PageActionButton from "@/Components/PageActionButton";
 import {
     Plus,
-    Search,
-    Filter,
     MapPin,
     Clock,
     TrendingUp,
     Eye,
     Edit,
     Trash2,
-    MoreHorizontal,
     Route,
-    Calendar,
     Users,
+    Calendar,
+    Filter,
 } from "lucide-react";
 import {
-    FaFilter,
     FaCog,
     FaBuilding,
     FaRoute,
@@ -98,16 +95,14 @@ export default function RoutesIndex({
         setSortOrder("desc");
     };
 
-    // Prepare filter options
     const statusOptions = [
-        { value: "", label: "همه وضعیت‌ها" },
         { value: "active", label: "فعال" },
         { value: "inactive", label: "غیرفعال" },
     ];
 
     const cityOptions = cities.map((city) => ({
         value: city.id,
-        label: `${city.name} - ${city.province}`,
+        label: city.display_label || city.name,
     }));
 
     const sortOptions = [
@@ -121,6 +116,14 @@ export default function RoutesIndex({
         { value: "asc", label: "صعودی" },
         { value: "desc", label: "نزولی" },
     ];
+
+    const activeFilterCount = [
+        status,
+        originCity,
+        destinationCity,
+        sortBy !== "created_at" ? sortBy : "",
+        sortOrder !== "desc" ? sortOrder : "",
+    ].filter(Boolean).length;
 
     const handleDelete = (routeId) => {
         if (confirm("آیا از حذف این مسیر اطمینان دارید؟")) {
@@ -144,216 +147,93 @@ export default function RoutesIndex({
         <TransportOperatorLayout title="مدیریت مسیرها">
             <Head title="مدیریت مسیرها" />
 
-            <div className="">
-                {/* Header */}
-                <div className="flex mb-6 px-6 py-4 items-center justify-between bg-white rounded-2xl shadow-lg border border-gray-200">
-                    <div className="flex items-center space-x-4 space-x-reverse">
-                        <div>
-                            <h1 className="text-2xl font-bold text-gray-900">
-                                مدیریت مسیرها
-                            </h1>
-                            <p className="text-gray-600">
-                                مدیریت و برنامه‌ریزی مسیرهای حمل‌ونقل
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex items-center space-x-3 space-x-reverse">
-                        <Link href={route("transport.routes.analytics")}>
-                            <Button variant="outline" size="sm">
-                                <TrendingUp className="w-4 h-4 ml-2" />
+            <ListPage>
+                <ListPageHeader
+                    title="مدیریت مسیرها"
+                    description="مدیریت و برنامه‌ریزی مسیرهای حمل‌ونقل"
+                    actions={
+                        <>
+                            <PageActionButton href={route("transport.routes.analytics")} icon={TrendingUp} variant="outline">
                                 گزارشات
-                            </Button>
-                        </Link>
-                        <Link href={route("transport.routes.create")}>
-                            <Button>
-                                <Plus className="w-4 h-4 ml-2" />
+                            </PageActionButton>
+                            <PageActionButton href={route("transport.routes.create")} icon={Plus}>
                                 مسیر جدید
-                            </Button>
-                        </Link>
-                    </div>
-                </div>
+                            </PageActionButton>
+                        </>
+                    }
+                />
 
-                {/* Modern Stats Dashboard */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                    {/* Total Routes */}
-                    <div className="group relative bg-gradient-to-br from-blue-50 to-indigo-100 rounded-2xl border border-blue-200 hover:border-blue-300 hover:shadow-lg transition-all duration-300 overflow-hidden">
-                        <div className="absolute top-0 right-0 w-20 h-20 bg-blue-200 opacity-20 rounded-full -translate-y-10 translate-x-10"></div>
-                        <div className="relative p-6">
-                            <div className="flex items-center justify-between mb-4">
-                                <div className="p-3 bg-blue-500 rounded-xl shadow-lg">
-                                    <Route className="w-6 h-6 text-white" />
-                                </div>
-                                <div className="text-right">
-                                    <div className="text-2xl font-bold text-blue-900">
-                                        {routes.length}
-                                    </div>
-                                    <div className="text-sm text-blue-700">
-                                        کل مسیرها
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="flex items-center text-blue-600 text-sm">
-                                <TrendingUp className="w-4 h-4 ml-1" />
-                                <span>همه مسیرهای شما</span>
-                            </div>
-                        </div>
-                    </div>
+                <StatsGrid>
+                    <StatCard title="کل مسیرها" value={routes.length} icon={Route} color="blue" />
+                    <StatCard title="مسیرهای فعال" value={routes.filter((r) => r.is_active).length} icon={Calendar} color="green" />
+                    <StatCard
+                        title="کل سفرها"
+                        value={routes.reduce((sum, route) => sum + (route.trips_count || 0), 0)}
+                        icon={Users}
+                        color="purple"
+                    />
+                    <StatCard
+                        title="میانگین سفر"
+                        value={
+                            routes.length > 0
+                                ? Math.round(
+                                      routes.reduce((sum, route) => sum + (route.trips_count || 0), 0) / routes.length
+                                  )
+                                : 0
+                        }
+                        icon={TrendingUp}
+                        color="orange"
+                    />
+                </StatsGrid>
 
-                    {/* Active Routes */}
-                    <div className="group relative bg-gradient-to-br from-green-50 to-emerald-100 rounded-2xl border border-green-200 hover:border-green-300 hover:shadow-lg transition-all duration-300 overflow-hidden">
-                        <div className="absolute top-0 right-0 w-20 h-20 bg-green-200 opacity-20 rounded-full -translate-y-10 translate-x-10"></div>
-                        <div className="relative p-6">
-                            <div className="flex items-center justify-between mb-4">
-                                <div className="p-3 bg-green-500 rounded-xl shadow-lg">
-                                    <Calendar className="w-6 h-6 text-white" />
-                                </div>
-                                <div className="text-right">
-                                    <div className="text-2xl font-bold text-green-900">
-                                        {
-                                            routes.filter((r) => r.is_active)
-                                                .length
-                                        }
-                                    </div>
-                                    <div className="text-sm text-green-700">
-                                        مسیرهای فعال
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="flex items-center text-green-600 text-sm">
-                                <div className="w-2 h-2 bg-green-500 rounded-full ml-2 animate-pulse"></div>
-                                <span>در حال استفاده</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Total Trips */}
-                    <div className="group relative bg-gradient-to-br from-purple-50 to-violet-100 rounded-2xl border border-purple-200 hover:border-purple-300 hover:shadow-lg transition-all duration-300 overflow-hidden">
-                        <div className="absolute top-0 right-0 w-20 h-20 bg-purple-200 opacity-20 rounded-full -translate-y-10 translate-x-10"></div>
-                        <div className="relative p-6">
-                            <div className="flex items-center justify-between mb-4">
-                                <div className="p-3 bg-purple-500 rounded-xl shadow-lg">
-                                    <Users className="w-6 h-6 text-white" />
-                                </div>
-                                <div className="text-right">
-                                    <div className="text-2xl font-bold text-purple-900">
-                                        {routes.reduce(
-                                            (sum, route) =>
-                                                sum + (route.trips_count || 0),
-                                            0
-                                        )}
-                                    </div>
-                                    <div className="text-sm text-purple-700">
-                                        کل سفرها
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="flex items-center text-purple-600 text-sm">
-                                <Users className="w-4 h-4 ml-1" />
-                                <span>تعداد کل سفرها</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Average Trips */}
-                    <div className="group relative bg-gradient-to-br from-orange-50 to-amber-100 rounded-2xl border border-orange-200 hover:border-orange-300 hover:shadow-lg transition-all duration-300 overflow-hidden">
-                        <div className="absolute top-0 right-0 w-20 h-20 bg-orange-200 opacity-20 rounded-full -translate-y-10 translate-x-10"></div>
-                        <div className="relative p-6">
-                            <div className="flex items-center justify-between mb-4">
-                                <div className="p-3 bg-orange-500 rounded-xl shadow-lg">
-                                    <TrendingUp className="w-6 h-6 text-white" />
-                                </div>
-                                <div className="text-right">
-                                    <div className="text-2xl font-bold text-orange-900">
-                                        {routes.length > 0
-                                            ? Math.round(
-                                                  routes.reduce(
-                                                      (sum, route) =>
-                                                          sum +
-                                                          (route.trips_count ||
-                                                              0),
-                                                      0
-                                                  ) / routes.length
-                                              )
-                                            : 0}
-                                    </div>
-                                    <div className="text-sm text-orange-700">
-                                        میانگین سفر
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="flex items-center text-orange-600 text-sm">
-                                <TrendingUp className="w-4 h-4 ml-1" />
-                                <span>در هر مسیر</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Advanced Filters */}
                 <AdvancedFilter
+                    searchValue={search}
+                    onSearchChange={setSearch}
+                    searchPlaceholder="نام مبدا، مقصد یا توضیحات..."
                     onReset={resetFilters}
                     resultCount={routes?.length || 0}
+                    activeCount={activeFilterCount}
                 >
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                        {/* Search Field */}
-                        <FilterSearchInput
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="نام مبدا، مقصد یا توضیحات..."
-                            delay={300}
-                        />
-
-                        {/* Status Filter */}
-                        <FilterSelect
-                            value={status}
-                            onChange={(e) => setStatus(e.target.value)}
-                            options={statusOptions}
-                            placeholder="همه وضعیت‌ها"
-                            icon={FaCog}
-                            delay={400}
-                        />
-
-                        {/* Origin City Filter */}
-                        <FilterSelect
-                            value={originCity}
-                            onChange={(e) => setOriginCity(e.target.value)}
-                            options={cityOptions}
-                            placeholder="همه شهرهای مبدا"
-                            icon={FaRoute}
-                            delay={500}
-                        />
-
-                        {/* Destination City Filter */}
-                        <FilterSelect
-                            value={destinationCity}
-                            onChange={(e) => setDestinationCity(e.target.value)}
-                            options={cityOptions}
-                            placeholder="همه شهرهای مقصد"
-                            icon={FaBuilding}
-                            delay={600}
-                        />
-                    </div>
-
-                    {/* Sort Controls */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6 pt-6 border-t border-gray-200">
-                        <FilterSelect
-                            value={sortBy}
-                            onChange={(e) => setSortBy(e.target.value)}
-                            options={sortOptions}
-                            placeholder="مرتب‌سازی بر اساس"
-                            icon={FaSort}
-                            delay={700}
-                        />
-
-                        <FilterSelect
-                            value={sortOrder}
-                            onChange={(e) => setSortOrder(e.target.value)}
-                            options={sortOrderOptions}
-                            placeholder="ترتیب"
-                            icon={FaClock}
-                            delay={800}
-                        />
-                    </div>
+                    <FilterSelect
+                        label="وضعیت"
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value)}
+                        options={statusOptions}
+                        placeholder="همه وضعیت‌ها"
+                        icon={FaCog}
+                    />
+                    <FilterSelect
+                        label="شهر مبدا"
+                        value={originCity}
+                        onChange={(e) => setOriginCity(e.target.value)}
+                        options={cityOptions}
+                        placeholder="همه شهرهای مبدا"
+                        icon={FaRoute}
+                    />
+                    <FilterSelect
+                        label="شهر مقصد"
+                        value={destinationCity}
+                        onChange={(e) => setDestinationCity(e.target.value)}
+                        options={cityOptions}
+                        placeholder="همه شهرهای مقصد"
+                        icon={FaBuilding}
+                    />
+                    <FilterSelect
+                        label="مرتب‌سازی"
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value)}
+                        options={sortOptions}
+                        placeholder="مرتب‌سازی بر اساس"
+                        icon={FaSort}
+                    />
+                    <FilterSelect
+                        label="ترتیب"
+                        value={sortOrder}
+                        onChange={(e) => setSortOrder(e.target.value)}
+                        options={sortOrderOptions}
+                        placeholder="ترتیب"
+                        icon={FaClock}
+                    />
                 </AdvancedFilter>
 
                 {/* Routes List */}
@@ -628,7 +508,7 @@ export default function RoutesIndex({
                         )}
                     </div>
                 </div>
-            </div>
+            </ListPage>
         </TransportOperatorLayout>
     );
 }

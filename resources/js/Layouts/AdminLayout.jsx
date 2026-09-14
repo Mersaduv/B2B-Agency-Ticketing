@@ -1,16 +1,18 @@
 import { Head, Link, usePage } from "@inertiajs/react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { MdDashboard } from "react-icons/md";
 import { FaUsersGear } from "react-icons/fa6";
 import { RiListSettingsLine } from "react-icons/ri";
 import { SlSupport } from "react-icons/sl";
 import { FaMoneyBillTransfer } from "react-icons/fa6";
 import { HiOutlineClipboardDocumentList } from "react-icons/hi2";
+import AppTopBar, { APP_HEADER_HEIGHT_CLASS } from "@/Components/AppTopBar";
 
 export default function AdminLayout({ children, title = "پنل مدیریت" }) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [expandedMenus, setExpandedMenus] = useState({});
     const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+    const userMenuRef = useRef(null);
     const { auth, url } = usePage().props;
     const user = auth?.user;
 
@@ -24,6 +26,28 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
     const toggleUserDropdown = () => {
         setUserDropdownOpen(!userDropdownOpen);
     };
+
+    useEffect(() => {
+        if (!userDropdownOpen) return;
+
+        const handleClickOutside = (event) => {
+            if (userMenuRef.current && !userMenuRef.current.contains(event.target)) {
+                setUserDropdownOpen(false);
+            }
+        };
+
+        const handleEscape = (event) => {
+            if (event.key === "Escape") setUserDropdownOpen(false);
+        };
+
+        document.addEventListener("mousedown", handleClickOutside);
+        document.addEventListener("keydown", handleEscape);
+
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+            document.removeEventListener("keydown", handleEscape);
+        };
+    }, [userDropdownOpen]);
 
     // Function to check if a menu item is active
     const isActive = (href) => {
@@ -79,7 +103,7 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
         },
         {
             name: "مالی و تسویه",
-            href: "/admin/finance",
+            href: "/admin/wallet/topup-requests",
             icon: FaMoneyBillTransfer,
             children: [
                 {
@@ -91,10 +115,17 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
                     href: "/admin/wallet/transactions",
                 },
                 {
+                    name: "گردش کار تأیید",
+                    href: "/admin/approval-workflows",
+                },
+                {
                     name: "تسویه با شرکت‌ها",
                     href: "/admin/finance/settlements",
                 },
-                { name: "ابزار تطبیق", href: "/admin/finance/reconciliation" },
+                {
+                    name: "تطبیق کیف‌پول",
+                    href: "/admin/finance/reconciliation",
+                },
             ],
         }
         ,
@@ -116,19 +147,17 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
             children: [
                 { name: "لیست شرکت‌ها", href: "/admin/transport-companies" },
                 { name: "کاربران شرکت‌ها", href: "/admin/transport-companies/users" },
+                { name: "بررسی احراز هویت", href: "/admin/transport-companies/verification/review" },
             ],
         },
         {
             name: "مسیرها و سفرها",
-            href: "/admin/routes",
+            href: "/admin/trips",
             icon: "M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7",
             children: [
-                { name: "مدیریت مسیرها", href: "/admin/routes" },
                 { name: "مدیریت سفرها", href: "/admin/trips" },
                 { name: "مدیریت شهرها", href: "/admin/cities" },
                 { name: "گزارشات سفرها", href: "/admin/trips/analytics" },
-                { name: "الگوهای صندلی", href: "/admin/seat-maps" },
-                { name: "آپلود دسته‌ای", href: "/admin/bulk-upload" },
             ],
         },
         {
@@ -137,53 +166,14 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
             icon: HiOutlineClipboardDocumentList,
             children: [
                 { name: "همه بلیت‌ها", href: "/admin/bookings" },
+                { name: "گزارشات پلتفرم", href: "/admin/reports" },
                 { name: "مانیفست ها", href: "/admin/manifests" },
-                { name: "عملیات بلیت", href: "/admin/bookings/actions" },
-                { name: "لاگ اسکن", href: "/admin/scan-logs" },
             ],
         },
         {
-            name: "قیمت‌گذاری و تخفیف",
-            href: "/admin/pricing",
-            icon: "M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z",
-            children: [
-                { name: "قوانین قیمت", href: "/admin/pricing/rules" },
-                { name: "تخفیف‌ها و کوپن", href: "/admin/pricing/discounts" },
-                { name: "قیمت‌گذاری پیک", href: "/admin/pricing/surge" },
-                { name: "قوانین کمیسیون", href: "/admin/pricing/commissions" },
-            ],
-        },
-        {
-            name: "عملیات و ابزارها",
-            href: "/admin/operations",
-            icon: RiListSettingsLine,
-            children: [
-                { name: "مانیتور صف", href: "/admin/operations/queue" },
-                { name: "تنظیمات سیستم", href: "/admin/operations/settings" },
-                { name: "بررسی سلامت", href: "/admin/operations/health" },
-                { name: "حالت تعمیر", href: "/admin/operations/maintenance" },
-            ],
-        },
-        {
-            name: "گزارش‌ها و تحلیل",
-            href: "/admin/reports",
-            icon: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z",
-            children: [
-                { name: "داشبورد فروش", href: "/admin/reports/sales" },
-                { name: "جدول رتبه‌بندی", href: "/admin/reports/leaderboard" },
-                { name: "گزارش‌های مالی", href: "/admin/reports/financial" },
-                { name: "مرکز صادرات", href: "/admin/reports/exports" },
-            ],
-        },
-        {
-            name: "پشتیبانی و انطباق",
-            href: "/admin/support",
+            name: "پشتیبانی",
+            href: "/admin/support/tickets",
             icon: SlSupport,
-            children: [
-                { name: "تیکت‌های پشتیبانی", href: "/admin/support/tickets" },
-                { name: "بررسی KYC", href: "/admin/kyc-review" },
-                { name: "مدارک قانونی", href: "/admin/support/legal" },
-            ],
         },
     ];
 
@@ -193,11 +183,11 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
             <div className="min-h-screen bg-gray-50" dir="rtl">
                 {/* Sidebar */}
                 <div
-                    className={`fixed inset-y-0 right-0 z-50 w-64 bg-white shadow-lg transform transition-transform duration-300 ease-in-out ${
+                    className={`fixed inset-y-0 right-0 z-50 w-64 bg-white border-l border-gray-200 transform transition-transform duration-300 ease-in-out ${
                         sidebarOpen ? "translate-x-0" : "translate-x-full"
                     } lg:translate-x-0`}
                 >
-                    <div className="flex items-center justify-between h-16 px-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-indigo-50">
+                    <div className={`flex items-center justify-between ${APP_HEADER_HEIGHT_CLASS} px-4 sm:px-6 border-b border-gray-200 bg-white shrink-0`}>
                         <div className="flex items-center">
                             لوگو
                         </div>
@@ -340,8 +330,9 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
 
                     {/* User Info - Fixed at bottom */}
                     <div className="sticky bottom-0 p-3 border-t border-gray-200 bg-gradient-to-r from-blue-50 to-indigo-50">
-                        <div className="relative">
+                        <div className="relative" ref={userMenuRef}>
                             <button
+                                type="button"
                                 onClick={toggleUserDropdown}
                                 className="w-full flex items-center p-1.5 rounded-lg hover:bg-sky-100 transition-colors"
                             >
@@ -411,7 +402,7 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
                                         </Link>
 
                                         <Link
-                                            href="/help"
+                                            href="/profile"
                                             className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
                                         >
                                             <svg
@@ -458,93 +449,15 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
                 </div>
 
                 {/* Main Content */}
-                <div className="lg:mr-64 mt-10">
-                    {/* Top Bar */}
-                    <div className="fixed top-0 left-0 right-0 lg:right-64 z-40 bg-white shadow-lg border-b border-gray-200">
-                        <div className="flex items-center justify-between h-16 px-6">
-                            <div className="flex items-center">
-                                <button
-                                    onClick={() => setSidebarOpen(true)}
-                                    className="lg:hidden p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-                                >
-                                    <svg
-                                        className="w-6 h-6"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M4 6h16M4 12h16M4 18h16"
-                                        />
-                                    </svg>
-                                </button>
-                                <div className="mr-4">
-                                    <h1 className="text-xl font-bold text-gray-900">
-                                        {title}
-                                    </h1>
-                                    <p className="text-sm text-gray-500">
-                                        کنترل سیستم
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center space-x-3 space-x-reverse">
-                                {/* System Status */}
-                                <div className="bg-gradient-to-r from-green-50 to-emerald-50 px-4 py-2 rounded-lg border border-green-200">
-                                    <div className="flex items-center space-x-2 space-x-reverse">
-                                        <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                                        <span className="text-xs text-gray-600">
-                                            وضعیت
-                                        </span>
-                                    </div>
-                                    <p className="text-sm font-bold text-green-700">
-                                        سیستم فعال
-                                    </p>
-                                </div>
-
-                                {/* Notifications */}
-                                <button className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all duration-200 relative">
-                                    <svg
-                                        className="w-6 h-6"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M15 17h5l-5 5v-5zM4.5 19.5L19.5 4.5M15 17h5l-5 5v-5z"
-                                        />
-                                    </svg>
-                                    <span className="absolute top-1 right-1 w-2 h-2 bg-blue-500 rounded-full"></span>
-                                </button>
-
-                                {/* Help */}
-                                <button className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all duration-200">
-                                    <svg
-                                        className="w-6 h-6"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                                        />
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+                <div className="lg:mr-64">
+                    <AppTopBar
+                        title={title}
+                        onMenuClick={() => setSidebarOpen(true)}
+                        user={user}
+                    />
 
                     {/* Page Content */}
-                    <main className="flex-1 p-6 pt-24">
+                    <main className="flex-1 p-6 pt-20">
                         <div className="max-w-7xl mx-auto">{children}</div>
                     </main>
                 </div>

@@ -29,6 +29,10 @@ class TripSchedule extends Model
         'valid_until'
     ];
 
+    protected $appends = [
+        'days_of_week_names',
+    ];
+
     protected $casts = [
         'days_of_week' => 'array',
         'custom_schedule' => 'array',
@@ -148,7 +152,7 @@ class TripSchedule extends Model
             6 => 'شنبه'
         ];
 
-        return collect($this->days_of_week)->map(function($day) use ($dayNames) {
+        return collect($this->days_of_week ?? [])->map(function($day) use ($dayNames) {
             return $dayNames[$day] ?? $day;
         })->implode(', ');
     }
@@ -188,7 +192,7 @@ class TripSchedule extends Model
             'departure_date' => $departureDate,
             'departure_time' => $this->departure_time,
             'arrival_time' => $this->arrival_estimated_time,
-            'status' => 'draft',
+            'status' => 'scheduled',
             'is_active' => true,
             'booking_starts_at' => $carbonDate->copy()->startOfDay(),
             'booking_ends_at' => $departureDate

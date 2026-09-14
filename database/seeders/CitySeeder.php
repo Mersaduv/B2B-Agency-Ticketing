@@ -3,43 +3,42 @@
 namespace Database\Seeders;
 
 use App\Models\City;
+use App\Models\Province;
 use Illuminate\Database\Seeder;
 
 class CitySeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        $cities = [
-            // کابل
-            ['name' => 'کابل', 'name_en' => 'Kabul', 'province' => 'کابل', 'latitude' => 34.5553, 'longitude' => 69.2075],
+        $cities = require database_path('data/afghanistan_cities.php');
 
-            // هرات
-            ['name' => 'هرات', 'name_en' => 'Herat', 'province' => 'هرات', 'latitude' => 34.3482, 'longitude' => 62.1997],
+        foreach ($cities as $cityData) {
+            $province = Province::where('code', $cityData['province_code'])->first();
 
-            // مزار شریف
-            ['name' => 'مزار شریف', 'name_en' => 'Mazar-i-Sharif', 'province' => 'بلخ', 'latitude' => 36.7008, 'longitude' => 67.1109],
+            if (! $province) {
+                $this->command->warn("Province {$cityData['province_code']} not found for city {$cityData['code']}");
 
-            // قندهار
-            ['name' => 'قندهار', 'name_en' => 'Kandahar', 'province' => 'قندهار', 'latitude' => 31.6282, 'longitude' => 65.7372],
+                continue;
+            }
 
-            // جلال‌آباد
-            ['name' => 'جلال‌آباد', 'name_en' => 'Jalalabad', 'province' => 'ننگرهار', 'latitude' => 34.4260, 'longitude' => 70.4515],
-
-            // غزنی
-            ['name' => 'غزنی', 'name_en' => 'Ghazni', 'province' => 'غزنی', 'latitude' => 33.5451, 'longitude' => 68.4174],
-
-            // بامیان
-            ['name' => 'بامیان', 'name_en' => 'Bamyan', 'province' => 'بامیان', 'latitude' => 34.8167, 'longitude' => 67.8167],
-
-            // کندهار
-            ['name' => 'کندهار', 'name_en' => 'Kandahar', 'province' => 'کندهار', 'latitude' => 31.6282, 'longitude' => 65.7372],
-        ];
-
-        foreach ($cities as $city) {
-            City::create($city);
+            City::updateOrCreate(
+                ['code' => $cityData['code']],
+                [
+                    'name' => $cityData['name'],
+                    'name_en' => $cityData['name_en'],
+                    'province_id' => $province->id,
+                    'province' => $province->name_dari,
+                    'country' => 'Afghanistan',
+                    'latitude' => $cityData['lat'],
+                    'longitude' => $cityData['lng'],
+                    'is_active' => true,
+                ]
+            );
         }
+
+        $this->command->info('Seeded '.count($cities).' Afghanistan cities.');
+
+        // Remove legacy cities without code (from old seeder)
+        City::whereNull('code')->orWhere('code', '')->delete();
     }
 }

@@ -47,9 +47,9 @@ class AgencyManagementController extends Controller
                 ['value' => 'rejected', 'label' => 'رد شده'],
             ],
             'kycStatusOptions' => [
-                ['value' => 'pending', 'label' => 'در انتظار KYC'],
-                ['value' => 'approved', 'label' => 'KYC تایید شده'],
-                ['value' => 'rejected', 'label' => 'KYC رد شده'],
+                ['value' => 'pending', 'label' => 'در انتظار احراز هویت'],
+                ['value' => 'approved', 'label' => 'احراز هویت تایید شده'],
+                ['value' => 'rejected', 'label' => 'احراز هویت رد شده'],
                 ['value' => 'under_review', 'label' => 'در حال بررسی'],
             ],
         ]);
@@ -187,7 +187,7 @@ class AgencyManagementController extends Controller
         $request->validate([
             'kyc_notes' => 'required|string|max:1000',
         ], [
-            'kyc_notes.required' => 'دلیل رد KYC الزامی است',
+            'kyc_notes.required' => 'دلیل رد احراز هویت الزامی است',
         ]);
 
         // Check if KYC documents have been submitted

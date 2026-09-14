@@ -1,7 +1,9 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { useState } from 'react';
-import { FaEye, FaSearch, FaFilter, FaHistory, FaUser, FaClock, FaGlobe } from 'react-icons/fa';
+import { useState, useEffect, useRef } from 'react';
+import { FaEye, FaHistory, FaUser, FaClock, FaGlobe } from 'react-icons/fa';
+import AdvancedFilter from '@/Components/AdvancedFilter';
+import FilterSelect from '@/Components/FilterSelect';
 
 export default function AuditLogsIndex({ auditLogs, users, actions, filters }) {
     const [searchTerm, setSearchTerm] = useState(filters.search || '');
@@ -9,6 +11,52 @@ export default function AuditLogsIndex({ auditLogs, users, actions, filters }) {
     const [userFilter, setUserFilter] = useState(filters.user_id || 'all');
     const [dateFrom, setDateFrom] = useState(filters.date_from || '');
     const [dateTo, setDateTo] = useState(filters.date_to || '');
+    const isFirstRender = useRef(true);
+
+    const activeFilterCount = [
+        actionFilter !== 'all' ? actionFilter : '',
+        userFilter !== 'all' ? userFilter : '',
+        dateFrom,
+        dateTo,
+    ].filter(Boolean).length;
+
+    const actionLabel = (action) => (
+        action === 'created' ? 'ایجاد' :
+        action === 'updated' ? 'ویرایش' :
+        action === 'deleted' ? 'حذف' :
+        action === 'login' ? 'ورود' :
+        action === 'logout' ? 'خروج' : action
+    );
+
+    useEffect(() => {
+        if (isFirstRender.current) {
+            isFirstRender.current = false;
+            return;
+        }
+
+        const timeoutId = setTimeout(() => {
+            const params = {};
+            if (searchTerm) params.search = searchTerm;
+            if (actionFilter && actionFilter !== 'all') params.action = actionFilter;
+            if (userFilter && userFilter !== 'all') params.user_id = userFilter;
+            if (dateFrom) params.date_from = dateFrom;
+            if (dateTo) params.date_to = dateTo;
+
+            router.get('/admin/audit-logs', params, {
+                preserveState: true,
+                replace: true,
+            });
+        }, 500);
+
+        return () => clearTimeout(timeoutId);
+    }, [searchTerm, actionFilter, userFilter, dateFrom, dateTo]);
+
+    const resetFilters = () => {
+        setActionFilter('all');
+        setUserFilter('all');
+        setDateFrom('');
+        setDateTo('');
+    };
 
     const getActionBadge = (action) => {
         const actionColors = {
@@ -75,117 +123,55 @@ export default function AuditLogsIndex({ auditLogs, users, actions, filters }) {
                     </div>
 
                     {/* Filters */}
-                    <div className="bg-white rounded-lg shadow-sm border border-gray-200 mb-6">
-                        <div className="p-6">
-                            <div className="flex items-center mb-4">
-                                <FaFilter className="h-5 w-5 text-gray-600 ml-2" />
-                                <h3 className="text-lg font-medium text-gray-900">فیلترها</h3>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        جستجو
-                                    </label>
-                                    <div className="relative">
-                                        <FaSearch className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-                                        <input
-                                            type="text"
-                                            value={searchTerm}
-                                            onChange={(e) => setSearchTerm(e.target.value)}
-                                            placeholder="جستجو در فعالیت‌ها..."
-                                            className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        نوع فعالیت
-                                    </label>
-                                    <select
-                                        value={actionFilter}
-                                        onChange={(e) => setActionFilter(e.target.value)}
-                                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    >
-                                        <option value="all">همه فعالیت‌ها</option>
-                                        {actions.map(action => (
-                                            <option key={action} value={action}>
-                                                {action === 'created' ? 'ایجاد' :
-                                                 action === 'updated' ? 'ویرایش' :
-                                                 action === 'deleted' ? 'حذف' :
-                                                 action === 'login' ? 'ورود' :
-                                                 action === 'logout' ? 'خروج' : action}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        کاربر
-                                    </label>
-                                    <select
-                                        value={userFilter}
-                                        onChange={(e) => setUserFilter(e.target.value)}
-                                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    >
-                                        <option value="all">همه کاربران</option>
-                                        {users.map(user => (
-                                            <option key={user.id} value={user.id}>
-                                                {user.name} ({user.email})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        از تاریخ
-                                    </label>
-                                    <input
-                                        type="date"
-                                        value={dateFrom}
-                                        onChange={(e) => setDateFrom(e.target.value)}
-                                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        تا تاریخ
-                                    </label>
-                                    <input
-                                        type="date"
-                                        value={dateTo}
-                                        onChange={(e) => setDateTo(e.target.value)}
-                                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="flex items-center justify-end space-x-4 space-x-reverse mt-4">
-                                <button
-                                    onClick={() => {
-                                        setSearchTerm('');
-                                        setActionFilter('all');
-                                        setUserFilter('all');
-                                        setDateFrom('');
-                                        setDateTo('');
-                                    }}
-                                    className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500"
-                                >
-                                    پاک کردن فیلترها
-                                </button>
-                                <Link
-                                    href={`/admin/audit-logs?search=${searchTerm}&action=${actionFilter}&user_id=${userFilter}&date_from=${dateFrom}&date_to=${dateTo}`}
-                                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                >
-                                    اعمال فیلتر
-                                </Link>
-                            </div>
+                    <AdvancedFilter
+                        searchValue={searchTerm}
+                        onSearchChange={setSearchTerm}
+                        searchPlaceholder="جستجو در فعالیت‌ها..."
+                        onReset={resetFilters}
+                        resultCount={auditLogs?.total || 0}
+                        activeCount={activeFilterCount}
+                    >
+                        <FilterSelect
+                            label="نوع فعالیت"
+                            value={actionFilter === 'all' ? '' : actionFilter}
+                            onChange={(e) => setActionFilter(e.target.value || 'all')}
+                            options={actions.map((action) => ({
+                                value: action,
+                                label: actionLabel(action),
+                            }))}
+                            placeholder="همه فعالیت‌ها"
+                            icon={FaHistory}
+                        />
+                        <FilterSelect
+                            label="کاربر"
+                            value={userFilter === 'all' ? '' : String(userFilter)}
+                            onChange={(e) => setUserFilter(e.target.value || 'all')}
+                            options={users.map((user) => ({
+                                value: user.id,
+                                label: `${user.name} (${user.email})`,
+                            }))}
+                            placeholder="همه کاربران"
+                            icon={FaUser}
+                        />
+                        <div className="space-y-1.5">
+                            <label className="block text-xs font-medium text-gray-600">از تاریخ</label>
+                            <input
+                                type="date"
+                                value={dateFrom}
+                                onChange={(e) => setDateFrom(e.target.value)}
+                                className="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            />
                         </div>
-                    </div>
+                        <div className="space-y-1.5">
+                            <label className="block text-xs font-medium text-gray-600">تا تاریخ</label>
+                            <input
+                                type="date"
+                                value={dateTo}
+                                onChange={(e) => setDateTo(e.target.value)}
+                                className="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            />
+                        </div>
+                    </AdvancedFilter>
 
                     {/* Audit Logs Table */}
                     <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
