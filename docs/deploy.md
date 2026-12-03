@@ -1,158 +1,126 @@
-# Production Deploy Guide
+# Production Deploy Guide (Windows Server)
 
-Official production deployment steps for **B2B Agency Ticketing** (Laravel 12 + Inertia/React).
+Official production deployment steps for **B2B Agency Ticketing** on this server.
 
 Related docs: [`PROJECT_GUIDE.md`](PROJECT_GUIDE.md) · [`PROJECT_GUIDE.en.md`](PROJECT_GUIDE.en.md)
 
 ---
 
-## 0) Server prerequisites
+## Temporary note (CSRF / HTTP 419)
 
-| Requirement | Notes |
-|-------------|--------|
-| PHP | **8.2+** with extensions: `mbstring`, `openssl`, `pdo_mysql`, `tokenizer`, `xml`, `ctype`, `json`, `bcmath`, `fileinfo`, `gd`/`imagick`, `curl` |
-| Composer | 2.x |
-| Node.js | 20+ (for `npm ci` / Vite build) |
-| MySQL / MariaDB | InnoDB required (project uses real Foreign Keys) |
-| Web server | Nginx or Apache pointing `public/` as document root |
-| Process manager | **Supervisor** (or systemd) for queue workers + scheduler |
+CSRF verification is currently **disabled globally** in `bootstrap/app.php` to avoid `419` during Windows/port `8080` bring-up.
+Re-enable `ValidateCsrfToken` before final production hardening.
 
-Recommended OS path example:
+---
+
+## Server paths (this machine)
+
+| Tool | Path |
+|------|------|
+| Project | `D:\prod\B2B-Ticket\B2B-Agency-Ticketing` |
+| PHP | `D:\php82\php.exe` |
+| Composer | `D:\php82\php.exe D:\php82\composer.phar` |
+| MySQL client | `D:\mysql-8\bin\mysql.exe` |
+| MySQL host/port | `127.0.0.1:3310` |
+| MySQL user | `root` |
+| Database name | `b2b_agency_ticketing` |
+| SQL dump file | `D:\b2b_agency_ticketing (2).sql` |
+
+**Rule:** always call PHP as `D:\php82\php.exe` (not bare `php`). Prefer **one-line** PowerShell commands separated with `;`.
+
+---
+
+## 0) Open PowerShell in project folder
+
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing
+```
+
+---
+
+## 1) Pull / update code
+
+### First time (clone)
+
+```powershell
+cd D:\prod\B2B-Ticket ; git clone <YOUR_REPO_URL> B2B-Agency-Ticketing ; cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; git checkout main
+```
+
+### Later updates (pull + rebuild + cache)
+
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; & "D:\php82\php.exe" artisan down --retry=60 --secret="deploy-bypass" ; git fetch --all --tags ; git pull origin main ; & "D:\php82\php.exe" "D:\php82\composer.phar" install --no-dev --optimize-autoloader ; npm ci ; npm run build ; & "D:\php82\php.exe" artisan migrate --force ; & "D:\php82\php.exe" artisan config:cache ; & "D:\php82\php.exe" artisan route:cache ; & "D:\php82\php.exe" artisan view:cache ; & "D:\php82\php.exe" artisan event:cache ; & "D:\php82\php.exe" artisan queue:restart ; & "D:\php82\php.exe" artisan up
+```
+
+### Clear caches (when config/routes look stale)
+
+```powershell
+& "D:\php82\php.exe" artisan view:clear ; & "D:\php82\php.exe" artisan config:clear ; & "D:\php82\php.exe" artisan route:clear ; & "D:\php82\php.exe" artisan cache:clear
+```
+
+### Rebuild optimized caches after clear
+
+```powershell
+& "D:\php82\php.exe" artisan config:cache ; & "D:\php82\php.exe" artisan route:cache ; & "D:\php82\php.exe" artisan view:cache ; & "D:\php82\php.exe" artisan event:cache
+```
+
+---
+
+## 2) Database import (from dump file)
+
+Dump file on this server:
 
 ```text
-/var/www/b2b-agency-ticketing
+D:\b2b_agency_ticketing (2).sql
 ```
 
----
+### Create database if missing
 
-## 1) Pull / update code on the server
-
-### First deploy (clone)
-
-```bash
-cd /var/www
-git clone <YOUR_REPO_URL> b2b-agency-ticketing
-cd b2b-agency-ticketing
-git checkout main   # or your release branch
+```powershell
+& "D:\mysql-8\bin\mysql.exe" -u root --password="Herat!@#$" --host=127.0.0.1 --port=3310 -e "CREATE DATABASE IF NOT EXISTS b2b_agency_ticketing CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 ```
 
-### Later updates (pull)
+### Import dump into server database
 
-Always put the app in maintenance mode before updating:
-
-```bash
-cd /var/www/b2b-agency-ticketing
-
-php artisan down --retry=60 --secret="deploy-bypass"
-
-git fetch --all --tags
-git pull origin main
-
-composer install --no-dev --optimize-autoloader
-npm ci
-npm run build
-
-php artisan migrate --force
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
-php artisan event:cache
-
-php artisan up
+```powershell
+Get-Content -Path "D:\b2b_agency_ticketing (2).sql" -Raw -Encoding UTF8 | & "D:\mysql-8\bin\mysql.exe" -u root --password="Herat!@#$" --host=127.0.0.1 --port=3310 -D b2b_agency_ticketing
 ```
 
-If assets/config look stale after pull:
+Alternative (cmd-style redirection also works in PowerShell with `cmd /c`):
 
-```bash
-php artisan optimize:clear
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
+```powershell
+cmd /c "\"D:\mysql-8\bin\mysql.exe\" -u root --password=\"Herat!@#$\" --host=127.0.0.1 --port=3310 -D b2b_agency_ticketing < \"D:\b2b_agency_ticketing (2).sql\""
 ```
 
----
+### After import — run any pending migrations
 
-## 2) Database transfer
-
-Production must use **MySQL/MariaDB InnoDB** (not SQLite).
-
-### Option A — Export from source, import on server (recommended)
-
-**On source (dev/staging):**
-
-```bash
-# Structure + data
-mysqldump -u SOURCE_USER -p \
-  --single-transaction \
-  --routines \
-  --triggers \
-  --default-character-set=utf8mb4 \
-  SOURCE_DATABASE > b2b_ticketing_$(date +%Y%m%d).sql
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; & "D:\php82\php.exe" artisan migrate --force ; & "D:\php82\php.exe" artisan migrate:status
 ```
 
-**Copy dump to server:**
+### Optional: export a fresh dump from this server later
 
-```bash
-scp b2b_ticketing_YYYYMMDD.sql user@SERVER:/tmp/
-```
-
-**On production server:**
-
-```bash
-mysql -u ROOT_OR_ADMIN -p -e "CREATE DATABASE IF NOT EXISTS b2b_ticketing CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-mysql -u ROOT_OR_ADMIN -p -e "CREATE USER IF NOT EXISTS 'b2b_app'@'localhost' IDENTIFIED BY 'STRONG_PASSWORD';"
-mysql -u ROOT_OR_ADMIN -p -e "GRANT ALL PRIVILEGES ON b2b_ticketing.* TO 'b2b_app'@'localhost'; FLUSH PRIVILEGES;"
-
-mysql -u b2b_app -p b2b_ticketing < /tmp/b2b_ticketing_YYYYMMDD.sql
-```
-
-### Option B — Fresh schema on server (empty production)
-
-Use only when you intentionally start empty (no existing bookings/wallets):
-
-```bash
-cd /var/www/b2b-agency-ticketing
-php artisan migrate --force
-# Optional demo data — DO NOT run on a live customer DB
-# php artisan db:seed --force
-```
-
-### After import checklist
-
-1. Confirm engine is InnoDB for all tables.
-2. Confirm Foreign Keys exist (project expects **86 FKs** when fully migrated).
-3. Point `.env` `DB_*` to the production database.
-4. Run pending migrations if the dump is older than current code:
-
-```bash
-php artisan migrate --force
-php artisan migrate:status
+```powershell
+& "D:\mysql-8\bin\mysqldump.exe" -u root --password="Herat!@#$" --host=127.0.0.1 --port=3310 --single-transaction --routines --triggers --default-character-set=utf8mb4 b2b_agency_ticketing | Out-File -FilePath "D:\b2b_agency_ticketing_backup_$(Get-Date -Format yyyyMMdd).sql" -Encoding utf8
 ```
 
 ### Storage files (uploads / KYC / receipts)
 
-Database dump does **not** include uploaded files. Also copy:
+SQL dump does **not** include uploaded files. Copy `storage\app\public` (and private uploads if used), then:
 
-```bash
-# from source
-rsync -avz storage/app/public/ user@SERVER:/var/www/b2b-agency-ticketing/storage/app/public/
-rsync -avz storage/app/private/ user@SERVER:/var/www/b2b-agency-ticketing/storage/app/private/   # if used
-
-# on server
-php artisan storage:link
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; & "D:\php82\php.exe" artisan storage:link
 ```
 
 ---
 
 ## 3) Production `.env` preparation
 
-```bash
-cd /var/www/b2b-agency-ticketing
-cp .env.example .env
-php artisan key:generate
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; Copy-Item .env.example .env -Force ; & "D:\php82\php.exe" artisan key:generate
 ```
 
-Edit `.env` for production. Critical values:
+Set these values in `.env` for this server:
 
 ```env
 APP_NAME="B2B Agency Ticketing"
@@ -160,18 +128,12 @@ APP_ENV=production
 APP_DEBUG=false
 APP_URL=https://your-domain.example
 
-APP_LOCALE=en
-APP_FALLBACK_LOCALE=en
-
-LOG_CHANNEL=stack
-LOG_LEVEL=error
-
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=b2b_ticketing
-DB_USERNAME=b2b_app
-DB_PASSWORD=STRONG_PASSWORD
+DB_PORT=3310
+DB_DATABASE=b2b_agency_ticketing
+DB_USERNAME=root
+DB_PASSWORD="Herat!@#$"
 
 SESSION_DRIVER=database
 SESSION_LIFETIME=120
@@ -183,336 +145,242 @@ QUEUE_CONNECTION=database
 CACHE_STORE=database
 FILESYSTEM_DISK=local
 
-MAIL_MAILER=smtp
-MAIL_HOST=smtp.your-provider.example
-MAIL_PORT=587
-MAIL_USERNAME=...
-MAIL_PASSWORD=...
-MAIL_ENCRYPTION=tls
-MAIL_FROM_ADDRESS="noreply@your-domain.example"
-MAIL_FROM_NAME="${APP_NAME}"
+LOG_CHANNEL=stack
+LOG_LEVEL=error
 ```
 
-### Production rules (do not skip)
+### Production rules
 
-| Setting | Required value | Why |
-|---------|----------------|-----|
-| `APP_ENV` | `production` | Enables production defaults (incl. session encryption behavior) |
-| `APP_DEBUG` | `false` | Never expose stack traces publicly |
-| `APP_URL` | real HTTPS URL | Correct links, cookies, CSRF |
-| `SESSION_ENCRYPT` | `true` | Encrypt session payloads |
-| `SESSION_SECURE_COOKIE` | `true` | HTTPS-only cookies |
-| `QUEUE_CONNECTION` | `database` | Matches project design (`after_commit=true`) |
-| `DB_CONNECTION` | `mysql` | FK-safe production DB |
+| Setting | Required | Why |
+|---------|----------|-----|
+| `APP_ENV` | `production` | Production defaults |
+| `APP_DEBUG` | `false` | Never expose stack traces |
+| `DB_PORT` | `3310` | This server MySQL port |
+| `SESSION_ENCRYPT` | `true` | Encrypt sessions |
+| `QUEUE_CONNECTION` | `database` | Project queue design (`after_commit=true`) |
 
-Generate/rotate app key only on first install (or when intentionally invalidating sessions):
+After editing `.env`:
 
-```bash
-php artisan key:generate
+```powershell
+& "D:\php82\php.exe" artisan config:clear ; & "D:\php82\php.exe" artisan config:cache
 ```
 
 ---
 
-## 4) Production application preparation
+## 4) Production app preparation (one-liner)
 
-Run once after `.env` + database are ready:
-
-```bash
-cd /var/www/b2b-agency-ticketing
-
-composer install --no-dev --optimize-autoloader
-
-npm ci
-npm run build
-
-php artisan storage:link
-php artisan migrate --force
-
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
-php artisan event:cache
-
-# Permissions (Linux example)
-chown -R www-data:www-data storage bootstrap/cache
-chmod -R ug+rwx storage bootstrap/cache
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; & "D:\php82\php.exe" "D:\php82\composer.phar" install --no-dev --optimize-autoloader ; npm ci ; npm run build ; & "D:\php82\php.exe" artisan storage:link ; & "D:\php82\php.exe" artisan migrate --force ; & "D:\php82\php.exe" artisan config:cache ; & "D:\php82\php.exe" artisan route:cache ; & "D:\php82\php.exe" artisan view:cache ; & "D:\php82\php.exe" artisan event:cache
 ```
 
-### Web server document root
+### Composer only
 
-Point Nginx/Apache to:
+```powershell
+& "D:\php82\php.exe" "D:\php82\composer.phar" install --no-dev --optimize-autoloader
+```
+
+### Frontend build only
+
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; npm ci ; npm run build
+```
+
+### Smoke checks
+
+```powershell
+& "D:\php82\php.exe" artisan about ; & "D:\php82\php.exe" artisan migrate:status ; & "D:\php82\php.exe" artisan queue:failed
+```
+
+Document root for IIS/Nginx/Apache must be:
 
 ```text
-/var/www/b2b-agency-ticketing/public
+D:\prod\B2B-Ticket\B2B-Agency-Ticketing\public
 ```
 
-Health endpoint (Laravel):
-
-```text
-GET /up
-```
-
-### Quick smoke checks
-
-```bash
-php artisan about
-php artisan migrate:status
-php artisan route:list --path=admin
-php artisan queue:failed
-```
-
-Open:
-
-- `/admin`
-- `/transport`
-- `/agency` (or `/dashboard` after agency login)
+Health endpoint: `GET /up`
 
 ---
 
 ## 5) Queue workers (required)
 
-This project uses **`QUEUE_CONNECTION=database`** with **`after_commit=true`**.
+`QUEUE_CONNECTION=database` with `after_commit=true`.
 
-Money/seat/booking core stays synchronous. Background queues handle:
+Queues used by this project:
 
-| Queue | Typical jobs |
-|-------|----------------|
-| `notifications` | booking confirmed/cancelled notices, top-up notifications |
-| `pdf` | ticket PDF cache/generation |
-| `inventory` | release expired holds, expire pending bookings |
-| `ops` | generate trips, mark stale operation logs |
-| `reports` | report-related jobs (if any) |
+| Queue | Purpose |
+|-------|---------|
+| `notifications` | booking/top-up notifications |
+| `pdf` | ticket PDF generation |
+| `inventory` | expired holds / pending bookings |
+| `ops` | trip generation / stale operation logs |
+| `reports` | report jobs |
 | `default` | fallback |
 
-Without a worker, jobs pile up in the `jobs` table and notifications/PDFs will not run.
+### Start worker (one-liner, keep this PowerShell window open)
 
-### Recommended worker command (production)
-
-```bash
-php artisan queue:work database \
-  --queue=notifications,pdf,inventory,ops,reports,default \
-  --tries=3 \
-  --timeout=120 \
-  --sleep=1 \
-  --max-jobs=500 \
-  --max-time=3600
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; & "D:\php82\php.exe" artisan queue:work database --queue=notifications,pdf,inventory,ops,reports,default --tries=3 --timeout=120 --sleep=1 --max-time=3600
 ```
 
-Notes:
+### Restart workers after deploy
 
-- Order matters: higher-priority queues are listed first.
-- `--tries=3` retries failed jobs before they move to `failed_jobs`.
-- Restart workers after every deploy (code changes are not picked up by long-running workers).
-
-### Supervisor config example
-
-`/etc/supervisor/conf.d/b2b-queue.conf`:
-
-```ini
-[program:b2b-queue]
-process_name=%(program_name)s_%(process_num)02d
-command=php /var/www/b2b-agency-ticketing/artisan queue:work database --queue=notifications,pdf,inventory,ops,reports,default --tries=3 --timeout=120 --sleep=1 --max-time=3600
-autostart=true
-autorestart=true
-stopasgroup=true
-killasgroup=true
-user=www-data
-numprocs=2
-redirect_stderr=true
-stdout_logfile=/var/www/b2b-agency-ticketing/storage/logs/queue-worker.log
-stopwaitsecs=3600
+```powershell
+& "D:\php82\php.exe" artisan queue:restart
 ```
 
-Apply:
+### Failed jobs
 
-```bash
-sudo supervisorctl reread
-sudo supervisorctl update
-sudo supervisorctl start b2b-queue:*
-sudo supervisorctl status
+```powershell
+& "D:\php82\php.exe" artisan queue:failed ; & "D:\php82\php.exe" artisan queue:retry all
 ```
 
-After each deploy:
+### Windows Task Scheduler / NSSM (recommended for always-on)
 
-```bash
-php artisan queue:restart
-# or
-sudo supervisorctl restart b2b-queue:*
+Create a scheduled task or NSSM service that runs:
+
+```text
+D:\php82\php.exe
 ```
 
-### Useful queue ops commands
+Arguments:
 
-```bash
-# Watch failed jobs
-php artisan queue:failed
-
-# Retry all failed
-php artisan queue:retry all
-
-# Retry one
-php artisan queue:retry <id>
-
-# Flush failed table (destructive)
-php artisan queue:flush
-
-# One-shot processing (debug only)
-php artisan queue:work database --once --queue=notifications,pdf,inventory,ops,reports,default
+```text
+D:\prod\B2B-Ticket\B2B-Agency-Ticketing\artisan queue:work database --queue=notifications,pdf,inventory,ops,reports,default --tries=3 --timeout=120 --sleep=1 --max-time=3600
 ```
+
+Start in:
+
+```text
+D:\prod\B2B-Ticket\B2B-Agency-Ticketing
+```
+
+Restart the service after every deploy (`queue:restart` or restart the Windows service).
+
+Without a worker, jobs stay in the `jobs` table and notifications/PDFs will not run.
 
 ---
 
-## 6) Scheduler (cron) — required
+## 6) Scheduler (required)
 
-Scheduled tasks (from `bootstrap/app.php`):
+Scheduled tasks:
 
-| Schedule | Job / command |
-|----------|----------------|
+| When | What |
+|------|------|
 | Every minute | `ReleaseExpiredHoldsJob` |
 | Every minute | `ExpirePendingBookingsJob` |
 | Every 5 minutes | `MarkStaleOperationLogsJob` |
 | Daily 00:10 | `GenerateTripsJob(14)` |
 | Daily 02:00 | `trips:cleanup-generated` |
 
-These jobs are dispatched to the **database queue**, so the **worker must also be running**.
+These dispatch into the database queue — the **queue worker must also be running**.
 
-### Crontab entry (production)
+### Production: Windows Task Scheduler (every minute)
 
-```bash
-sudo crontab -u www-data -e
+Program/script:
+
+```text
+D:\php82\php.exe
 ```
 
-Add:
+Arguments:
 
-```cron
-* * * * * cd /var/www/b2b-agency-ticketing && php artisan schedule:run >> /dev/null 2>&1
+```text
+D:\prod\B2B-Ticket\B2B-Agency-Ticketing\artisan schedule:run
 ```
 
-### Alternative: long-running scheduler (dev/staging only)
+Start in:
 
-```bash
-php artisan schedule:work
+```text
+D:\prod\B2B-Ticket\B2B-Agency-Ticketing
 ```
 
-Prefer **cron + `schedule:run`** in production.
+Trigger: **repeat every 1 minute**, indefinitely.
 
-### Supervisor config for scheduler (optional alternative to cron)
+### Manual / debug scheduler (keep window open)
 
-```ini
-[program:b2b-scheduler]
-command=php /var/www/b2b-agency-ticketing/artisan schedule:work
-autostart=true
-autorestart=true
-user=www-data
-redirect_stderr=true
-stdout_logfile=/var/www/b2b-agency-ticketing/storage/logs/scheduler.log
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; & "D:\php82\php.exe" artisan schedule:work
+```
+
+### List schedules
+
+```powershell
+& "D:\php82\php.exe" artisan schedule:list
 ```
 
 ---
 
 ## 7) Start commands (cheat sheet)
 
-### First start (cold server)
+### Cold start (first production bring-up)
 
-```bash
-cd /var/www/b2b-agency-ticketing
-
-# 1) deps + build
-composer install --no-dev --optimize-autoloader
-npm ci && npm run build
-
-# 2) env + key (first time only)
-cp .env.example .env
-# edit .env for production
-php artisan key:generate
-
-# 3) DB
-php artisan migrate --force
-php artisan storage:link
-
-# 4) caches
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
-
-# 5) permissions
-chown -R www-data:www-data storage bootstrap/cache
-
-# 6) start queue workers
-sudo supervisorctl start b2b-queue:*
-
-# 7) ensure cron exists for schedule:run
-# * * * * * cd /var/www/b2b-agency-ticketing && php artisan schedule:run >> /dev/null 2>&1
-
-# 8) reload web server
-sudo systemctl reload nginx
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; & "D:\php82\php.exe" "D:\php82\composer.phar" install --no-dev --optimize-autoloader ; npm ci ; npm run build ; Copy-Item .env.example .env -Force
 ```
 
-### Start after reboot
+Then edit `.env` (DB port `3310`, `APP_ENV=production`, `APP_DEBUG=false`, DB password), then:
 
-```bash
-sudo systemctl start nginx        # or apache2
-sudo systemctl start mysql        # or mariadb
-sudo supervisorctl start b2b-queue:*
-# cron continues automatically if installed
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; & "D:\php82\php.exe" artisan key:generate ; Get-Content -Path "D:\b2b_agency_ticketing (2).sql" -Raw -Encoding UTF8 | & "D:\mysql-8\bin\mysql.exe" -u root --password="Herat!@#$" --host=127.0.0.1 --port=3310 -D b2b_agency_ticketing ; & "D:\php82\php.exe" artisan migrate --force ; & "D:\php82\php.exe" artisan storage:link ; & "D:\php82\php.exe" artisan config:cache ; & "D:\php82\php.exe" artisan route:cache ; & "D:\php82\php.exe" artisan view:cache
 ```
 
-### Manual foreground start (emergency / debug only)
+Start worker (separate window/service):
 
-```bash
-# terminal 1 — queue worker
-php artisan queue:work database --queue=notifications,pdf,inventory,ops,reports,default --tries=3
-
-# terminal 2 — scheduler
-php artisan schedule:work
-
-# web traffic still served by Nginx/Apache → public/
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; & "D:\php82\php.exe" artisan queue:work database --queue=notifications,pdf,inventory,ops,reports,default --tries=3 --timeout=120 --sleep=1
 ```
 
-Do **not** use `php artisan serve` as the production web server.
+Ensure Task Scheduler runs every minute:
 
-### Deploy update one-liner sequence
+```text
+D:\php82\php.exe D:\prod\B2B-Ticket\B2B-Agency-Ticketing\artisan schedule:run
+```
 
-```bash
-cd /var/www/b2b-agency-ticketing \
-  && php artisan down \
-  && git pull \
-  && composer install --no-dev --optimize-autoloader \
-  && npm ci && npm run build \
-  && php artisan migrate --force \
-  && php artisan optimize \
-  && php artisan queue:restart \
-  && php artisan up
+### After Windows reboot
+
+1. Start MySQL (`3310`)
+2. Start IIS/Nginx/web site
+3. Start queue worker service/task
+4. Confirm schedule task is enabled
+
+### Deploy update one-liner
+
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; & "D:\php82\php.exe" artisan down ; git pull ; & "D:\php82\php.exe" "D:\php82\composer.phar" install --no-dev --optimize-autoloader ; npm ci ; npm run build ; & "D:\php82\php.exe" artisan migrate --force ; & "D:\php82\php.exe" artisan optimize ; & "D:\php82\php.exe" artisan queue:restart ; & "D:\php82\php.exe" artisan up
+```
+
+### Do not use as production web server
+
+```powershell
+# DEBUG ONLY — not for production traffic
+& "D:\php82\php.exe" artisan serve --host=0.0.0.0 --port=8000
 ```
 
 ---
 
 ## 8) Post-deploy verification
 
-1. `APP_DEBUG=false` and HTTPS works.
-2. Login works for Admin / Transport / Agency panels.
-3. Create a test hold + booking; confirm wallet debit happens immediately.
-4. Confirm a row appears in `jobs` then disappears while worker runs (PDF/notification).
-5. `php artisan schedule:list` shows the expected schedules.
-6. `storage/logs/laravel.log` has no repeated permission/queue errors.
-7. `php artisan queue:failed` is empty (or reviewed).
+1. `.env` has `APP_DEBUG=false` and `DB_PORT=3310`
+2. Admin / Transport / Agency login works
+3. Hold + book a seat; wallet debit is immediate
+4. A job appears in `jobs` then is consumed by the worker (PDF/notification)
+5. `schedule:list` shows expected schedules
+6. `queue:failed` is empty or reviewed
+
+```powershell
+& "D:\php82\php.exe" artisan about ; & "D:\php82\php.exe" artisan schedule:list ; & "D:\php82\php.exe" artisan queue:failed
+```
 
 ---
 
 ## 9) Rollback notes
 
-```bash
-php artisan down
-git reset --hard <PREVIOUS_GOOD_SHA>
-composer install --no-dev --optimize-autoloader
-npm ci && npm run build
-php artisan migrate:status   # only roll forward if possible; avoid destructive DB rollback on live money data
-php artisan optimize
-php artisan queue:restart
-php artisan up
+```powershell
+cd D:\prod\B2B-Ticket\B2B-Agency-Ticketing ; & "D:\php82\php.exe" artisan down ; git reset --hard <PREVIOUS_GOOD_SHA> ; & "D:\php82\php.exe" "D:\php82\composer.phar" install --no-dev --optimize-autoloader ; npm ci ; npm run build ; & "D:\php82\php.exe" artisan optimize ; & "D:\php82\php.exe" artisan queue:restart ; & "D:\php82\php.exe" artisan up
 ```
 
-For database rollback: restore from the latest mysqldump taken **before** the bad deploy. Do not casually run `migrate:rollback` on a live wallet/booking database.
+For database rollback: restore from a mysqldump taken **before** the bad deploy. Do not casually run `migrate:rollback` on a live wallet/booking database.
 
 ---
 
-*Aligned with project queue/schedule design as of December 2026.*
+*Windows server paths aligned for this host — December 2026.*

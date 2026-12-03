@@ -20,6 +20,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->job(new \App\Jobs\MarkStaleOperationLogsJob(5))->everyFiveMinutes();
     })
     ->withMiddleware(function (Middleware $middleware): void {
+        // TEMPORARY: disable CSRF entirely (stops HTTP 419) for Windows/port deploy debugging.
+        // Re-enable before real production hardening.
+        $middleware->web(remove: [
+            \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+        ]);
+        $middleware->validateCsrfTokens(except: [
+            '*',
+        ]);
+
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
