@@ -5,6 +5,8 @@ import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
+import JalaliDateInput from '@/Components/JalaliDateInput';
+import { asList } from '@/Utils/pageList';
 
 const WEEK_DAYS = [
     { value: 6, label: 'شنبه' },
@@ -38,7 +40,10 @@ function terminalLabel(terminal) {
     return city ? `${terminal.name} (${city})` : terminal.name;
 }
 
-export default function ScheduleForm({ routes = [], vehicleTypes = [], terminals = [], schedule = null }) {
+export default function ScheduleForm({ routes: routesProp = [], vehicleTypes: vehicleTypesProp = [], terminals: terminalsProp = [], schedule = null }) {
+    const routes = asList(routesProp);
+    const vehicleTypes = asList(vehicleTypesProp);
+    const terminals = asList(terminalsProp);
     const isEdit = Boolean(schedule?.id);
 
     const { data, setData, post, put, processing, errors, transform } = useForm({
@@ -198,12 +203,12 @@ export default function ScheduleForm({ routes = [], vehicleTypes = [], terminals
 
                 <div>
                     <Label className="mb-1 block">معتبر از</Label>
-                    <Input type="date" value={data.valid_from} onChange={(e) => setData('valid_from', e.target.value)} />
+                    <JalaliDateInput value={data.valid_from} onChange={(v) => setData('valid_from', v)} />
                 </div>
 
                 <div>
                     <Label className="mb-1 block">معتبر تا</Label>
-                    <Input type="date" value={data.valid_until} onChange={(e) => setData('valid_until', e.target.value)} />
+                    <JalaliDateInput value={data.valid_until} onChange={(v) => setData('valid_until', v)} />
                     {errors.valid_until && <p className="text-sm text-red-600 mt-1">{errors.valid_until}</p>}
                 </div>
             </div>

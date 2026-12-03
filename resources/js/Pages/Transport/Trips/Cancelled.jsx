@@ -2,8 +2,6 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { FaBus, FaCalendarAlt, FaClock, FaMapMarkerAlt, FaTimesCircle, FaExclamationTriangle, FaRedo, FaInfoCircle, FaUndo, FaTrash } from 'react-icons/fa';
-import DatePicker from 'react-multi-date-picker';
-import persian from 'react-date-object/calendars/persian';
 import ReusableModal from '@/Components/ReusableModal';
 import AdvancedFilter from '@/Components/AdvancedFilter';
 import FilterSelect from '@/Components/FilterSelect';
@@ -12,48 +10,17 @@ import ListPageHeader from '@/Components/ListPageHeader';
 import StatsGrid from '@/Components/StatsGrid';
 import StatCard from '@/Components/StatCard';
 import PageActionButton from '@/Components/PageActionButton';
+import JalaliDateInput from '@/Components/JalaliDateInput';
 import { useAlert, AlertContainer } from '@/Components/Alert';
-import { formatTime } from '@/Utils/formatters';
-
-// Afghan Persian locale with Afghan month names
-const afghanPersianLocale = {
-    name: "afghan_persian",
-    months: [
-        ["حمل", "حمل"],
-        ["ثور", "ثور"],
-        ["جوزا", "جوزا"],
-        ["سرطان", "سرطان"],
-        ["اسد", "اسد"],
-        ["سنبله", "سنبله"],
-        ["میزان", "میزان"],
-        ["عقرب", "عقرب"],
-        ["قوس", "قوس"],
-        ["جدی", "جدی"],
-        ["دلو", "دلو"],
-        ["حوت", "حوت"]
-    ],
-    weekDays: [
-        ["شنبه", "ش"],
-        ["یکشنبه", "ی"],
-        ["دوشنبه", "د"],
-        ["سه‌شنبه", "س"],
-        ["چهارشنبه", "چ"],
-        ["پنج‌شنبه", "پ"],
-        ["جمعه", "ج"]
-    ],
-    digits: ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"],
-    meridiems: [
-        ["قبل از ظهر", "ق.ظ"],
-        ["بعد از ظهر", "ب.ظ"]
-    ]
-};
+import { formatTime, formatDate } from '@/Utils/formatters';
+import { asList } from '@/Utils/pageList';
 
 export default function CancelledTrips({ trips, routes, stats, filters }) {
     const { flash } = usePage().props;
     const [searchTerm, setSearchTerm] = useState(filters?.search || '');
     const [routeFilter, setRouteFilter] = useState(filters?.route || 'all');
-    const [dateFromFilter, setDateFromFilter] = useState(filters?.date_from ? new Date(filters.date_from) : null);
-    const [dateToFilter, setDateToFilter] = useState(filters?.date_to ? new Date(filters.date_to) : null);
+    const [dateFromFilter, setDateFromFilter] = useState(filters?.date_from || '');
+    const [dateToFilter, setDateToFilter] = useState(filters?.date_to || '');
     const [cancellationTypeFilter, setCancellationTypeFilter] = useState(filters?.cancellation_type || 'all');
     const [isLoading, setIsLoading] = useState(false);
     const { delete: destroy } = useForm();
@@ -93,29 +60,8 @@ export default function CancelledTrips({ trips, routes, stats, filters }) {
         if (routeFilter !== 'all') params.set('route', routeFilter);
         if (cancellationTypeFilter !== 'all') params.set('cancellation_type', cancellationTypeFilter);
 
-        if (dateFromFilter) {
-            let dateFrom = dateFromFilter;
-            if (dateFromFilter && typeof dateFromFilter === 'object' && 'toDate' in dateFromFilter) {
-                dateFrom = dateFromFilter.toDate();
-            } else if (dateFromFilter instanceof Date) {
-                dateFrom = dateFromFilter;
-            }
-            if (dateFrom instanceof Date) {
-                params.set('date_from', dateFrom.toISOString().split('T')[0]);
-            }
-        }
-
-        if (dateToFilter) {
-            let dateTo = dateToFilter;
-            if (dateToFilter && typeof dateToFilter === 'object' && 'toDate' in dateToFilter) {
-                dateTo = dateToFilter.toDate();
-            } else if (dateToFilter instanceof Date) {
-                dateTo = dateToFilter;
-            }
-            if (dateTo instanceof Date) {
-                params.set('date_to', dateTo.toISOString().split('T')[0]);
-            }
-        }
+        if (dateFromFilter) params.set('date_from', dateFromFilter);
+        if (dateToFilter) params.set('date_to', dateToFilter);
 
         router.get('/transport/trips/cancelled', Object.fromEntries(params), {
             preserveState: false,
@@ -139,7 +85,7 @@ export default function CancelledTrips({ trips, routes, stats, filters }) {
     // Filter trips locally for search
     const filteredTrips = useMemo(() => {
         // Ensure trips is an array
-        const tripsArray = Array.isArray(trips) ? trips : (trips ? [trips] : []);
+        const tripsArray = asList(trips);
 
         if (tripsArray.length === 0) return [];
 
@@ -162,7 +108,7 @@ export default function CancelledTrips({ trips, routes, stats, filters }) {
         });
     }, [trips, searchTerm]);
 
-    const routeOptions = (routes || []).map((route) => ({
+    const routeOptions = asList(routes).map((route) => ({
         value: String(route.id),
         label: `${route.origin_city?.name || ''} ← ${route.destination_city?.name || ''}`,
     }));
@@ -182,8 +128,8 @@ export default function CancelledTrips({ trips, routes, stats, filters }) {
     const resetFilters = () => {
         setSearchTerm('');
         setRouteFilter('all');
-        setDateFromFilter(null);
-        setDateToFilter(null);
+        setDateFromFilter('');
+        setDateToFilter('');
         setCancellationTypeFilter('all');
     };
 
@@ -290,52 +236,22 @@ export default function CancelledTrips({ trips, routes, stats, filters }) {
                         />
                         <div className="space-y-1.5">
                             <label className="block text-xs font-medium text-gray-600">از تاریخ</label>
-                            <div className="relative">
-                                <DatePicker
-                                    portal
-                                    value={dateFromFilter}
-                                    onChange={setDateFromFilter}
-                                    calendar={persian}
-                                    locale={afghanPersianLocale}
-                                    calendarPosition="bottom-center"
-                                    className="w-full"
-                                    inputClass="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
-                                    placeholder="انتخاب"
-                                    format="YYYY/MM/DD"
-                                    editable={false}
-                                    showOtherDays
-                                    highlightToday
-                                    style={{ zIndex: 99999 }}
-                                />
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
-                                    <FaCalendarAlt className="h-3.5 w-3.5 text-gray-400" />
-                                </div>
-                            </div>
+                            <JalaliDateInput
+                                value={dateFromFilter}
+                                onChange={setDateFromFilter}
+                                placeholder="انتخاب"
+                                inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                            />
                         </div>
                         <div className="space-y-1.5">
                             <label className="block text-xs font-medium text-gray-600">تا تاریخ</label>
-                            <div className="relative">
-                                <DatePicker
-                                    portal
-                                    value={dateToFilter}
-                                    onChange={setDateToFilter}
-                                    calendar={persian}
-                                    locale={afghanPersianLocale}
-                                    calendarPosition="bottom-center"
-                                    className="w-full"
-                                    inputClass="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
-                                    placeholder="انتخاب"
-                                    format="YYYY/MM/DD"
-                                    editable={false}
-                                    showOtherDays
-                                    highlightToday
-                                    minDate={dateFromFilter}
-                                    style={{ zIndex: 99999 }}
-                                />
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
-                                    <FaCalendarAlt className="h-3.5 w-3.5 text-gray-400" />
-                                </div>
-                            </div>
+                            <JalaliDateInput
+                                value={dateToFilter}
+                                onChange={setDateToFilter}
+                                placeholder="انتخاب"
+                                minDate={dateFromFilter || null}
+                                inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                            />
                         </div>
                     </AdvancedFilter>
 
@@ -395,7 +311,7 @@ export default function CancelledTrips({ trips, routes, stats, filters }) {
                                                                     {trip.is_virtual || trip.schedule_id ? (
                                                                         <>نوع: سفر همیشگی (هرروز)</>
                                                                     ) : (
-                                                                        <>تاریخ: {new Date(trip.departure_date).toLocaleDateString('fa-IR')}</>
+                                                                        <>تاریخ: {formatDate(trip.departure_date)}</>
                                                                     )}
                                                                 </span>
                                                             </div>
@@ -512,13 +428,13 @@ export default function CancelledTrips({ trips, routes, stats, filters }) {
                                 {selectedTrip.is_virtual || selectedTrip.schedule_id ? (
                                     <p>نوع سفر: سفر همیشگی (هرروز)</p>
                                 ) : (
-                                    <p>تاریخ: {new Date(selectedTrip.departure_date).toLocaleDateString('fa-IR')}</p>
+                                    <p>تاریخ: {formatDate(selectedTrip.departure_date)}</p>
                                 )}
                                 {selectedTrip.departure_time && (
                                     <p>زمان حرکت: {formatTime(selectedTrip.departure_time)} - {selectedTrip.arrival_time ? formatTime(selectedTrip.arrival_time) : 'نامشخص'}</p>
                                 )}
                                 {selectedTrip.is_virtual && selectedTrip.departure_date && (
-                                    <p className="text-blue-600 font-medium">تاریخ استثناء: {new Date(selectedTrip.departure_date).toLocaleDateString('fa-IR')}</p>
+                                    <p className="text-blue-600 font-medium">تاریخ استثناء: {formatDate(selectedTrip.departure_date)}</p>
                                 )}
                             </div>
                         )}
@@ -635,7 +551,7 @@ export default function CancelledTrips({ trips, routes, stats, filters }) {
                                 {selectedTrip.schedule_id ? (
                                     <p>نوع سفر: سفر همیشگی (هرروز)</p>
                                 ) : (
-                                    <p>تاریخ: {new Date(selectedTrip.departure_date).toLocaleDateString('fa-IR')}</p>
+                                    <p>تاریخ: {formatDate(selectedTrip.departure_date)}</p>
                                 )}
                                 {selectedTrip.departure_time && (
                                     <p>زمان حرکت: {formatTime(selectedTrip.departure_time)} - {selectedTrip.arrival_time ? formatTime(selectedTrip.arrival_time) : 'نامشخص'}</p>

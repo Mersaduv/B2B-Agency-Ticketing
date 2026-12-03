@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\AgencyAccess;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -10,78 +11,76 @@ use Symfony\Component\HttpFoundation\Response;
 class CheckAgencyVerification
 {
     /**
-     * Handle an incoming request.
+     * Enforce agency panel security:
+     * - rejected/suspended → logout
+     * - KYC not approved → only allowlist (dashboard/kyc/profile/logout + KYC uploads/cities)
+     * - JSON/XHR gets 403 instead of HTML redirect
      *
      * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (!Auth::check()) {
+        if (! Auth::check()) {
             return redirect()->route('login');
         }
 
         $user = Auth::user();
 
-        // Only apply to agency users
-        if (!$user->isAgencyUser()) {
+        if (! $user->isAgencyUser()) {
             return $next($request);
         }
 
         $agency = $user->agency;
 
-        if (!$agency) {
+        if (! $agency) {
             Auth::logout();
+
             return redirect()->route('login')->withErrors([
-                'email' => 'آژانس یافت نشد.'
+                'email' => 'آژانس یافت نشد.',
             ]);
         }
 
-        // Check KYC status for agency operations
-        $currentPath = $request->path();
-        $kycRequiredPaths = [
-            'agency/bookings',
-            'agency/wallet',
-            'agency/trips',
-            'agency/users',
-            'agency/staff',
-            'agency/permissions',
-            'agency/reports',
-            'agency/support',
-            'agency/settings'
-        ];
+        if (! AgencyAccess::canEnterPanel($agency)) {
+            Auth::logout();
 
-        // Allow access to KYC page and dashboard even if KYC is not approved
-        $kycExemptPaths = [
-            'agency/kyc',
-            'agency/profile',
-            'dashboard',
-            'profile'
-        ];
+            $message = $agency->status === 'suspended'
+                ? 'آژانس شما تعلیق شده است. با پشتیبانی تماس بگیرید.'
+                : 'آژانس شما رد شده است. با پشتیبانی تماس بگیرید.';
 
-        $isKycRequired = false;
-        foreach ($kycRequiredPaths as $path) {
-            if (str_starts_with($currentPath, $path)) {
-                $isKycRequired = true;
-                break;
-            }
-        }
-
-        $isKycExempt = $currentPath === 'agency';
-        foreach ($kycExemptPaths as $path) {
-            if ($currentPath === $path || str_starts_with($currentPath, $path.'/')) {
-                $isKycExempt = true;
-                break;
-            }
-        }
-
-        // If KYC is required and not approved, redirect to KYC page
-        if ($isKycRequired && !$isKycExempt && !$agency->isKycApproved()) {
-            return redirect()->route('agency.kyc.index')->with([
-                'warning' => 'برای دسترسی به این بخش، ابتدا باید مدارک احراز هویت خود را ارسال کنید.',
-                'kyc_status' => $agency->kyc_status
+            return redirect()->route('login')->withErrors([
+                'email' => $message,
             ]);
         }
 
-        return $next($request);
+        if (AgencyAccess::canOperate($agency)) {
+            return $next($request);
+        }
+
+        // Locked: only allowlisted endpoints.
+        if (AgencyAccess::isRequestAllowedWithoutKyc($request)) {
+            return $next($request);
+        }
+
+        $message = 'پنل در حالت «'.AgencyAccess::kycStatusLabel($agency).'» قفل است. ابتدا احراز هویت را تکمیل کنید.';
+
+        if ($request->expectsJson() || $request->header('X-Inertia') || $request->ajax()) {
+            if ($request->header('X-Inertia')) {
+                return redirect()->route('agency.kyc.index')->with([
+                    'warning' => $message,
+                    'kyc_status' => $agency->kyc_status,
+                ]);
+            }
+
+            return response()->json([
+                'message' => $message,
+                'code' => 'AGENCY_KYC_LOCKED',
+                'kyc_status' => $agency->kyc_status,
+            ], 403);
+        }
+
+        return redirect()->route('agency.kyc.index')->with([
+            'warning' => $message,
+            'kyc_status' => $agency->kyc_status,
+        ]);
     }
 }

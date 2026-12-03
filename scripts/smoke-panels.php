@@ -70,7 +70,6 @@ $paths = [
         '/dashboard',
         '/agency',
         '/agency/staff',
-        '/agency/staff/permissions',
         '/agency/bookings',
         '/agency/bookings/create',
         '/agency/bookings/holds',

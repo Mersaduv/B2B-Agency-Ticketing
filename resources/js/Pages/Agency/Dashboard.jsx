@@ -1,58 +1,150 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, Deferred, usePage } from '@inertiajs/react';
 import AgencyLayout from '@/Layouts/AgencyLayout';
-import { FaUsers, FaBuilding, FaTicketAlt, FaCheckCircle, FaWallet } from 'react-icons/fa';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
+import ChartCard from '@/Components/charts/ChartCard';
+import DonutChart from '@/Components/charts/DonutChart';
+import ComposedTrendChart from '@/Components/charts/ComposedTrendChart';
+import RankBarChart from '@/Components/charts/RankBarChart';
+import DailyRevenueBars from '@/Components/charts/DailyRevenueBars';
+import DeferredBlock, { ChartFallback } from '@/Components/DeferredBlock';
+import { FaExclamationTriangle, FaMoneyBillWave, FaTicketAlt, FaUsers, FaWallet } from 'react-icons/fa';
+import { formatCurrency, formatNumber } from '@/Utils/formatters';
 
-export default function AgencyDashboard({ stats, agency }) {
-    const getKycStatus = () => agency?.kyc_status || 'pending';
-    const isKycApproved = () => getKycStatus() === 'approved';
+function StatShell({ locked, href, children }) {
+    if (locked || !href) {
+        return (
+            <div className={locked ? 'opacity-60 pointer-events-none select-none' : undefined} aria-disabled={locked || undefined}>
+                {children}
+            </div>
+        );
+    }
 
-    const quickStats = [
-        { title: 'کل کاربران', value: stats?.totalUsers || 0, icon: FaUsers, href: '/agency/staff' },
-        { title: 'کاربران فعال', value: stats?.activeUsers || 0, icon: FaCheckCircle, href: '/agency/staff' },
-        { title: 'کل کارکنان', value: stats?.totalStaff || 0, icon: FaBuilding, href: '/agency/staff' },
-        { title: 'بلیت‌های صادرشده', value: stats?.totalTickets || 0, icon: FaTicketAlt, href: '/agency/bookings' },
-        { title: 'بلیت امروز', value: stats?.todayTickets || 0, icon: FaTicketAlt, href: '/agency/bookings' },
-        { title: 'موجودی کیف پول', value: Number(stats?.walletBalance || 0).toLocaleString(), icon: FaWallet, href: '/agency/wallet' },
-    ];
+    return <Link href={href}>{children}</Link>;
+}
+
+export default function AgencyDashboard({ stats = {}, statsExtra = {}, charts = {}, agency }) {
+    const { agency_access: agencyAccess } = usePage().props;
+    const canOperate = agencyAccess?.can_operate ?? agency?.kyc_status === 'approved';
+    const locked = agencyAccess?.locked ?? !canOperate;
+    const merged = { ...stats, ...statsExtra };
 
     return (
         <AgencyLayout title="داشبورد آژانس">
             <Head title="داشبورد آژانس" />
-            <div className="space-y-6">
-                <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-200">
-                    <h1 className="text-2xl font-bold text-gray-900 mb-2">خوش آمدید به پنل آژانس</h1>
-                    <p className="text-gray-600">
-                        {agency?.name ? `${agency.name} — ` : ''}
-                        {isKycApproved() ? 'احراز هویت تایید شده است.' : 'برای صدور بلیت ابتدا احراز هویت را تکمیل کنید.'}
-                    </p>
-                    {!isKycApproved() && (
-                        <Link href="/agency/kyc" className="inline-block mt-4 px-4 py-2 rounded-lg bg-blue-600 text-white">
+            <ListPage>
+                <ListPageHeader
+                    title={agency?.name ? `فروش ${agency.name}` : 'داشبورد آژانس'}
+                    description={canOperate
+                        ? 'فروش = بلیت تأیید و از کیف‌پول پرداخت‌شده. موجودی باید با دفتر کل یکی باشد.'
+                        : 'پنل تا تأیید احراز هویت قفل است. برای فعال‌سازی عملیات، مدارک KYC را ارسال کنید.'}
+                    actions={canOperate ? (
+                        <Link href="/agency/bookings/create" className="px-4 py-2 rounded-lg bg-sky-700 text-white text-sm">
+                            صدور بلیت جدید
+                        </Link>
+                    ) : (
+                        <Link href="/agency/kyc" className="px-4 py-2 rounded-lg bg-amber-600 text-white text-sm">
                             ارسال مدارک KYC
                         </Link>
                     )}
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {quickStats.map((item) => (
-                        <Link key={item.title} href={item.href} className="rounded-xl border bg-white p-5 shadow-sm hover:shadow">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <div className="text-sm text-gray-500">{item.title}</div>
-                                    <div className="mt-2 text-2xl font-bold text-gray-900">{item.value}</div>
-                                </div>
-                                <item.icon className="h-8 w-8 text-blue-500" />
-                            </div>
-                        </Link>
-                    ))}
-                </div>
-                {isKycApproved() && (
-                    <Link
-                        href="/agency/bookings/create"
-                        className="inline-flex px-5 py-3 rounded-lg bg-sky-600 text-white font-medium"
-                    >
-                        صدور بلیت جدید
-                    </Link>
+                />
+
+                {locked && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                        وضعیت فعلی: <strong>{agencyAccess?.kyc_label || 'در انتظار احراز هویت'}</strong>.
+                        منوی کارکنان، بلیت، کیف پول، گزارش و پشتیبانی غیرفعال است تا ادمین احراز هویت را تأیید کند.
+                    </div>
                 )}
-            </div>
+
+                <StatsGrid columns={4}>
+                    <Deferred data="statsExtra" fallback={
+                        <StatCard title="موجودی کیف پول" value={formatCurrency(merged.walletBalance)} hint="…" icon={FaWallet} color="green" />
+                    }>
+                        <StatShell locked={locked} href="/agency/wallet">
+                            <StatCard
+                                title="موجودی کیف پول"
+                                value={formatCurrency(merged.walletBalance)}
+                                hint={Number(merged.walletGap) === 0 ? 'هم‌خوان با دفتر کل' : `اختلاف دفتر کل ${formatCurrency(merged.walletGap)}`}
+                                icon={FaWallet}
+                                color={Number(merged.walletGap) === 0 ? 'green' : 'red'}
+                            />
+                        </StatShell>
+                    </Deferred>
+                    <StatCard title="فروش امروز" value={formatCurrency(merged.todayRevenue)} hint={`${formatNumber(merged.todayTickets)} بلیت پرداخت‌شده`} icon={FaMoneyBillWave} color="emerald" />
+                    <Deferred data="statsExtra" fallback={<StatCard title="فروش ۳۰ روز" value="…" icon={FaMoneyBillWave} color="blue" />}>
+                        <StatCard title="فروش ۳۰ روز" value={formatCurrency(merged.revenue30)} hint={`${formatNumber(merged.totalTickets)} بلیت پرداخت‌شده کل`} icon={FaMoneyBillWave} color="blue" />
+                    </Deferred>
+                    <StatShell locked={locked} href="/agency/bookings">
+                        <StatCard
+                            title="در انتظار تأیید"
+                            value={formatNumber(merged.pendingTickets)}
+                            hint={`${formatCurrency(merged.pendingAmount)} هنوز از کیف کم نشده`}
+                            icon={FaExclamationTriangle}
+                            color="amber"
+                        />
+                    </StatShell>
+                    <StatShell locked={locked} href="/agency/bookings/holds">
+                        <StatCard title="Hold باز" value={formatNumber(merged.openHolds)} hint="صندلی قفل‌شده بدون بلیت" icon={FaTicketAlt} color="purple" />
+                    </StatShell>
+                    <StatShell locked={locked} href="/agency/staff">
+                        <StatCard title="کارکنان" value={formatNumber(merged.totalUsers)} hint={`${formatNumber(merged.activeUsers)} فعال`} icon={FaUsers} color="sky" />
+                    </StatShell>
+                    <Deferred data="statsExtra" fallback={<StatCard title="دفتر کل" value="…" icon={FaWallet} color="indigo" />}>
+                        <StatShell locked={locked} href="/agency/reports">
+                            <StatCard title="دفتر کل" value={formatCurrency(merged.ledgerBalance)} hint="اعتبار − برداشت تکمیل‌شده" icon={FaWallet} color="indigo" />
+                        </StatShell>
+                    </Deferred>
+                    <Deferred data="statsExtra" fallback={<StatCard title="بلیت پرداخت‌شده" value="…" icon={FaTicketAlt} color="green" />}>
+                        <StatShell locked={locked} href="/agency/bookings">
+                            <StatCard title="بلیت پرداخت‌شده" value={formatNumber(merged.totalTickets)} icon={FaTicketAlt} color="green" />
+                        </StatShell>
+                    </Deferred>
+                </StatsGrid>
+
+                {!locked && (
+                    <>
+                        <DeferredBlock data="charts" fallback={
+                            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                                <ChartFallback />
+                                <ChartFallback />
+                            </div>
+                        }>
+                            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                                <ChartCard
+                                    title="درآمد روزانه ۱۴ روز"
+                                    caption="برداشت کیف‌پول پس از تأیید بلیت. pending در این نمودار نیست."
+                                >
+                                    <DailyRevenueBars data={charts.dailyPaid} />
+                                </ChartCard>
+                                <ChartCard
+                                    title="روند فروش آژانس"
+                                    caption="میله تعداد بلیت — سطح مبلغ افغانی"
+                                >
+                                    <ComposedTrendChart data={charts.dailyPaid} />
+                                </ChartCard>
+                            </div>
+                        </DeferredBlock>
+
+                        <DeferredBlock data="charts" fallback={
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <ChartFallback />
+                                <ChartFallback />
+                            </div>
+                        }>
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <ChartCard title="وضعیت بلیت ۳۰ روز" caption="صادرشده در انتظار پرداخت جدا از فروش قطعی است">
+                                    <DonutChart data={charts.statusPie} />
+                                </ChartCard>
+                                <ChartCard title="مسیرهای پرفروش شما — ۳۰ روز" caption="GMV پرداخت‌شده این آژانس به‌ازای مسیر">
+                                    <RankBarChart data={charts.topRoutes} />
+                                </ChartCard>
+                            </div>
+                        </DeferredBlock>
+                    </>
+                )}
+            </ListPage>
         </AgencyLayout>
     );
 }

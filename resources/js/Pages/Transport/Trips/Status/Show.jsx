@@ -73,7 +73,7 @@ export default function TripStatusShow({ trip, passengerGroups = [], scanLogs = 
     const destinationName = trip?.route?.destination?.name ?? 'نامشخص';
     const tripCode = trip?.trip_code ?? '—';
     const vehicleModel = trip?.vehicle?.model ?? trip?.bus_type ?? 'نامشخص';
-    const vehiclePlate = trip?.vehicle?.plate_number ?? '—';
+    const vehiclePlate = trip?.vehicle?.bus_number || trip?.vehicle?.plate_number || '—';
     const totalSeats = formatNumber(trip?.total_seats ?? 0);
     const availableSeats = formatNumber(trip?.available_seats ?? 0);
     const confirmedPassengers = formatNumber(trip?.confirmed_passengers_count ?? trip?.passengers_confirmed_total ?? 0);

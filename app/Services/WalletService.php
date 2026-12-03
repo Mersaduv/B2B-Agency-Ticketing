@@ -16,13 +16,16 @@ class WalletService
 {
     private SecurityService $securityService;
     private FraudDetectionService $fraudDetectionService;
+    private OperationLogger $operationLogger;
 
     public function __construct(
         SecurityService $securityService,
-        FraudDetectionService $fraudDetectionService
+        FraudDetectionService $fraudDetectionService,
+        OperationLogger $operationLogger
     ) {
         $this->securityService = $securityService;
         $this->fraudDetectionService = $fraudDetectionService;
+        $this->operationLogger = $operationLogger;
     }
 
     /**
@@ -60,77 +63,150 @@ class WalletService
         array $metadata = [],
         Request $request = null
     ): WalletTransaction {
-        // Validate amount
-        if ($amount <= 0) {
-            throw new Exception('مبلغ تراکنش باید بزرگتر از صفر باشد');
-        }
+        $op = $this->operationLogger->start('WalletService', $type, [
+            'agency_id' => $agency->id,
+            'entity_type' => 'agency',
+            'entity_id' => $agency->id,
+            'request_meta' => [
+                'amount' => $amount,
+                'description' => $description,
+                'booking_id' => $metadata['booking_id'] ?? null,
+                'topup_request_id' => $metadata['topup_request_id'] ?? null,
+            ],
+        ]);
 
-        // Security validation
-        $securityData = $this->securityService->collectSecurityData($request);
-        $fraudCheck = $this->fraudDetectionService->checkTransaction($agency, $type, $amount, $securityData);
-
-        // if ($fraudCheck['risk_score'] >= 80) {
-        //     $this->logSecurityEvent($agency, 'transaction_blocked', 'wallet_transaction', 0, $securityData, [
-        //         'reason' => 'ریسک بالای تقلب',
-        //         'risk_score' => $fraudCheck['risk_score'],
-        //         'fraud_indicators' => $fraudCheck['indicators']
-        //     ]);
-        //     throw new Exception('تراکنش به دلیل ملاحظات امنیتی مسدود شد');
-        // }
-
-        // Check limits for debit transactions
-        if ($type === 'debit') {
-            $this->validateDebitLimits($agency, $amount);
-        }
-
-        return DB::transaction(function () use ($agency, $type, $amount, $description, $metadata, $securityData, $fraudCheck) {
-            // Lock agency record for update
-            $agency = Agency::lockForUpdate()->find($agency->id);
-
-            $currentBalance = (float) $agency->wallet_balance;
-            $newBalance = $type === 'credit'
-                ? $currentBalance + $amount
-                : $currentBalance - $amount;
-
-            // Validate sufficient balance for debit
-            if ($type === 'debit' && $newBalance < 0) {
-                throw new Exception('موجودی کیف پول برای انجام این عملیات کافی نیست');
+        try {
+            // Validate amount
+            if ($amount <= 0) {
+                throw new Exception('مبلغ تراکنش باید بزرگتر از صفر باشد');
             }
 
-            // Create transaction record
-            $transaction = WalletTransaction::create([
+            $reference = $this->resolveReference($type, $metadata);
+
+            // Security validation
+            $securityData = $this->securityService->collectSecurityData($request);
+            $fraudCheck = $this->fraudDetectionService->checkTransaction($agency, $type, $amount, $securityData);
+
+            $transaction = DB::transaction(function () use ($agency, $type, $amount, $description, $metadata, $securityData, $fraudCheck, $reference) {
+                // Lock agency record for update
+                $agency = Agency::lockForUpdate()->find($agency->id);
+
+                // Idempotent replay: same financial reference never posts twice
+                if ($reference) {
+                    $existing = WalletTransaction::query()
+                        ->where('agency_id', $agency->id)
+                        ->where('reference', $reference)
+                        ->where('status', 'completed')
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($existing) {
+                        return $existing;
+                    }
+                }
+
+                // Debit limits checked inside lock to avoid TOCTOU
+                if ($type === 'debit') {
+                    $this->validateDebitLimits($agency, $amount);
+                }
+
+                $currentBalance = (float) $agency->wallet_balance;
+                $newBalance = $type === 'credit'
+                    ? $currentBalance + $amount
+                    : $currentBalance - $amount;
+
+                // Validate sufficient balance for debit
+                if ($type === 'debit' && $newBalance < 0) {
+                    throw new Exception('موجودی کیف پول برای انجام این عملیات کافی نیست');
+                }
+
+                // Create transaction record
+                $transaction = WalletTransaction::create([
+                    'agency_id' => $agency->id,
+                    'type' => $type,
+                    'amount' => $amount,
+                    'balance_after' => $newBalance,
+                    'description' => $description,
+                    'reference' => $reference,
+                    'ip_address' => $securityData['ip_address'],
+                    'user_agent' => $securityData['user_agent'],
+                    'security_metadata' => $securityData,
+                    'metadata' => $metadata,
+                    'status' => 'pending',
+                ]);
+
+                // Generate transaction hash
+                $transaction->generateTransactionHash();
+
+                // Update agency balance
+                $agency->update(['wallet_balance' => $newBalance]);
+
+                // Mark transaction as completed
+                $transaction->markAsCompleted();
+
+                // Log security event
+                $this->logSecurityEvent($agency, 'transaction_completed', 'wallet_transaction', $transaction->id, $securityData, [
+                    'transaction_type' => $type,
+                    'amount' => $amount,
+                    'balance_before' => $currentBalance,
+                    'balance_after' => $newBalance,
+                    'risk_score' => $fraudCheck['risk_score'],
+                    'reference' => $reference,
+                ]);
+
+                return $transaction;
+            });
+
+            $this->operationLogger->success($op, [
+                'wallet_transaction_id' => $transaction->id,
                 'agency_id' => $agency->id,
                 'type' => $type,
                 'amount' => $amount,
-                'balance_after' => $newBalance,
-                'description' => $description,
-                'ip_address' => $securityData['ip_address'],
-                'user_agent' => $securityData['user_agent'],
-                'security_metadata' => $securityData,
-                'metadata' => $metadata,
-                'status' => 'pending',
-            ]);
-
-            // Generate transaction hash
-            $transaction->generateTransactionHash();
-
-            // Update agency balance
-            $agency->update(['wallet_balance' => $newBalance]);
-
-            // Mark transaction as completed
-            $transaction->markAsCompleted();
-
-            // Log security event
-            $this->logSecurityEvent($agency, 'transaction_completed', 'wallet_transaction', $transaction->id, $securityData, [
-                'transaction_type' => $type,
-                'amount' => $amount,
-                'balance_before' => $currentBalance,
-                'balance_after' => $newBalance,
-                'risk_score' => $fraudCheck['risk_score'],
+                'balance_after' => (float) $transaction->balance_after,
+                'booking_id' => $metadata['booking_id'] ?? null,
+            ], [
+                'entity_type' => 'wallet_transaction',
+                'entity_id' => $transaction->id,
             ]);
 
             return $transaction;
-        });
+        } catch (\Throwable $e) {
+            $this->operationLogger->fail($op, $e, [
+                'agency_id' => $agency->id,
+                'type' => $type,
+                'amount' => $amount,
+            ]);
+            throw $e;
+        }
+    }
+
+    /**
+     * Stable financial reference for idempotent wallet writes.
+     */
+    private function resolveReference(string $type, array $metadata): ?string
+    {
+        if (! empty($metadata['reference']) && is_string($metadata['reference'])) {
+            return $metadata['reference'];
+        }
+
+        if (! empty($metadata['booking_id'])) {
+            if (! empty($metadata['refund'])) {
+                return 'booking_refund:'.$metadata['booking_id'];
+            }
+            if ($type === 'debit') {
+                return 'booking_debit:'.$metadata['booking_id'];
+            }
+        }
+
+        if (! empty($metadata['topup_request_id']) && $type === 'credit') {
+            return 'topup_credit:'.$metadata['topup_request_id'];
+        }
+
+        if (! empty($metadata['adjustment'])) {
+            return 'adjustment:'.$metadata['agency_id'].':'.md5(json_encode($metadata).microtime(true));
+        }
+
+        return null;
     }
 
     /**
@@ -156,37 +232,67 @@ class WalletService
      */
     public function reverseTransaction(WalletTransaction $transaction, string $reason = null, Request $request = null): WalletTransaction
     {
-        if (!$transaction->isCompleted()) {
-            throw new Exception('تنها تراکنش‌های تکمیل شده قابل بازگشت هستند');
-        }
-
-        $securityData = $this->securityService->collectSecurityData($request);
-
-        return DB::transaction(function () use ($transaction, $reason, $securityData) {
-            // Create reversal transaction
-            $reversalTransaction = $transaction->reverse($reason);
-
-            // Update agency balance
-            $agency = Agency::lockForUpdate()->find($transaction->agency_id);
-            $currentBalance = (float) $agency->wallet_balance;
-            $reversalAmount = $transaction->isCredit() ? -$transaction->amount : $transaction->amount;
-            $newBalance = $currentBalance + $reversalAmount;
-
-            $agency->update(['wallet_balance' => $newBalance]);
-
-            // Update reversal transaction balance
-            $reversalTransaction->update(['balance_after' => $newBalance]);
-            $reversalTransaction->markAsCompleted();
-
-            // Log security event
-            $this->logSecurityEvent($agency, 'transaction_reversed', 'wallet_transaction', $reversalTransaction->id, $securityData, [
+        $op = $this->operationLogger->start('WalletService', 'reverseTransaction', [
+            'agency_id' => $transaction->agency_id,
+            'entity_type' => 'wallet_transaction',
+            'entity_id' => $transaction->id,
+            'request_meta' => [
                 'original_transaction_id' => $transaction->id,
-                'reversal_reason' => $reason,
-                'reversal_amount' => $reversalAmount,
+                'amount' => (float) $transaction->amount,
+                'reason' => $reason,
+            ],
+        ]);
+
+        try {
+            if (!$transaction->isCompleted()) {
+                throw new Exception('تنها تراکنش‌های تکمیل شده قابل بازگشت هستند');
+            }
+
+            $securityData = $this->securityService->collectSecurityData($request);
+
+            $reversalTransaction = DB::transaction(function () use ($transaction, $reason, $securityData) {
+                // Create reversal transaction
+                $reversalTransaction = $transaction->reverse($reason);
+
+                // Update agency balance
+                $agency = Agency::lockForUpdate()->find($transaction->agency_id);
+                $currentBalance = (float) $agency->wallet_balance;
+                $reversalAmount = $transaction->isCredit() ? -$transaction->amount : $transaction->amount;
+                $newBalance = $currentBalance + $reversalAmount;
+
+                $agency->update(['wallet_balance' => $newBalance]);
+
+                // Update reversal transaction balance
+                $reversalTransaction->update(['balance_after' => $newBalance]);
+                $reversalTransaction->markAsCompleted();
+
+                // Log security event
+                $this->logSecurityEvent($agency, 'transaction_reversed', 'wallet_transaction', $reversalTransaction->id, $securityData, [
+                    'original_transaction_id' => $transaction->id,
+                    'reversal_reason' => $reason,
+                    'reversal_amount' => $reversalAmount,
+                ]);
+
+                return $reversalTransaction;
+            });
+
+            $this->operationLogger->success($op, [
+                'original_transaction_id' => $transaction->id,
+                'reversal_transaction_id' => $reversalTransaction->id,
+                'agency_id' => $transaction->agency_id,
+                'amount' => (float) $transaction->amount,
+            ], [
+                'entity_type' => 'wallet_transaction',
+                'entity_id' => $reversalTransaction->id,
             ]);
 
             return $reversalTransaction;
-        });
+        } catch (\Throwable $e) {
+            $this->operationLogger->fail($op, $e, [
+                'original_transaction_id' => $transaction->id,
+            ]);
+            throw $e;
+        }
     }
 
     /**

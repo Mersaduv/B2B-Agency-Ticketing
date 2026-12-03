@@ -7,7 +7,7 @@ export default function StatsGrid({ children, columns = 4, className = '' }) {
     }[columns] || 'md:grid-cols-2 lg:grid-cols-4';
 
     return (
-        <div className={`grid grid-cols-1 ${colClass} gap-6 ${className}`}>
+        <div className={`grid grid-cols-1 ${colClass} gap-3 ${className}`}>
             {children}
         </div>
     );

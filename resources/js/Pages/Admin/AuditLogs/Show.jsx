@@ -1,4 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { FaArrowRight, FaUser, FaClock, FaGlobe, FaHistory, FaCode, FaEye } from 'react-icons/fa';
 
@@ -118,7 +119,7 @@ export default function AuditLogShow({ auditLog }) {
                                             </label>
                                             <div className="flex items-center text-sm text-gray-900">
                                                 <FaClock className="h-4 w-4 ml-2" />
-                                                {new Date(auditLog.created_at).toLocaleDateString('fa-IR')} - {new Date(auditLog.created_at).toLocaleTimeString('fa-IR')}
+                                                {formatDate(auditLog.created_at)} - {formatTime(auditLog.created_at)}
                                             </div>
                                         </div>
                                     </div>

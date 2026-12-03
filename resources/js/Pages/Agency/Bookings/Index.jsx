@@ -11,8 +11,7 @@ import PageActionButton from '@/Components/PageActionButton';
 import AdvancedFilter from '@/Components/AdvancedFilter';
 import FilterSelect from '@/Components/FilterSelect';
 import ModernPagination from '@/Components/ModernPagination';
-import DatePicker from 'react-multi-date-picker';
-import persian from 'react-date-object/calendars/persian';
+import JalaliDateInput from '@/Components/JalaliDateInput';
 import {
     Calendar,
     Users,
@@ -28,46 +27,13 @@ import {
 } from 'lucide-react';
 import { formatCurrency, formatDate } from '@/Utils/formatters';
 
-// Afghan Persian locale with Afghan month names
-const afghanPersianLocale = {
-    name: "afghan_persian",
-    months: [
-        ["حمل", "حمل"],
-        ["ثور", "ثور"],
-        ["جوزا", "جوزا"],
-        ["سرطان", "سرطان"],
-        ["اسد", "اسد"],
-        ["سنبله", "سنبله"],
-        ["میزان", "میزان"],
-        ["عقرب", "عقرب"],
-        ["قوس", "قوس"],
-        ["جدی", "جدی"],
-        ["دلو", "دلو"],
-        ["حوت", "حوت"]
-    ],
-    weekDays: [
-        ["شنبه", "ش"],
-        ["یکشنبه", "ی"],
-        ["دوشنبه", "د"],
-        ["سه‌شنبه", "س"],
-        ["چهارشنبه", "چ"],
-        ["پنج‌شنبه", "پ"],
-        ["جمعه", "ج"]
-    ],
-    digits: ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"],
-    meridiems: [
-        ["قبل از ظهر", "ق.ظ"],
-        ["بعد از ظهر", "ب.ظ"]
-    ]
-};
-
 export default function BookingsIndex({ stats, bookings, filters, statusOptions, paymentStatusOptions, bookingTypeOptions }) {
     const [search, setSearch] = useState(filters.search || '');
     const [status, setStatus] = useState(filters.status || '');
     const [paymentStatus, setPaymentStatus] = useState(filters.payment_status || '');
     const [bookingType, setBookingType] = useState(filters.booking_type || '');
-    const [dateFrom, setDateFrom] = useState(filters.date_from ? new Date(filters.date_from) : null);
-    const [dateTo, setDateTo] = useState(filters.date_to ? new Date(filters.date_to) : null);
+    const [dateFrom, setDateFrom] = useState(filters.date_from || '');
+    const [dateTo, setDateTo] = useState(filters.date_to || '');
     const [sortBy, setSortBy] = useState(filters.sort_by || 'created_at');
     const [sortOrder, setSortOrder] = useState(filters.sort_order || 'desc');
     const [isLoading, setIsLoading] = useState(false);
@@ -97,33 +63,8 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
         if (status && status !== '') params.status = status;
         if (paymentStatus && paymentStatus !== '') params.payment_status = paymentStatus;
         if (bookingType && bookingType !== '') params.booking_type = bookingType;
-
-        // Handle dateFromFilter - convert to Date object if it's a DateObject from DatePicker
-        if (dateFrom) {
-            let dateFromValue = dateFrom;
-            if (dateFrom && typeof dateFrom === 'object' && 'toDate' in dateFrom) {
-                dateFromValue = dateFrom.toDate();
-            } else if (dateFrom instanceof Date) {
-                dateFromValue = dateFrom;
-            }
-            if (dateFromValue instanceof Date) {
-                params.date_from = dateFromValue.toISOString().split('T')[0];
-            }
-        }
-
-        // Handle dateToFilter - convert to Date object if it's a DateObject from DatePicker
-        if (dateTo) {
-            let dateToValue = dateTo;
-            if (dateTo && typeof dateTo === 'object' && 'toDate' in dateTo) {
-                dateToValue = dateTo.toDate();
-            } else if (dateTo instanceof Date) {
-                dateToValue = dateTo;
-            }
-            if (dateToValue instanceof Date) {
-                params.date_to = dateToValue.toISOString().split('T')[0];
-            }
-        }
-
+        if (dateFrom) params.date_from = dateFrom;
+        if (dateTo) params.date_to = dateTo;
         if (sortBy) params.sort_by = sortBy;
         if (sortOrder) params.sort_order = sortOrder;
 
@@ -138,8 +79,8 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
         setStatus('');
         setPaymentStatus('');
         setBookingType('');
-        setDateFrom(null);
-        setDateTo(null);
+        setDateFrom('');
+        setDateTo('');
         setSortBy('created_at');
         setSortOrder('desc');
     };
@@ -242,44 +183,22 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
 
                     <div className="space-y-1.5">
                         <label className="block text-xs font-medium text-gray-600">از تاریخ</label>
-                        <DatePicker
-                            portal
+                        <JalaliDateInput
                             value={dateFrom}
                             onChange={setDateFrom}
-                            calendar={persian}
-                            locale={afghanPersianLocale}
-                            calendarPosition="bottom-center"
-                            className="w-full"
-                            inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
                             placeholder="انتخاب"
-                            title="تاریخ شروع جستجو را انتخاب کنید"
-                            format="YYYY/MM/DD"
-                            editable={false}
-                            showOtherDays={true}
-                            highlightToday={true}
-                            style={{ zIndex: 99999 }}
+                            inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
                         />
                     </div>
 
                     <div className="space-y-1.5">
                         <label className="block text-xs font-medium text-gray-600">تا تاریخ</label>
-                        <DatePicker
-                            portal
+                        <JalaliDateInput
                             value={dateTo}
                             onChange={setDateTo}
-                            calendar={persian}
-                            locale={afghanPersianLocale}
-                            calendarPosition="bottom-center"
-                            className="w-full"
-                            inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
                             placeholder="انتخاب"
-                            title="تاریخ پایان جستجو را انتخاب کنید"
-                            format="YYYY/MM/DD"
-                            editable={false}
-                            showOtherDays={true}
-                            highlightToday={true}
-                            minDate={dateFrom}
-                            style={{ zIndex: 99999 }}
+                            minDate={dateFrom || null}
+                            inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
                         />
                     </div>
                 </AdvancedFilter>
@@ -395,7 +314,7 @@ export default function BookingsIndex({ stats, bookings, filters, statusOptions,
                                                      booking.payment_status}
                                                 </Badge>
                                             </td>
-                                            <td className="px-6 py-5 border-l border-gray-100">
+                                            <td dir="rtl" className="px-6 py-5 border-l border-gray-100 text-right tabular-nums">
                                                 <div className="text-sm font-semibold text-gray-900">
                                                     {formatCurrency(booking.display_amount || booking.final_amount)}
                                                 </div>

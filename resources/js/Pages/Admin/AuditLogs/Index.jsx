@@ -1,9 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { useState, useEffect, useRef } from 'react';
 import { FaEye, FaHistory, FaUser, FaClock, FaGlobe } from 'react-icons/fa';
 import AdvancedFilter from '@/Components/AdvancedFilter';
 import FilterSelect from '@/Components/FilterSelect';
+import JalaliDateInput from '@/Components/JalaliDateInput';
 
 export default function AuditLogsIndex({ auditLogs, users, actions, filters }) {
     const [searchTerm, setSearchTerm] = useState(filters.search || '');
@@ -155,21 +157,11 @@ export default function AuditLogsIndex({ auditLogs, users, actions, filters }) {
                         />
                         <div className="space-y-1.5">
                             <label className="block text-xs font-medium text-gray-600">از تاریخ</label>
-                            <input
-                                type="date"
-                                value={dateFrom}
-                                onChange={(e) => setDateFrom(e.target.value)}
-                                className="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                            />
+                            <JalaliDateInput value={dateFrom} onChange={setDateFrom} inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
                         </div>
                         <div className="space-y-1.5">
                             <label className="block text-xs font-medium text-gray-600">تا تاریخ</label>
-                            <input
-                                type="date"
-                                value={dateTo}
-                                onChange={(e) => setDateTo(e.target.value)}
-                                className="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                            />
+                            <JalaliDateInput value={dateTo} onChange={setDateTo} inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
                         </div>
                     </AdvancedFilter>
 
@@ -241,10 +233,10 @@ export default function AuditLogsIndex({ auditLogs, users, actions, filters }) {
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <div className="flex items-center text-sm text-gray-500">
                                                     <FaClock className="h-4 w-4 ml-2" />
-                                                    {new Date(log.created_at).toLocaleDateString('fa-IR')}
+                                                    {formatDate(log.created_at)}
                                                 </div>
                                                 <div className="text-xs text-gray-400">
-                                                    {new Date(log.created_at).toLocaleTimeString('fa-IR')}
+                                                    {formatTime(log.created_at)}
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">

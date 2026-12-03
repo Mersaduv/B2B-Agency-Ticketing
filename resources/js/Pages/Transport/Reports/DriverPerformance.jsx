@@ -8,8 +8,11 @@ import InfoCard from '@/Components/InfoCard';
 import ReportDateFilter from '@/Components/ReportDateFilter';
 import { FaBus, FaMoneyBillWave, FaTicketAlt, FaUsers } from 'react-icons/fa';
 import { formatCurrency, formatNumber } from '@/Utils/formatters';
+import { asList } from '@/Utils/pageList';
 
 export default function DriverPerformance({ drivers = [], stats = {}, filters = {} }) {
+    const driverItems = asList(drivers);
+
     return (
         <TransportOperatorLayout title="عملکرد رانندگان">
             <Head title="عملکرد رانندگان" />
@@ -40,15 +43,15 @@ export default function DriverPerformance({ drivers = [], stats = {}, filters = 
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
-                                {drivers.map((driver) => (
+                                {driverItems.map((driver) => (
                                     <tr key={driver.id} className="hover:bg-gray-50">
                                         <td className="px-3 py-2 font-medium">{driver.name}</td>
-                                        <td className="px-3 py-2 tabular-nums">{driver.phone || '—'}</td>
-                                        <td className="px-3 py-2 tabular-nums">{driver.trips_count}</td>
-                                        <td className="px-3 py-2 tabular-nums text-green-700">{driver.completed_trips}</td>
-                                        <td className="px-3 py-2 tabular-nums text-red-600">{driver.cancelled_trips}</td>
-                                        <td className="px-3 py-2 tabular-nums">{driver.tickets_sold}</td>
-                                        <td className="px-3 py-2 tabular-nums font-medium">{formatCurrency(driver.revenue)}</td>
+                                        <td dir="rtl" className="px-3 py-2 tabular-nums text-right">{driver.phone || '—'}</td>
+                                        <td dir="rtl" className="px-3 py-2 tabular-nums text-right">{driver.trips_count}</td>
+                                        <td dir="rtl" className="px-3 py-2 tabular-nums text-green-700 text-right">{driver.completed_trips}</td>
+                                        <td dir="rtl" className="px-3 py-2 tabular-nums text-red-600 text-right">{driver.cancelled_trips}</td>
+                                        <td dir="rtl" className="px-3 py-2 tabular-nums text-right">{driver.tickets_sold}</td>
+                                        <td dir="rtl" className="px-3 py-2 tabular-nums font-medium text-right">{formatCurrency(driver.revenue)}</td>
                                         <td className="px-3 py-2">{driver.status === 'active' ? 'فعال' : 'غیرفعال'}</td>
                                     </tr>
                                 ))}

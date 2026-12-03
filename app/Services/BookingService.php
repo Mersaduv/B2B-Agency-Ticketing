@@ -23,15 +23,18 @@ class BookingService
     private WalletService $walletService;
     private NotificationService $notificationService;
     private ScheduleService $scheduleService;
+    private OperationLogger $operationLogger;
 
     public function __construct(
         WalletService $walletService,
         NotificationService $notificationService,
-        ScheduleService $scheduleService
+        ScheduleService $scheduleService,
+        OperationLogger $operationLogger
     ) {
         $this->walletService = $walletService;
         $this->notificationService = $notificationService;
         $this->scheduleService = $scheduleService;
+        $this->operationLogger = $operationLogger;
     }
 
     /**
@@ -52,7 +55,7 @@ class BookingService
             }
         }
 
-        $query = Trip::with(['route', 'company', 'vehicle', 'seats'])
+        $query = Trip::with(['route.originCity', 'route.destinationCity', 'company', 'vehicle'])
             ->available()
             ->active();
 
@@ -90,18 +93,11 @@ class BookingService
             'bindings' => $query->getBindings()
         ]);
 
+        // Trust denormalized available_seats counters — do not rewrite on every search.
         $trips = $query->orderBy('created_at', 'desc')
                     ->orderBy('departure_date', 'desc')
                     ->orderBy('departure_time', 'desc')
                     ->get();
-
-        // CRITICAL FIX: Update seat availability for each trip to ensure accurate occupancy calculation
-        // This ensures that available_seats and occupancy_percentage reflect the current bookings for each specific date
-        foreach ($trips as $trip) {
-            $trip->updateSeatAvailability();
-            // Refresh the trip to get updated available_seats
-            $trip->refresh();
-        }
 
         $appTimezone = config('app.timezone', 'Asia/Kabul');
         // Filter out trips where departure time has passed
@@ -281,7 +277,7 @@ class BookingService
 
         $schedules = $scheduleQuery->get();
 
-        $virtualTrips = $schedules->filter(function (TripSchedule $schedule) use ($existingScheduleIds, $criteria) {
+        $candidateSchedules = $schedules->filter(function (TripSchedule $schedule) use ($existingScheduleIds, $criteria) {
             if (in_array($schedule->id, $existingScheduleIds, true)) {
                 return false;
             }
@@ -320,11 +316,23 @@ class BookingService
             }
 
             return true;
-        })->values()->map(function (TripSchedule $schedule) use ($departureDate, $now) {
-            $vehicleType = $schedule->vehicleType;
-            $templateTrip = Trip::where('schedule_id', $schedule->id)
+        })->values();
+
+        $templateTripsBySchedule = collect();
+        $candidateScheduleIds = $candidateSchedules->pluck('id')->all();
+        if (!empty($candidateScheduleIds)) {
+            $templateTripsBySchedule = Trip::query()
+                ->with('company')
+                ->whereIn('schedule_id', $candidateScheduleIds)
                 ->orderBy('created_at', 'asc')
-                ->first();
+                ->get()
+                ->groupBy('schedule_id')
+                ->map(fn ($group) => $group->first());
+        }
+
+        $virtualTrips = $candidateSchedules->map(function (TripSchedule $schedule) use ($departureDate, $now, $templateTripsBySchedule) {
+            $vehicleType = $schedule->vehicleType;
+            $templateTrip = $templateTripsBySchedule->get($schedule->id);
 
             if ($templateTrip) {
                 $totalSeats = (int) ($templateTrip->total_seats ?? $vehicleType?->max_capacity ?? 25);
@@ -539,9 +547,7 @@ class BookingService
             $trip->updateSeatAvailability();
 
             // Note: Payment will be processed when booking is confirmed
-
-            // Send notifications
-            $this->notificationService->notifyBookingCreated($booking);
+            // Notifications run after confirm via ProcessBookingConfirmedJob (queue).
 
             return $booking;
         });
@@ -552,133 +558,151 @@ class BookingService
      */
     public function confirmBooking(int $bookingId, int $userId): Booking
     {
-        $booking = Booking::findOrFail($bookingId);
+        $op = $this->operationLogger->start('BookingService', 'confirmBooking', [
+            'entity_type' => 'booking',
+            'entity_id' => $bookingId,
+            'user_id' => $userId,
+            'request_meta' => ['booking_id' => $bookingId],
+        ]);
 
-        if (!$booking->canBeConfirmed()) {
-            throw new Exception('Booking cannot be confirmed');
-        }
+        try {
+        $booking = DB::transaction(function () use ($bookingId, $userId) {
+            $booking = Booking::query()->whereKey($bookingId)->lockForUpdate()->firstOrFail();
 
-        return DB::transaction(function () use ($booking, $userId) {
-            // Load agency relationship
+            if (! $booking->canBeConfirmed()) {
+                throw new Exception('Booking cannot be confirmed');
+            }
+
             $booking->load('agency');
 
-            // Process wallet payment if using wallet
             if ($booking->payment_method === 'wallet') {
-                try {
-                    // Determine if this is a group booking
-                    $isGroupBooking = $booking->group_size > 1 || $booking->booking_type === 'group';
+                if ($booking->wallet_transaction_id) {
+                    throw new Exception('پرداخت این بلیت قبلاً ثبت شده است');
+                }
 
-                    // Create appropriate description
-                    if ($isGroupBooking) {
-                        $description = "پرداخت بلیط گروهی - PNR: {$booking->pnr_code} ({$booking->group_size} صندلی)";
-                    } else {
-                        $description = "پرداخت بلیط - PNR: {$booking->pnr_code}";
-                    }
+                $existingDebit = \App\Models\WalletTransaction::query()
+                    ->where('agency_id', $booking->agency_id)
+                    ->where('type', 'debit')
+                    ->where('status', 'completed')
+                    ->where('metadata->booking_id', $booking->id)
+                    ->lockForUpdate()
+                    ->first();
 
-                    $this->walletService->debit(
-                        $booking->agency,
-                        $booking->final_amount,
-                        $description,
-                        [
-                            'booking_id' => $booking->id,
-                            'trip_id' => $booking->trip_id,
-                            'seat_id' => $booking->seat_id,
-                            'pnr_code' => $booking->pnr_code,
-                            'group_booking_id' => $booking->group_booking_id,
-                            'group_size' => $booking->group_size,
-                            'booking_type' => $booking->booking_type,
-                        ]
-                    );
-
-                    $booking->update(['payment_status' => 'completed']);
-                } catch (Exception $e) {
-                    Log::error('Wallet payment failed during booking confirmation', [
-                        'booking_id' => $booking->id,
-                        'error' => $e->getMessage(),
+                if ($existingDebit) {
+                    $booking->update([
+                        'payment_status' => 'completed',
+                        'wallet_transaction_id' => $existingDebit->id,
+                        'financial_status' => 'paid_by_agency',
                     ]);
-                    throw new Exception('خطا در پردازش پرداخت: ' . $e->getMessage());
+                } else {
+                    try {
+                        $isGroupBooking = $booking->group_size > 1 || $booking->booking_type === 'group';
+                        $description = $isGroupBooking
+                            ? "پرداخت بلیط گروهی - PNR: {$booking->pnr_code} ({$booking->group_size} صندلی)"
+                            : "پرداخت بلیط - PNR: {$booking->pnr_code}";
+
+                        $transaction = $this->walletService->debit(
+                            $booking->agency,
+                            $booking->final_amount,
+                            $description,
+                            [
+                                'booking_id' => $booking->id,
+                                'trip_id' => $booking->trip_id,
+                                'seat_id' => $booking->seat_id,
+                                'pnr_code' => $booking->pnr_code,
+                                'group_booking_id' => $booking->group_booking_id,
+                                'group_size' => $booking->group_size,
+                                'booking_type' => $booking->booking_type,
+                                'reference' => 'booking_debit:'.$booking->id,
+                            ]
+                        );
+
+                        $booking->update([
+                            'payment_status' => 'completed',
+                            'wallet_transaction_id' => $transaction->id,
+                            'financial_status' => 'paid_by_agency',
+                        ]);
+                    } catch (Exception $e) {
+                        Log::error('Wallet payment failed during booking confirmation', [
+                            'booking_id' => $booking->id,
+                            'error' => $e->getMessage(),
+                        ]);
+                        throw new Exception('خطا در پردازش پرداخت: ' . $e->getMessage());
+                    }
                 }
             }
 
             $booking->confirm();
             $booking->update(['confirmed_by' => $userId]);
 
-            // Mark seats as paid
-            $booking->load(['tripSeat', 'seat']);
+            $booking->loadMissing('trip');
+            $commissionPercent = (float) ($booking->trip->agent_commission_percent ?? 0);
+            $agencyCommission = round(((float) $booking->final_amount) * $commissionPercent / 100, 2);
+            $fareBreakdown = $booking->fare_breakdown ?? [];
+            $fareBreakdown['commission_amount'] = $agencyCommission;
+            $booking->update([
+                'agency_commission' => $agencyCommission,
+                'company_commission' => round(((float) $booking->final_amount) - $agencyCommission, 2),
+                'fare_breakdown' => $fareBreakdown,
+            ]);
 
-            // Mark ALL seats associated with this booking as paid
-            // This includes:
-            // 1. Primary seat (tripSeat/seat)
-            // 2. All seats with booking_id = booking->id (for batch bookings)
-            // 3. All seats in booking_metadata['seat_details']
+            $seatIds = TripSeat::query()
+                ->where('booking_id', $booking->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->pluck('id');
 
-            // Mark primary TripSeat as paid
-            if ($booking->tripSeat) {
-                $booking->tripSeat->markAsPaid();
+            if ($seatIds->isEmpty() && $booking->seat_id) {
+                $seatIds = collect([(int) $booking->seat_id]);
             }
 
-            // Mark primary Seat model as paid
-            if ($booking->seat) {
-                $booking->seat->markAsPaid();
-            }
+            $metaSeatIds = collect($booking->booking_metadata['seat_details'] ?? [])
+                ->pluck('seat_id')
+                ->filter()
+                ->map(fn ($id) => (int) $id);
+            $seatIds = $seatIds->merge($metaSeatIds)->unique()->sort()->values();
 
-            // Mark ALL TripSeats with this booking_id as paid (for batch bookings with multiple seats)
-            \App\Models\TripSeat::where('booking_id', $booking->id)
-                ->where('trip_id', $booking->trip_id)
+            TripSeat::query()
+                ->whereIn('id', $seatIds)
+                ->orderBy('id')
+                ->lockForUpdate()
                 ->get()
-                ->each(function ($tripSeat) {
-                    $tripSeat->markAsPaid();
+                ->each(function (TripSeat $tripSeat) use ($booking) {
+                    if ((int) $tripSeat->booking_id === (int) $booking->id || $tripSeat->booking_id === null) {
+                        if ($tripSeat->booking_id === null) {
+                            $tripSeat->book($booking->id, $booking->agency_id);
+                        }
+                        $tripSeat->markAsPaid();
+                    }
                 });
 
-            // Also check booking_metadata['seat_details'] as backup (for batch bookings with multiple seats)
-            if ($booking->booking_metadata && isset($booking->booking_metadata['seat_details']) && is_array($booking->booking_metadata['seat_details'])) {
-                foreach ($booking->booking_metadata['seat_details'] as $seatDetail) {
-                    if (isset($seatDetail['seat_id'])) {
-                        $tripSeat = \App\Models\TripSeat::find($seatDetail['seat_id']);
-                        if ($tripSeat && $tripSeat->booking_id === $booking->id) {
-                            $tripSeat->markAsPaid();
-                        }
-                    }
-                }
-            }
+            $booking->trip?->updateSeatAvailability();
 
-            // If it's a group booking (multiple Booking records with same group_booking_id), mark all group seats as paid
-            if ($booking->group_booking_id) {
-                $groupBookings = Booking::where('group_booking_id', $booking->group_booking_id)
-                    ->where('agency_id', $booking->agency_id)
-                    ->get();
-
-                foreach ($groupBookings as $groupBooking) {
-                    $groupBooking->load(['tripSeat', 'seat']);
-                    if ($groupBooking->tripSeat) {
-                        $groupBooking->tripSeat->markAsPaid();
-                    }
-                    if ($groupBooking->seat) {
-                        $groupBooking->seat->markAsPaid();
-                    }
-
-                    // Also check seat_details in group booking metadata
-                    if ($groupBooking->booking_metadata && isset($groupBooking->booking_metadata['seat_details']) && is_array($groupBooking->booking_metadata['seat_details'])) {
-                        foreach ($groupBooking->booking_metadata['seat_details'] as $seatDetail) {
-                            if (isset($seatDetail['seat_id'])) {
-                                $tripSeat = \App\Models\TripSeat::find($seatDetail['seat_id']);
-                                if ($tripSeat) {
-                                    $tripSeat->markAsPaid();
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Update trip availability
-            $booking->trip->updateSeatAvailability();
-
-            // Send confirmation notification
-            $this->notificationService->notifyBookingConfirmed($booking);
-
-            return $booking;
+            return $booking->fresh();
         });
+
+        // afterCommit on job + queue config prevents notify/PDF before wallet commit
+        \App\Jobs\ProcessBookingConfirmedJob::dispatch($booking->id);
+
+        $this->operationLogger->success($op, [
+            'booking_id' => $booking->id,
+            'agency_id' => $booking->agency_id,
+            'wallet_transaction_id' => $booking->wallet_transaction_id,
+            'final_amount' => (float) $booking->final_amount,
+            'payment_status' => $booking->payment_status,
+            'financial_status' => $booking->financial_status,
+            'queued_side_effects' => ['notifications', 'pdf'],
+        ], [
+            'agency_id' => $booking->agency_id,
+            'entity_type' => 'booking',
+            'entity_id' => $booking->id,
+        ]);
+
+        return $booking;
+        } catch (\Throwable $e) {
+            $this->operationLogger->fail($op, $e, ['booking_id' => $bookingId]);
+            throw $e;
+        }
     }
 
     /**
@@ -686,68 +710,89 @@ class BookingService
      */
     public function cancelBooking(int $bookingId, string $reason = null, int $userId = null): Booking
     {
-        $booking = Booking::findOrFail($bookingId);
+        $op = $this->operationLogger->start('BookingService', 'cancelBooking', [
+            'entity_type' => 'booking',
+            'entity_id' => $bookingId,
+            'user_id' => $userId,
+            'request_meta' => ['booking_id' => $bookingId, 'reason' => $reason],
+        ]);
 
-        if (!$booking->canBeCancelled()) {
-            throw new Exception('امکان لغو این بلیت وجود ندارد');
-        }
+        try {
+        $booking = DB::transaction(function () use ($bookingId, $reason, $userId) {
+            $booking = Booking::query()->whereKey($bookingId)->lockForUpdate()->firstOrFail();
 
-        return DB::transaction(function () use ($booking, $reason, $userId) {
-            // Calculate cancellation fee
+            if (! $booking->canBeCancelled()) {
+                throw new Exception('امکان لغو این بلیت وجود ندارد');
+            }
+
+            $wasPaid = $booking->isPaymentCompleted();
             $cancellationFee = $this->calculateCancellationFee($booking);
 
-            // Cancel the booking
             $booking->cancel($reason, $cancellationFee);
             $booking->update(['cancelled_by' => $userId]);
 
-            // Release the seats (primary + companions)
-            $booking->loadMissing(['seat', 'tripSeat']);
+            $seatIds = TripSeat::query()
+                ->where('booking_id', $booking->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->pluck('id')
+                ->all();
 
-            $releasedSeatIds = [];
+            $metaSeatIds = collect($booking->booking_metadata['seat_details'] ?? [])
+                ->pluck('seat_id')
+                ->filter()
+                ->map(fn ($id) => (int) $id)
+                ->all();
 
-            if ($booking->seat) {
-                $booking->seat->release();
-                if ($booking->seat->id) {
-                    $releasedSeatIds[] = $booking->seat->id;
-                }
+            if ($booking->seat_id) {
+                $seatIds[] = (int) $booking->seat_id;
             }
 
-            if ($booking->tripSeat) {
-                $booking->tripSeat->release();
-                if ($booking->tripSeat->id) {
-                    $releasedSeatIds[] = $booking->tripSeat->id;
-                }
-            }
+            $seatIds = array_values(array_unique(array_merge($seatIds, $metaSeatIds)));
+            sort($seatIds);
 
-            $seatDetails = $booking->booking_metadata['seat_details'] ?? [];
-            if (!empty($seatDetails) && is_array($seatDetails)) {
-                foreach ($seatDetails as $detail) {
-                    $seatId = $detail['seat_id'] ?? null;
-                    if (!$seatId || in_array($seatId, $releasedSeatIds, true)) {
-                        continue;
-                    }
-
-                    $tripSeat = TripSeat::find($seatId);
-                    if ($tripSeat) {
+            TripSeat::query()
+                ->whereIn('id', $seatIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->each(function (TripSeat $tripSeat) use ($booking) {
+                    if ($tripSeat->booking_id === null || (int) $tripSeat->booking_id === (int) $booking->id) {
                         $tripSeat->release();
-                        $releasedSeatIds[] = $seatId;
                     }
-                }
-            }
+                });
 
-            // Update trip availability
-            $booking->trip->updateSeatAvailability();
+            $booking->loadMissing('trip');
+            $booking->trip?->updateSeatAvailability();
 
-            // Process refund if applicable
-            if ($booking->refund_amount > 0) {
+            if ($wasPaid && (float) $booking->refund_amount > 0 && $booking->payment_status !== 'refunded') {
                 $this->processRefund($booking);
+                $booking->update(['payment_status' => 'refunded']);
             }
 
-            // Send cancellation notification
-            $this->notificationService->notifyBookingCancelled($booking);
-
-            return $booking;
+            return $booking->fresh();
         });
+
+        \App\Jobs\ProcessBookingCancelledJob::dispatch($booking->id);
+
+        $this->operationLogger->success($op, [
+            'booking_id' => $booking->id,
+            'agency_id' => $booking->agency_id,
+            'refund_amount' => (float) ($booking->refund_amount ?? 0),
+            'cancellation_fee' => (float) ($booking->cancellation_fee ?? 0),
+            'payment_status' => $booking->payment_status,
+            'status' => $booking->status,
+        ], [
+            'agency_id' => $booking->agency_id,
+            'entity_type' => 'booking',
+            'entity_id' => $booking->id,
+        ]);
+
+        return $booking;
+        } catch (\Throwable $e) {
+            $this->operationLogger->fail($op, $e, ['booking_id' => $bookingId]);
+            throw $e;
+        }
     }
 
     /**
@@ -763,9 +808,7 @@ class BookingService
 
         $booking->complete();
 
-        // Send completion notification
-        $this->notificationService->notifyBookingCompleted($booking);
-
+        // Completion side-effects stay lightweight; confirm/cancel already queue notifications.
         return $booking;
     }
 
@@ -866,15 +909,64 @@ class BookingService
      */
     private function calculateCancellationFee(Booking $booking): float
     {
-        $hoursUntilDeparture = now()->diffInHours($booking->trip->departure_time, false);
+        $booking->loadMissing('trip');
+        $trip = $booking->trip;
 
-        if ($hoursUntilDeparture < 2) {
-            return $booking->final_amount * 0.5; // 50% fee
-        } elseif ($hoursUntilDeparture < 24) {
-            return $booking->final_amount * 0.25; // 25% fee
+        if (! $trip) {
+            return 0;
         }
 
-        return 0; // No fee
+        if ($trip->allow_cancellation === false) {
+            return (float) $booking->final_amount;
+        }
+
+        $timeString = $trip->departure_time instanceof \Carbon\Carbon
+            ? $trip->departure_time->toTimeString()
+            : (string) $trip->departure_time;
+
+        $departure = \Carbon\Carbon::parse($trip->departure_date)->setTimeFromTimeString($timeString ?: '00:00:00');
+        $hoursUntilDeparture = now()->floatDiffInHours($departure, false);
+        $window = max(1, (int) ($trip->cancellation_hours ?: 24));
+
+        // Optional structured rules in refund_rules JSON:
+        // {"near_departure_hours":2,"near_departure_percent":50,"within_window_percent":25,"outside_window_percent":0}
+        $rules = $this->parseRefundRules($trip->refund_rules);
+        $nearHours = (float) ($rules['near_departure_hours'] ?? 2);
+        $nearPercent = (float) ($rules['near_departure_percent'] ?? 50);
+        $withinPercent = (float) ($rules['within_window_percent'] ?? 25);
+        $outsidePercent = (float) ($rules['outside_window_percent'] ?? 0);
+
+        $amount = (float) $booking->final_amount;
+
+        if ($hoursUntilDeparture < 0) {
+            return $amount;
+        }
+
+        if ($hoursUntilDeparture < $nearHours) {
+            return round($amount * ($nearPercent / 100), 2);
+        }
+
+        if ($hoursUntilDeparture < $window) {
+            return round($amount * ($withinPercent / 100), 2);
+        }
+
+        return round($amount * ($outsidePercent / 100), 2);
+    }
+
+    private function parseRefundRules(?string $raw): array
+    {
+        if (! $raw) {
+            return [];
+        }
+
+        $trimmed = trim($raw);
+        if ($trimmed === '' || $trimmed[0] !== '{') {
+            return [];
+        }
+
+        $decoded = json_decode($trimmed, true);
+
+        return is_array($decoded) ? $decoded : [];
     }
 
     /**
@@ -909,17 +1001,36 @@ class BookingService
      */
     private function processRefund(Booking $booking): void
     {
-        if ($booking->refund_amount > 0) {
-            $this->walletService->credit(
-                $booking->agency,
-                $booking->refund_amount,
-                "Refund for cancelled booking PNR: {$booking->pnr_code}",
-                [
-                    'booking_id' => $booking->id,
-                    'cancellation_reason' => $booking->cancellation_reason,
-                ]
-            );
+        if (! $booking->isPaymentCompleted() || $booking->refund_amount <= 0) {
+            return;
         }
+
+        $existingRefund = \App\Models\WalletTransaction::query()
+            ->where('agency_id', $booking->agency_id)
+            ->where('type', 'credit')
+            ->where('status', 'completed')
+            ->where('metadata->booking_id', $booking->id)
+            ->where(function ($q) {
+                $q->where('description', 'like', 'Refund%')
+                    ->orWhere('metadata->refund', true);
+            })
+            ->exists();
+
+        if ($existingRefund) {
+            return;
+        }
+
+        $this->walletService->credit(
+            $booking->agency,
+            $booking->refund_amount,
+            "Refund for cancelled booking PNR: {$booking->pnr_code}",
+            [
+                'booking_id' => $booking->id,
+                'refund' => true,
+                'cancellation_reason' => $booking->cancellation_reason,
+                'reference' => 'booking_refund:'.$booking->id,
+            ]
+        );
     }
 
     /**

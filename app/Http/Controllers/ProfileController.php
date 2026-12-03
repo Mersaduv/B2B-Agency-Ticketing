@@ -7,7 +7,9 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -68,10 +70,20 @@ class ProfileController extends Controller
 
         $user = $request->user();
 
+        if ((Schema::hasTable('support_tickets') && DB::table('support_tickets')->where('user_id', $user->id)->exists())
+            || (Schema::hasTable('support_ticket_messages') && DB::table('support_ticket_messages')->where('user_id', $user->id)->exists())) {
+            return Redirect::route('profile.edit')
+                ->withErrors(['password' => 'حذف حساب به‌خاطر وابستگی‌های سیستم امکان‌پذیر نیست.']);
+        }
+
+        try {
+            $user->delete();
+        } catch (\Throwable $e) {
+            return Redirect::route('profile.edit')
+                ->withErrors(['password' => 'حذف حساب با خطا مواجه شد.']);
+        }
+
         Auth::logout();
-
-        $user->delete();
-
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 

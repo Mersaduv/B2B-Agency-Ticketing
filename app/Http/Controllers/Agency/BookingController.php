@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Agency;
 
 use App\Http\Controllers\Controller;
 use App\Services\BookingService;
+use App\Services\OperationLogger;
 use App\Services\TicketPdfService;
 use App\Services\WalletService;
 use App\Models\Booking;
@@ -15,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -25,15 +27,18 @@ class BookingController extends Controller
     private BookingService $bookingService;
     private WalletService $walletService;
     private TicketPdfService $ticketPdfService;
+    private OperationLogger $operationLogger;
 
     public function __construct(
         BookingService $bookingService,
         WalletService $walletService,
-        TicketPdfService $ticketPdfService
+        TicketPdfService $ticketPdfService,
+        OperationLogger $operationLogger
     ) {
         $this->bookingService = $bookingService;
         $this->walletService = $walletService;
         $this->ticketPdfService = $ticketPdfService;
+        $this->operationLogger = $operationLogger;
     }
 
     /**
@@ -96,26 +101,39 @@ class BookingController extends Controller
         }
 
         // Paginate results
-        $bookings = $query->paginate(15)->through(function ($booking) {
-            // Calculate group total if this booking is part of a group
+        $bookings = $query->paginate(15);
+
+        $groupIds = $bookings->getCollection()
+            ->pluck('group_booking_id')
+            ->filter()
+            ->unique()
+            ->values();
+
+        $groupStats = collect();
+        if ($groupIds->isNotEmpty()) {
+            $groupStats = Booking::query()
+                ->where('agency_id', $agency->id)
+                ->whereIn('group_booking_id', $groupIds)
+                ->selectRaw('group_booking_id, COUNT(*) as group_size, SUM(final_amount) as group_total')
+                ->groupBy('group_booking_id')
+                ->get()
+                ->keyBy('group_booking_id');
+        }
+
+        $bookings->through(function ($booking) use ($groupStats) {
             $groupTotal = $booking->final_amount;
             $groupSize = 1;
 
-            if ($booking->group_booking_id) {
-                $groupBookings = Booking::where('group_booking_id', $booking->group_booking_id)
-                    ->where('agency_id', $booking->agency_id)
-                    ->get();
-
-                $groupTotal = $groupBookings->sum('final_amount');
-                $groupSize = $groupBookings->count();
+            if ($booking->group_booking_id && $groupStats->has($booking->group_booking_id)) {
+                $stat = $groupStats->get($booking->group_booking_id);
+                $groupTotal = (float) $stat->group_total;
+                $groupSize = (int) $stat->group_size;
             }
 
-            // Add group information to booking
             $booking->group_total_amount = $groupTotal;
             $booking->group_size = $groupSize;
             $booking->display_amount = $groupTotal;
 
-            // Add seat display
             if ($booking->tripSeat) {
                 $booking->seat_display = $booking->tripSeat->seat_no;
             } elseif ($booking->seat) {
@@ -272,15 +290,9 @@ class BookingController extends Controller
         ]);
 
         try {
-            // Use TripSeat model instead of Seat model
             $trip = Trip::findOrFail($tripId);
 
-            // CRITICAL FIX: Update seat availability before returning seats
-            // This ensures that available_seats and seat statuses reflect the current bookings for this specific trip date
-            $trip->updateSeatAvailability();
-            $trip->refresh();
-
-            $query = $trip->tripSeats();
+            $query = $trip->tripSeats()->with('booking');
 
             // Apply filters based on preferences
             if (isset($preferences['seat_type'])) {
@@ -304,29 +316,23 @@ class BookingController extends Controller
             $seats = $query->orderBy('seat_no')->get()->map(function ($tripSeat) use ($trip) {
                 $metadata = $tripSeat->seat_metadata ?? [];
 
-                // دریافت اطلاعات جنسیت از رزرو (اگر صندلی رزرو شده باشد)
                 $passengerGender = null;
-                if ($tripSeat->booking_id) {
-                    $booking = Booking::find($tripSeat->booking_id);
-                    if ($booking) {
-                        // اگر booking_metadata شامل seat_details باشد (برای رزروهای گروهی)
-                        if ($booking->booking_metadata && isset($booking->booking_metadata['seat_details'])) {
-                            $seatDetail = collect($booking->booking_metadata['seat_details'])->firstWhere('seat_id', $tripSeat->id);
-                            if ($seatDetail && isset($seatDetail['passenger_gender'])) {
-                                $passengerGender = $seatDetail['passenger_gender'];
-                            }
+                $booking = $tripSeat->booking;
+                if ($booking) {
+                    if ($booking->booking_metadata && isset($booking->booking_metadata['seat_details'])) {
+                        $seatDetail = collect($booking->booking_metadata['seat_details'])->firstWhere('seat_id', $tripSeat->id);
+                        if ($seatDetail && isset($seatDetail['passenger_gender'])) {
+                            $passengerGender = $seatDetail['passenger_gender'];
                         }
-                        // اگر اطلاعات جنسیت در companion_passengers باشد (برای رزروهای گروهی)
-                        if (!$passengerGender && $booking->booking_metadata && isset($booking->booking_metadata['companion_passengers'])) {
-                            $companionPassenger = collect($booking->booking_metadata['companion_passengers'])->firstWhere('seat_id', $tripSeat->id);
-                            if ($companionPassenger && isset($companionPassenger['gender'])) {
-                                $passengerGender = $companionPassenger['gender'];
-                            }
+                    }
+                    if (!$passengerGender && $booking->booking_metadata && isset($booking->booking_metadata['companion_passengers'])) {
+                        $companionPassenger = collect($booking->booking_metadata['companion_passengers'])->firstWhere('seat_id', $tripSeat->id);
+                        if ($companionPassenger && isset($companionPassenger['gender'])) {
+                            $passengerGender = $companionPassenger['gender'];
                         }
-                        // اگر اطلاعات جنسیت در خود booking باشد (برای رزروهای تکی)
-                        if (!$passengerGender && $booking->passenger_gender) {
-                            $passengerGender = $booking->passenger_gender;
-                        }
+                    }
+                    if (!$passengerGender && $booking->passenger_gender) {
+                        $passengerGender = $booking->passenger_gender;
                     }
                 }
 
@@ -345,7 +351,7 @@ class BookingController extends Controller
                     'hold_expires_at' => $tripSeat->hold_expires_at,
                     'held_by_agency_id' => $tripSeat->held_by_agency_id,
                     'booking_id' => $tripSeat->booking_id,
-                    'passenger_gender' => $passengerGender, // اضافه کردن اطلاعات جنسیت
+                    'passenger_gender' => $passengerGender,
                 ];
             });
 
@@ -380,18 +386,16 @@ class BookingController extends Controller
         ]);
 
         try {
-            $tripSeat = TripSeat::findOrFail($request->seat_id);
+            $agency = Auth::user()->agency;
+            $released = app(\App\Services\SeatInventoryService::class)
+                ->releaseHoldForAgency((int) $request->seat_id, (int) $agency->id, $request->hold_token);
 
-            // Verify hold token
-            if ($tripSeat->hold_token !== $request->hold_token) {
+            if (! $released) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Hold token مطابقت ندارد',
+                    'message' => 'آزادسازی ممکن نیست؛ صندلی متعلق به شما نیست یا به بلیت متصل است',
                 ], 400);
             }
-
-            // Release the seat
-            $tripSeat->release();
 
             return response()->json([
                 'success' => true,
@@ -421,23 +425,32 @@ class BookingController extends Controller
             $agency = Auth::user()->agency;
             $tripSeat = TripSeat::findOrFail($request->seat_id);
 
-            // Check if seat can be held
-            if (!$tripSeat->canBeHeld()) {
+            if ((int) $tripSeat->trip_id !== (int) $request->trip_id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'صندلی متعلق به این سفر نیست',
+                ], 400);
+            }
+
+            if (! $tripSeat->relationLoaded('trip') || ! $tripSeat->trip) {
+                $tripSeat->load('trip.company');
+            }
+
+            $ttlMinutes = (int) ($request->hold_minutes
+                ?? $tripSeat->trip?->company?->defaultHoldMinutes()
+                ?? 15);
+
+            $held = app(\App\Services\SeatInventoryService::class)
+                ->holdSeatForAgency($tripSeat, $agency->id, max(5, min(30, $ttlMinutes)) * 60);
+
+            if (! $held) {
                 return response()->json([
                     'success' => false,
                     'message' => 'صندلی در دسترس نیست یا قبلاً رزرو شده است',
                 ], 400);
             }
 
-            // Hold the seat
-            $holdSuccess = $tripSeat->hold($agency->id, ($request->hold_minutes ?? 15) * 60);
-
-            if (!$holdSuccess) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'خطا در رزرو صندلی',
-                ], 400);
-            }
+            $tripSeat->refresh();
 
             return response()->json([
                 'success' => true,
@@ -445,6 +458,7 @@ class BookingController extends Controller
                     'hold_token' => $tripSeat->hold_token,
                     'expires_at' => $tripSeat->hold_expires_at,
                     'seat_id' => $tripSeat->id,
+                    'status' => $tripSeat->status,
                 ],
             ]);
         } catch (\Exception $e) {
@@ -475,12 +489,24 @@ public function store(Request $request): JsonResponse
             'booking_type' => 'nullable|string|in:regular,group,corporate',
             'special_requirements' => 'nullable|string|max:1000',
             'seat_preferences' => 'nullable|array',
-            'payment_method' => 'nullable|string|in:wallet,cash,card',
-            'discount_amount' => 'nullable|numeric|min:0',
-            'tax_amount' => 'nullable|numeric|min:0',
+            'payment_method' => 'nullable|string|in:wallet',
+            'discount_amount' => 'prohibited',
+            'tax_amount' => 'prohibited',
             'hold_token' => 'nullable|string',
             'group_booking_id' => 'nullable|string', // Add group booking support
             'group_size' => 'nullable|integer|min:1',
+            'idempotency_key' => 'nullable|string|max:64',
+        ]);
+
+        $op = $this->operationLogger->start('AgencyBookingController', 'store', [
+            'agency_id' => Auth::user()?->agency_id,
+            'entity_type' => 'trip',
+            'entity_id' => $request->trip_id,
+            'request_meta' => [
+                'trip_id' => $request->trip_id,
+                'seat_id' => $request->seat_id,
+                'payment_method' => $request->payment_method,
+            ],
         ]);
 
         try {
@@ -488,8 +514,17 @@ public function store(Request $request): JsonResponse
             $tripSeat = TripSeat::findOrFail($request->seat_id);
             $trip = Trip::with(['route', 'company'])->findOrFail($request->trip_id);
 
+            if ((int) $tripSeat->trip_id !== (int) $trip->id) {
+                $this->operationLogger->fail($op, 'صندلی متعلق به این سفر نیست');
+                return response()->json([
+                    'success' => false,
+                    'message' => 'صندلی متعلق به این سفر نیست',
+                ], 422);
+            }
+
             // Verify hold token if provided
             if ($request->hold_token && $tripSeat->hold_token !== $request->hold_token) {
+                $this->operationLogger->fail($op, 'صندلی با hold token مطابقت ندارد');
                 return response()->json([
                     'success' => false,
                     'message' => 'صندلی با hold token مطابقت ندارد',
@@ -497,19 +532,27 @@ public function store(Request $request): JsonResponse
             }
 
             // Check if seat can be booked
-            if (!$tripSeat->canBeBooked()) {
+            if (!$tripSeat->canBeBooked($agency->id)) {
+                $this->operationLogger->fail($op, 'صندلی در دسترس نیست');
                 return response()->json([
                     'success' => false,
                     'message' => 'صندلی در دسترس نیست یا رزرو آن منقضی شده است',
                 ], 400);
             }
 
-            // Calculate pricing
+            // Server-side pricing only — ignore client discount/tax/payment_method
             $metadata = $tripSeat->seat_metadata ?? [];
-            $basePrice = $metadata['price'] ?? $trip->base_price;
-            $discountAmount = $request->discount_amount ?? 0;
-            $taxAmount = $request->tax_amount ?? 0;
-            $finalAmount = $basePrice - $discountAmount + $taxAmount;
+            $basePrice = (float) ($metadata['price'] ?? $trip->base_price);
+            $discountAmount = 0;
+            $taxAmount = 0;
+            $finalAmount = $basePrice;
+            $paymentMethod = 'wallet';
+
+            $walletError = $this->ensureWalletCanCover($agency, $paymentMethod, $finalAmount);
+            if ($walletError) {
+                $this->operationLogger->fail($op, 'موجودی کیف پول کافی نیست');
+                return $walletError;
+            }
 
             // Calculate fare breakdown
             $fareBreakdown = [
@@ -553,101 +596,137 @@ public function store(Request $request): JsonResponse
                 }
             }
 
-            // Create booking directly (bypass BookingService due to TripSeat vs Seat model mismatch)
-            $booking = Booking::create([
-                'agency_id' => $agency->id,
-                'operator_id' => $trip->company_id, // Store operator/company reference
-                'trip_id' => $trip->id,
-                'seat_id' => $tripSeat->id, // This will be the TripSeat ID
-                'passenger_name' => $request->passenger_name,
-                'passenger_phone' => $request->passenger_phone,
-                'passenger_national_id' => $request->passenger_national_id,
-                'passenger_gender' => $request->passenger_gender,
-                'passenger_birth_date' => $request->passenger_birth_date,
-                'passenger_email' => $request->passenger_email,
-                'passenger_address' => $request->passenger_address,
-                'emergency_contact_name' => $request->emergency_contact_name,
-                'emergency_contact_phone' => $request->emergency_contact_phone,
-                'contact_phone' => $request->contact_phone ?? $request->passenger_phone,
-                'booking_reference' => $bookingReference,
-                'idempotency_key' => $idempotencyKey,
-                'pnr' => $pnrCode, // Add pnr field
-                'pnr_code' => $pnrCode, // Add pnr_code field as well
-                'group_booking_id' => $groupBookingId,
-                'group_size' => $request->group_size ?? 1,
-                'total_amount' => $basePrice,
-                'discount_amount' => $discountAmount,
-                'tax_amount' => $taxAmount,
-                'final_amount' => $finalAmount,
-                'fare_breakdown' => $fareBreakdown, // Store comprehensive fare breakdown
-                'status' => 'pending',
-                'booking_type' => $request->booking_type ?? ($groupBookingId ? 'group' : 'regular'),
-                'special_requirements' => $request->special_requirements,
-                'notes' => $request->notes,
-                'seat_preferences' => $request->seat_preferences,
-                'payment_method' => $request->payment_method ?? 'wallet',
-                'payment_status' => 'pending',
-                'booking_source' => 'agency',
-                'booking_channel' => 'web',
-                'booking_ip' => $request->ip(),
-                'user_agent' => $request->userAgent(),
-                'booking_date' => now(),
-                'issued_at' => now(), // Set issued_at when booking is created
-                'expires_at' => now()->addHours(2),
-                'created_by' => Auth::id(),
-                'issued_by' => Auth::id(), // Track who issued the ticket
-            ]);
+            // Create booking + claim seat atomically (prevents double-sell)
+            $booking = DB::transaction(function () use (
+                $request,
+                $agency,
+                $trip,
+                $tripSeat,
+                $bookingReference,
+                $pnrCode,
+                $groupBookingId,
+                $idempotencyKey,
+                $basePrice,
+                $discountAmount,
+                $taxAmount,
+                $finalAmount,
+                $fareBreakdown
+            ) {
+                if ($idempotencyKey) {
+                    $existing = Booking::where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
+                    if ($existing) {
+                        return $existing;
+                    }
+                }
 
-            // Generate comprehensive QR code with Persian details
-            $kabulTz = 'Asia/Kabul';
-            $departureJalali = $trip->departure_date
-                ? $this->ticketPdfService->formatJalaliDate(Carbon::parse($trip->departure_date)->setTimezone($kabulTz))
-                : '';
-            $issuedJalali = $this->ticketPdfService->formatJalaliDateTime(Carbon::now($kabulTz));
+                $booking = Booking::create([
+                    'agency_id' => $agency->id,
+                    'operator_id' => $trip->company_id,
+                    'trip_id' => $trip->id,
+                    'seat_id' => $tripSeat->id,
+                    'passenger_name' => $request->passenger_name,
+                    'passenger_phone' => $request->passenger_phone,
+                    'passenger_national_id' => $request->passenger_national_id,
+                    'passenger_gender' => $request->passenger_gender,
+                    'passenger_birth_date' => $request->passenger_birth_date,
+                    'passenger_email' => $request->passenger_email,
+                    'passenger_address' => $request->passenger_address,
+                    'emergency_contact_name' => $request->emergency_contact_name,
+                    'emergency_contact_phone' => $request->emergency_contact_phone,
+                    'contact_phone' => $request->contact_phone ?? $request->passenger_phone,
+                    'booking_reference' => $bookingReference,
+                    'idempotency_key' => $idempotencyKey,
+                    'pnr' => $pnrCode,
+                    'pnr_code' => $pnrCode,
+                    'group_booking_id' => $groupBookingId,
+                    'group_size' => $request->group_size ?? 1,
+                    'total_amount' => $basePrice,
+                    'discount_amount' => $discountAmount,
+                    'tax_amount' => $taxAmount,
+                    'final_amount' => $finalAmount,
+                    'fare_breakdown' => $fareBreakdown,
+                    'status' => 'pending',
+                    'booking_type' => $request->booking_type ?? ($groupBookingId ? 'group' : 'regular'),
+                    'special_requirements' => $request->special_requirements,
+                    'notes' => $request->notes,
+                    'seat_preferences' => $request->seat_preferences,
+                    'payment_method' => 'wallet',
+                    'payment_status' => 'pending',
+                    'booking_source' => 'agency',
+                    'booking_channel' => 'web',
+                    'booking_ip' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                    'booking_date' => now(),
+                    'issued_at' => now(),
+                    'expires_at' => now()->addHours(2),
+                    'created_by' => Auth::id(),
+                    'issued_by' => Auth::id(),
+                ]);
 
-            $qrData = [
-                'شناسه_بلیت' => $booking->id,
-                'کد_پرواز' => $pnrCode,
-                'نام_مسافر' => $request->passenger_name,
-                'شماره_صندلی' => $tripSeat->seat_no,
-                'مبدا' => $trip->route->originCity->name ?? $trip->route->origin ?? '',
-                'مقصد' => $trip->route->destinationCity->name ?? $trip->route->destination ?? '',
-                'تاریخ_حرکت' => $departureJalali,
-                'ساعت_حرکت' => $trip->departure_time ?
-                    (is_string($trip->departure_time) ?
-                        $trip->departure_time :
-                        (method_exists($trip->departure_time, 'format') ? $trip->departure_time->format('H:i') : $trip->departure_time)
-                    ) : '',
-                'شرکت' => $trip->company->name ?? '',
-                'نوع_اتوبوس' => $trip->bus_type ?? '',
-                'قیمت' => number_format($finalAmount) . ' افغانی',
-                'وضعیت' => 'در انتظار تأیید',
-                'تاریخ_صدور' => $issuedJalali,
-            ];
+                app(\App\Services\SeatInventoryService::class)
+                    ->claimSeatsForBooking([$tripSeat->id], $booking->id, $agency->id, $trip->id);
 
-            // Generate QR signature for security
-            $qrPayload = [
-                'pnr' => $pnrCode,
-                'trip_id' => $trip->id,
-                'agency_id' => $agency->id,
-                'seat_id' => $tripSeat->id,
-                'issued_at' => now()->timestamp,
-            ];
-            $qrSignature = hash_hmac('sha256', json_encode($qrPayload), config('app.key'));
+                $tripSeat->refresh();
 
-            $booking->update([
-                'qr_code_data' => json_encode($qrData, JSON_UNESCAPED_UNICODE),
-                'qr_code' => base64_encode(json_encode($qrData, JSON_UNESCAPED_UNICODE)),
-                'qr_signature' => $qrSignature,
-            ]);
+                $kabulTz = 'Asia/Kabul';
+                $departureJalali = $trip->departure_date
+                    ? $this->ticketPdfService->formatJalaliDate(Carbon::parse($trip->departure_date)->setTimezone($kabulTz))
+                    : '';
+                $issuedJalali = $this->ticketPdfService->formatJalaliDateTime(Carbon::now($kabulTz));
 
-            // Book the seat
-            $tripSeat->book($booking->id);
+                $qrData = [
+                    'شناسه_بلیت' => $booking->id,
+                    'کد_پرواز' => $pnrCode,
+                    'نام_مسافر' => $request->passenger_name,
+                    'شماره_صندلی' => $tripSeat->seat_no,
+                    'مبدا' => $trip->route->originCity->name ?? $trip->route->origin ?? '',
+                    'مقصد' => $trip->route->destinationCity->name ?? $trip->route->destination ?? '',
+                    'تاریخ_حرکت' => $departureJalali,
+                    'ساعت_حرکت' => $trip->departure_time ?
+                        (is_string($trip->departure_time) ?
+                            $trip->departure_time :
+                            (method_exists($trip->departure_time, 'format') ? $trip->departure_time->format('H:i') : $trip->departure_time)
+                        ) : '',
+                    'شرکت' => $trip->company->name ?? '',
+                    'نوع_اتوبوس' => $trip->bus_type ?? '',
+                    'قیمت' => number_format($finalAmount) . ' افغانی',
+                    'وضعیت' => 'در انتظار تأیید',
+                    'تاریخ_صدور' => $issuedJalali,
+                ];
 
-            // Update trip availability
-            $trip->updateSeatAvailability();
+                $qrPayload = [
+                    'pnr' => $pnrCode,
+                    'trip_id' => $trip->id,
+                    'agency_id' => $agency->id,
+                    'seat_id' => $tripSeat->id,
+                    'issued_at' => now()->timestamp,
+                ];
+                $qrSignature = hash_hmac('sha256', json_encode($qrPayload), config('app.key'));
+
+                $booking->update([
+                    'qr_code_data' => json_encode($qrData, JSON_UNESCAPED_UNICODE),
+                    'qr_code' => base64_encode(json_encode($qrData, JSON_UNESCAPED_UNICODE)),
+                    'qr_signature' => $qrSignature,
+                ]);
+
+                return $booking->fresh();
+            });
 
             // Note: Payment will be processed when booking is confirmed
+
+            $this->operationLogger->success($op, [
+                'booking_id' => $booking->id,
+                'agency_id' => $booking->agency_id,
+                'final_amount' => (float) $booking->final_amount,
+                'payment_status' => $booking->payment_status,
+                'status' => $booking->status,
+                'seat_claimed' => true,
+                'wallet_debited' => false,
+            ], [
+                'agency_id' => $booking->agency_id,
+                'entity_type' => 'booking',
+                'entity_id' => $booking->id,
+            ]);
 
             return response()->json([
                 'success' => true,
@@ -663,7 +742,14 @@ public function store(Request $request): JsonResponse
                 ],
                 'message' => 'Booking created successfully',
             ]);
+        } catch (\InvalidArgumentException $e) {
+            $this->operationLogger->fail($op, $e);
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 409);
         } catch (\Exception $e) {
+            $this->operationLogger->fail($op, $e);
             Log::error('Booking creation error: ' . $e->getMessage(), [
                 'request_data' => $request->all(),
                 'trace' => $e->getTraceAsString()
@@ -696,11 +782,27 @@ public function store(Request $request): JsonResponse
             'emergency_contact_phone' => 'nullable|string|max:20',
             'booking_type' => 'nullable|string|in:regular,group,corporate',
             'special_requirements' => 'nullable|string|max:1000',
-            'payment_method' => 'nullable|string|in:wallet,cash,card',
-            'discount_amount' => 'nullable|numeric|min:0',
-            'tax_amount' => 'nullable|numeric|min:0',
+            'payment_method' => 'nullable|string|in:wallet',
+            'discount_amount' => 'prohibited',
+            'tax_amount' => 'prohibited',
             'group_booking_id' => 'nullable|string',
             'group_size' => 'nullable|integer|min:1',
+            'idempotency_key' => 'required|string|max:64',
+            'companion_passengers' => 'nullable|array|max:50',
+            'companion_passengers.*.seat_id' => 'nullable|integer',
+            'companion_passengers.*.full_name' => 'nullable|string|max:255',
+            'companion_passengers.*.gender' => 'nullable|string|in:male,female,other',
+        ]);
+
+        $op = $this->operationLogger->start('AgencyBookingController', 'storeBatch', [
+            'agency_id' => Auth::user()?->agency_id,
+            'entity_type' => 'trip',
+            'entity_id' => $request->trip_id,
+            'request_meta' => [
+                'trip_id' => $request->trip_id,
+                'seat_count' => count($request->selected_seats ?? []),
+                'payment_method' => $request->payment_method,
+            ],
         ]);
 
         try {
@@ -710,10 +812,18 @@ public function store(Request $request): JsonResponse
             $companionPassengers = collect($request->input('companion_passengers', []));
             $companionsBySeatId = $companionPassengers->keyBy('seat_id');
 
-            // Validate all seats are available
+            // Validate all seats are available and belong to trip
             foreach ($selectedSeats as $seatData) {
                 $tripSeat = TripSeat::findOrFail($seatData['seat_id']);
-                if (!$tripSeat->canBeBooked()) {
+                if ((int) $tripSeat->trip_id !== (int) $trip->id) {
+                    $this->operationLogger->fail($op, "صندلی {$tripSeat->seat_no} متعلق به این سفر نیست");
+                    return response()->json([
+                        'success' => false,
+                        'message' => "صندلی {$tripSeat->seat_no} متعلق به این سفر نیست",
+                    ], 422);
+                }
+                if (!$tripSeat->canBeBooked($agency->id)) {
+                    $this->operationLogger->fail($op, "صندلی {$tripSeat->seat_no} در دسترس نیست");
                     return response()->json([
                         'success' => false,
                         'message' => "صندلی {$tripSeat->seat_no} در دسترس نیست",
@@ -721,20 +831,27 @@ public function store(Request $request): JsonResponse
                 }
             }
 
-            // Calculate total pricing
+            // Server-side pricing only
             $totalBasePrice = 0;
             $seatNumbers = [];
             foreach ($selectedSeats as $seatData) {
                 $tripSeat = TripSeat::findOrFail($seatData['seat_id']);
                 $metadata = $tripSeat->seat_metadata ?? [];
-                $seatPrice = $metadata['price'] ?? $trip->base_price;
+                $seatPrice = (float) ($metadata['price'] ?? $trip->base_price);
                 $totalBasePrice += $seatPrice;
                 $seatNumbers[] = $tripSeat->seat_no;
             }
 
-            $discountAmount = $request->discount_amount ?? 0;
-            $taxAmount = $request->tax_amount ?? 0;
-            $finalAmount = $totalBasePrice - $discountAmount + $taxAmount;
+            $discountAmount = 0;
+            $taxAmount = 0;
+            $finalAmount = $totalBasePrice;
+            $paymentMethod = 'wallet';
+
+            $walletError = $this->ensureWalletCanCover($agency, $paymentMethod, $finalAmount);
+            if ($walletError) {
+                $this->operationLogger->fail($op, 'موجودی کیف پول کافی نیست');
+                return $walletError;
+            }
 
             // Calculate fare breakdown
             $fareBreakdown = [
@@ -803,119 +920,154 @@ public function store(Request $request): JsonResponse
                 ];
             }
 
-            // Create SINGLE booking for ALL seats with detailed seat metadata
-            $booking = Booking::create([
-                'agency_id' => $agency->id,
-                'operator_id' => $trip->company_id, // Store operator/company reference
-                'trip_id' => $trip->id,
-                'seat_id' => $selectedSeats[0]['seat_id'], // Primary seat for backward compatibility
-                'passenger_name' => $request->passenger_name,
-                'passenger_phone' => $request->passenger_phone,
-                'passenger_national_id' => $request->passenger_national_id,
-                'passenger_gender' => $request->passenger_gender,
-                'passenger_birth_date' => $request->passenger_birth_date,
-                'passenger_email' => $request->passenger_email,
-                'passenger_address' => $request->passenger_address,
-                'emergency_contact_name' => $request->emergency_contact_name,
-                'emergency_contact_phone' => $request->emergency_contact_phone,
-                'contact_phone' => $request->contact_phone ?? $request->passenger_phone,
-                'booking_reference' => $bookingReference,
-                'idempotency_key' => $idempotencyKey,
-                'pnr' => $pnrCode,
-                'pnr_code' => $pnrCode,
-                'group_booking_id' => $groupBookingId,
-                'group_size' => count($selectedSeats),
-                'total_amount' => $totalBasePrice,
-                'discount_amount' => $discountAmount,
-                'tax_amount' => $taxAmount,
-                'final_amount' => $finalAmount,
-                'fare_breakdown' => $fareBreakdown, // Store comprehensive fare breakdown
-                'status' => 'pending',
-                'booking_type' => $request->booking_type ?? (count($selectedSeats) > 1 ? 'group' : 'regular'),
-                'special_requirements' => $request->special_requirements,
-                'notes' => $request->notes,
-                'seat_preferences' => $seatDetails, // Store all seat details in metadata
-                'booking_metadata' => [
-                    'is_batch_booking' => true,
-                    'seat_count' => count($selectedSeats),
-                    'primary_seat_id' => $request->input('primary_seat_id'),
-                    'seat_details' => $seatDetails,
-                    'companion_passengers' => $companionPassengers->map(function ($companion) {
-                        return [
-                            'seat_id' => $companion['seat_id'] ?? null,
-                            'seat_number' => $companion['seat_number'] ?? null,
-                            'full_name' => $companion['full_name'] ?? null,
-                            'gender' => $companion['gender'] ?? null,
-                        ];
-                    })->values()->toArray(),
-                ],
-                'payment_method' => $request->payment_method ?? 'wallet',
-                'payment_status' => 'pending',
-                'booking_source' => 'agency',
-                'booking_channel' => 'web',
-                'booking_ip' => $request->ip(),
-                'user_agent' => $request->userAgent(),
-                'booking_date' => now(),
-                'issued_at' => now(), // Set issued_at when booking is created
-                'expires_at' => now()->addHours(2),
-                'created_by' => Auth::id(),
-                'issued_by' => Auth::id(), // Track who issued the ticket
+            // Create SINGLE booking for ALL seats atomically
+            $booking = DB::transaction(function () use (
+                $request,
+                $agency,
+                $trip,
+                $selectedSeats,
+                $seatNumbers,
+                $seatDetails,
+                $companionPassengers,
+                $bookingReference,
+                $pnrCode,
+                $groupBookingId,
+                $idempotencyKey,
+                $totalBasePrice,
+                $discountAmount,
+                $taxAmount,
+                $finalAmount,
+                $fareBreakdown
+            ) {
+                if ($idempotencyKey) {
+                    $existing = Booking::where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
+                    if ($existing) {
+                        return $existing;
+                    }
+                }
+
+                $seatIds = array_map(fn ($s) => (int) $s['seat_id'], $selectedSeats);
+
+                $booking = Booking::create([
+                    'agency_id' => $agency->id,
+                    'operator_id' => $trip->company_id,
+                    'trip_id' => $trip->id,
+                    'seat_id' => $selectedSeats[0]['seat_id'],
+                    'passenger_name' => $request->passenger_name,
+                    'passenger_phone' => $request->passenger_phone,
+                    'passenger_national_id' => $request->passenger_national_id,
+                    'passenger_gender' => $request->passenger_gender,
+                    'passenger_birth_date' => $request->passenger_birth_date,
+                    'passenger_email' => $request->passenger_email,
+                    'passenger_address' => $request->passenger_address,
+                    'emergency_contact_name' => $request->emergency_contact_name,
+                    'emergency_contact_phone' => $request->emergency_contact_phone,
+                    'contact_phone' => $request->contact_phone ?? $request->passenger_phone,
+                    'booking_reference' => $bookingReference,
+                    'idempotency_key' => $idempotencyKey,
+                    'pnr' => $pnrCode,
+                    'pnr_code' => $pnrCode,
+                    'group_booking_id' => $groupBookingId,
+                    'group_size' => count($selectedSeats),
+                    'total_amount' => $totalBasePrice,
+                    'discount_amount' => $discountAmount,
+                    'tax_amount' => $taxAmount,
+                    'final_amount' => $finalAmount,
+                    'fare_breakdown' => $fareBreakdown,
+                    'status' => 'pending',
+                    'booking_type' => $request->booking_type ?? (count($selectedSeats) > 1 ? 'group' : 'regular'),
+                    'special_requirements' => $request->special_requirements,
+                    'notes' => $request->notes,
+                    'seat_preferences' => $seatDetails,
+                    'booking_metadata' => [
+                        'is_batch_booking' => true,
+                        'seat_count' => count($selectedSeats),
+                        'primary_seat_id' => $request->input('primary_seat_id'),
+                        'seat_details' => $seatDetails,
+                        'companion_passengers' => $companionPassengers->map(function ($companion) {
+                            return [
+                                'seat_id' => $companion['seat_id'] ?? null,
+                                'seat_number' => $companion['seat_number'] ?? null,
+                                'full_name' => $companion['full_name'] ?? null,
+                                'gender' => $companion['gender'] ?? null,
+                            ];
+                        })->values()->toArray(),
+                    ],
+                    'payment_method' => 'wallet',
+                    'payment_status' => 'pending',
+                    'booking_source' => 'agency',
+                    'booking_channel' => 'web',
+                    'booking_ip' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                    'booking_date' => now(),
+                    'issued_at' => now(),
+                    'expires_at' => now()->addHours(2),
+                    'created_by' => Auth::id(),
+                    'issued_by' => Auth::id(),
+                ]);
+
+                app(\App\Services\SeatInventoryService::class)
+                    ->claimSeatsForBooking($seatIds, $booking->id, $agency->id, $trip->id);
+
+                $kabulTz = 'Asia/Kabul';
+                $departureJalali = $trip->departure_date
+                    ? $this->ticketPdfService->formatJalaliDate(Carbon::parse($trip->departure_date)->setTimezone($kabulTz))
+                    : '';
+                $issuedJalali = $this->ticketPdfService->formatJalaliDateTime(Carbon::now($kabulTz));
+
+                $qrData = [
+                    'شناسه_بلیت' => $booking->id,
+                    'کد_پرواز' => $pnrCode,
+                    'نام_مسافر' => $request->passenger_name,
+                    'شماره_صندلی' => implode(', ', $seatNumbers),
+                    'تعداد_صندلی' => count($selectedSeats),
+                    'مبدا' => $trip->route->originCity->name ?? $trip->route->origin ?? '',
+                    'مقصد' => $trip->route->destinationCity->name ?? $trip->route->destination ?? '',
+                    'تاریخ_حرکت' => $departureJalali,
+                    'ساعت_حرکت' => $trip->departure_time ?
+                        (is_string($trip->departure_time) ?
+                            $trip->departure_time :
+                            (method_exists($trip->departure_time, 'format') ? $trip->departure_time->format('H:i') : $trip->departure_time)
+                        ) : '',
+                    'شرکت' => $trip->company->name ?? '',
+                    'نوع_اتوبوس' => $trip->bus_type ?? '',
+                    'قیمت_کل' => number_format($finalAmount) . ' افغانی',
+                    'وضعیت' => 'در انتظار تأیید',
+                    'تاریخ_صدور' => $issuedJalali,
+                ];
+
+                $qrPayload = [
+                    'pnr' => $pnrCode,
+                    'trip_id' => $trip->id,
+                    'agency_id' => $agency->id,
+                    'seat_ids' => $seatIds,
+                    'issued_at' => now()->timestamp,
+                ];
+                $qrSignature = hash_hmac('sha256', json_encode($qrPayload), config('app.key'));
+
+                $booking->update([
+                    'qr_code_data' => json_encode($qrData, JSON_UNESCAPED_UNICODE),
+                    'qr_code' => base64_encode(json_encode($qrData, JSON_UNESCAPED_UNICODE)),
+                    'qr_signature' => $qrSignature,
+                ]);
+
+                return $booking->fresh();
+            });
+
+            $this->operationLogger->success($op, [
+                'booking_id' => $booking->id,
+                'agency_id' => $booking->agency_id,
+                'final_amount' => (float) $booking->final_amount,
+                'seat_count' => count($selectedSeats),
+                'payment_status' => $booking->payment_status,
+                'status' => $booking->status,
+                'seat_claimed' => true,
+                'wallet_debited' => false,
+            ], [
+                'agency_id' => $booking->agency_id,
+                'entity_type' => 'booking',
+                'entity_id' => $booking->id,
             ]);
-
-            // Generate comprehensive QR code
-            $kabulTz = 'Asia/Kabul';
-            $departureJalali = $trip->departure_date
-                ? $this->ticketPdfService->formatJalaliDate(Carbon::parse($trip->departure_date)->setTimezone($kabulTz))
-                : '';
-            $issuedJalali = $this->ticketPdfService->formatJalaliDateTime(Carbon::now($kabulTz));
-
-            $qrData = [
-                'شناسه_بلیت' => $booking->id,
-                'کد_پرواز' => $pnrCode,
-                'نام_مسافر' => $request->passenger_name,
-                'شماره_صندلی' => implode(', ', $seatNumbers),
-                'تعداد_صندلی' => count($selectedSeats),
-                'مبدا' => $trip->route->originCity->name ?? $trip->route->origin ?? '',
-                'مقصد' => $trip->route->destinationCity->name ?? $trip->route->destination ?? '',
-                'تاریخ_حرکت' => $departureJalali,
-                'ساعت_حرکت' => $trip->departure_time ?
-                    (is_string($trip->departure_time) ?
-                        $trip->departure_time :
-                        (method_exists($trip->departure_time, 'format') ? $trip->departure_time->format('H:i') : $trip->departure_time)
-                    ) : '',
-                'شرکت' => $trip->company->name ?? '',
-                'نوع_اتوبوس' => $trip->bus_type ?? '',
-                'قیمت_کل' => number_format($finalAmount) . ' افغانی',
-                'وضعیت' => 'در انتظار تأیید',
-                'تاریخ_صدور' => $issuedJalali,
-            ];
-
-            // Generate QR signature for security
-            $qrPayload = [
-                'pnr' => $pnrCode,
-                'trip_id' => $trip->id,
-                'agency_id' => $agency->id,
-                'seat_ids' => array_column($selectedSeats, 'seat_id'),
-                'issued_at' => now()->timestamp,
-            ];
-            $qrSignature = hash_hmac('sha256', json_encode($qrPayload), config('app.key'));
-
-            $booking->update([
-                'qr_code_data' => json_encode($qrData, JSON_UNESCAPED_UNICODE),
-                'qr_code' => base64_encode(json_encode($qrData, JSON_UNESCAPED_UNICODE)),
-                'qr_signature' => $qrSignature,
-            ]);
-
-            // Book ALL selected seats
-            foreach ($selectedSeats as $seatData) {
-                $tripSeat = TripSeat::findOrFail($seatData['seat_id']);
-                $tripSeat->book($booking->id);
-            }
-
-            // Update trip availability
-            $trip->updateSeatAvailability();
-
-            // Note: Payment will be processed when booking is confirmed
 
             return response()->json([
                 'success' => true,
@@ -934,7 +1086,14 @@ public function store(Request $request): JsonResponse
                     'Booking created successfully' :
                     'Group booking created successfully for ' . count($selectedSeats) . ' seats',
             ]);
+        } catch (\InvalidArgumentException $e) {
+            $this->operationLogger->fail($op, $e);
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 409);
         } catch (\Exception $e) {
+            $this->operationLogger->fail($op, $e);
             Log::error('Batch booking creation error: ' . $e->getMessage(), [
                 'request_data' => $request->all(),
                 'trace' => $e->getTraceAsString()
@@ -1175,6 +1334,19 @@ public function store(Request $request): JsonResponse
     public function confirm(int $id): JsonResponse
     {
         try {
+            $agencyId = Auth::user()?->agency_id;
+            $owned = Booking::query()
+                ->whereKey($id)
+                ->where('agency_id', $agencyId)
+                ->exists();
+
+            if (! $owned) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'دسترسی به این بلیت مجاز نیست',
+                ], 403);
+            }
+
             $booking = $this->bookingService->confirmBooking($id, Auth::id());
 
             // Update QR data with latest status and dates (Jalali/Kabul)
@@ -1206,6 +1378,19 @@ public function store(Request $request): JsonResponse
         ]);
 
         try {
+            $agencyId = Auth::user()?->agency_id;
+            $owned = Booking::query()
+                ->whereKey($id)
+                ->where('agency_id', $agencyId)
+                ->exists();
+
+            if (! $owned) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'دسترسی به این بلیت مجاز نیست',
+                ], 403);
+            }
+
             $booking = $this->bookingService->cancelBooking(
                 $id,
                 $request->reason,
@@ -1330,11 +1515,10 @@ public function create(Request $request)
         $seats = [];
 
         if ($tripId) {
-            $trip = Trip::with(['route', 'company', 'tripSeats'])->find($tripId);
+            $trip = Trip::with(['route.originCity', 'route.destinationCity', 'company', 'tripSeats'])->find($tripId);
 
             if ($trip) {
-                // Get seats using TripSeat model
-                $seats = $trip->tripSeats()->orderBy('seat_no')->get()->map(function ($tripSeat) {
+                $seats = $trip->tripSeats->sortBy('seat_no')->values()->map(function ($tripSeat) use ($trip) {
                     $metadata = $tripSeat->seat_metadata ?? [];
                     return [
                         'id' => $tripSeat->id,
@@ -1342,7 +1526,7 @@ public function create(Request $request)
                         'status' => $tripSeat->status,
                         'seat_type' => $metadata['type'] ?? 'standard',
                         'seat_position' => $metadata['position'] ?? 'middle',
-                        'price' => $metadata['price'] ?? $tripSeat->trip->base_price,
+                        'price' => $metadata['price'] ?? $trip->base_price,
                         'is_accessible' => $metadata['accessible'] ?? false,
                         'amenities' => $metadata['amenities'] ?? [],
                         'has_power_outlet' => $metadata['power_outlet'] ?? false,
@@ -1362,26 +1546,21 @@ public function create(Request $request)
                 ->with('error', 'سفر مورد نظر یافت نشد. لطفاً دوباره جستجو کنید.');
         }
 
-        // Get routes for search dropdown
-        $routes = Route::with(['originCity', 'destinationCity'])
-            ->where('is_active', true)
-            ->get()
-            ->map(function ($route) {
-                return [
-                    'origin' => $route->originCity ? $route->originCity->name : 'Unknown',
-                    'destination' => $route->destinationCity ? $route->destinationCity->name : 'Unknown',
-                ];
-            })
-            ->unique(function ($item) {
-                return $item['origin'] . '-' . $item['destination'];
-            })
-            ->values();
+        // Slim distinct origin/destination pairs (no full Route Eloquent graph)
+        $routes = DB::table('routes')
+            ->join('cities as origin_cities', 'routes.origin_city_id', '=', 'origin_cities.id')
+            ->join('cities as dest_cities', 'routes.destination_city_id', '=', 'dest_cities.id')
+            ->where('routes.is_active', true)
+            ->select('origin_cities.name as origin', 'dest_cities.name as destination')
+            ->distinct()
+            ->orderBy('origin_cities.name')
+            ->orderBy('dest_cities.name')
+            ->get();
 
-        // Get companies for search dropdown
         $companies = Company::select('id', 'name', 'logo')
             ->where('is_active', true)
             ->orderBy('name')
-            ->get();
+            ->get(['id', 'name', 'logo']);
 
         // Format trip data for frontend
         $formattedTrip = null;
@@ -1410,5 +1589,18 @@ public function create(Request $request)
             'routes' => $routes,
             'companies' => $companies,
         ]);
+    }
+
+    private function ensureWalletCanCover($agency, ?string $paymentMethod, float $amount)
+    {
+        // Agency sales are wallet-only; never skip balance check.
+        if ((float) $agency->wallet_balance < $amount) {
+            return response()->json([
+                'success' => false,
+                'message' => 'موجودی کیف پول برای صدور این بلیت کافی نیست',
+            ], 400);
+        }
+
+        return null;
     }
 }

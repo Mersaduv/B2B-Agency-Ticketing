@@ -1,4 +1,5 @@
 import { Head, Link, useForm, router } from '@inertiajs/react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -13,48 +14,15 @@ import ListPageHeader from '@/Components/ListPageHeader';
 import StatsGrid from '@/Components/StatsGrid';
 import StatCard from '@/Components/StatCard';
 import PageActionButton from '@/Components/PageActionButton';
-import DatePicker from 'react-multi-date-picker';
-import persian from 'react-date-object/calendars/persian';
-
-// Afghan Persian locale with Afghan month names
-const afghanPersianLocale = {
-    name: "afghan_persian",
-    months: [
-        ["حمل", "حمل"],
-        ["ثور", "ثور"],
-        ["جوزا", "جوزا"],
-        ["سرطان", "سرطان"],
-        ["اسد", "اسد"],
-        ["سنبله", "سنبله"],
-        ["میزان", "میزان"],
-        ["عقرب", "عقرب"],
-        ["قوس", "قوس"],
-        ["جدی", "جدی"],
-        ["دلو", "دلو"],
-        ["حوت", "حوت"]
-    ],
-    weekDays: [
-        ["شنبه", "ش"],
-        ["یکشنبه", "ی"],
-        ["دوشنبه", "د"],
-        ["سه‌شنبه", "س"],
-        ["چهارشنبه", "چ"],
-        ["پنج‌شنبه", "پ"],
-        ["جمعه", "ج"]
-    ],
-    digits: ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"],
-    meridiems: [
-        ["قبل از ظهر", "ق.ظ"],
-        ["بعد از ظهر", "ب.ظ"]
-    ]
-};
+import JalaliDateInput from '@/Components/JalaliDateInput';
+import { asList, paginationLinks, paginationMeta } from '@/Utils/pageList';
 
 export default function UpcomingTrips({ trips, routes, stats, filters }) {
     const [searchTerm, setSearchTerm] = useState(filters?.search || '');
     const [statusFilter, setStatusFilter] = useState(filters?.status || 'all');
     const [routeFilter, setRouteFilter] = useState(filters?.route || 'all');
-    const [dateFromFilter, setDateFromFilter] = useState(filters?.date_from ? new Date(filters.date_from) : null);
-    const [dateToFilter, setDateToFilter] = useState(filters?.date_to ? new Date(filters.date_to) : null);
+    const [dateFromFilter, setDateFromFilter] = useState(filters?.date_from || '');
+    const [dateToFilter, setDateToFilter] = useState(filters?.date_to || '');
     const [sortBy, setSortBy] = useState(filters?.sort_by || 'departure_date');
     const [sortOrder, setSortOrder] = useState(filters?.sort_order || 'asc');
     const [isLoading, setIsLoading] = useState(false);
@@ -80,32 +48,8 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
         if (searchTerm) params.set('search', searchTerm);
         if (statusFilter !== 'all') params.set('status', statusFilter);
         if (routeFilter !== 'all') params.set('route', routeFilter);
-
-        // Handle dateFromFilter - convert to Date object if it's a DateObject from DatePicker
-        if (dateFromFilter) {
-            let dateFrom = dateFromFilter;
-            if (dateFromFilter && typeof dateFromFilter === 'object' && 'toDate' in dateFromFilter) {
-                dateFrom = dateFromFilter.toDate();
-            } else if (dateFromFilter instanceof Date) {
-                dateFrom = dateFromFilter;
-            }
-            if (dateFrom instanceof Date) {
-                params.set('date_from', dateFrom.toISOString().split('T')[0]);
-            }
-        }
-
-        // Handle dateToFilter - convert to Date object if it's a DateObject from DatePicker
-        if (dateToFilter) {
-            let dateTo = dateToFilter;
-            if (dateToFilter && typeof dateToFilter === 'object' && 'toDate' in dateToFilter) {
-                dateTo = dateToFilter.toDate();
-            } else if (dateToFilter instanceof Date) {
-                dateTo = dateToFilter;
-            }
-            if (dateTo instanceof Date) {
-                params.set('date_to', dateTo.toISOString().split('T')[0]);
-            }
-        }
+        if (dateFromFilter) params.set('date_from', dateFromFilter);
+        if (dateToFilter) params.set('date_to', dateToFilter);
 
         if (sortBy) params.set('sort_by', sortBy);
         if (sortOrder) params.set('sort_order', sortOrder);
@@ -137,6 +81,9 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
         return () => clearTimeout(timeoutId);
     }, [searchTerm, statusFilter, routeFilter, dateFromFilter, dateToFilter, sortBy, sortOrder]);
 
+    const tripsData = asList(trips);
+    const routeItems = asList(routes);
+
     const statusOptions = [
         { value: 'scheduled', label: 'برنامه‌ریزی شده' },
         { value: 'active', label: 'فعال' },
@@ -144,7 +91,7 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
         { value: 'cancelled', label: 'لغو شده' },
     ];
 
-    const routeOptions = (routes || []).map((route) => ({
+    const routeOptions = routeItems.map((route) => ({
         value: String(route.id),
         label: `${route.origin_city?.name || ''} ← ${route.destination_city?.name || ''}`,
     }));
@@ -160,8 +107,8 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
         setSearchTerm('');
         setStatusFilter('all');
         setRouteFilter('all');
-        setDateFromFilter(null);
-        setDateToFilter(null);
+        setDateFromFilter('');
+        setDateToFilter('');
         setSortBy('departure_date');
         setSortOrder('asc');
     };
@@ -253,7 +200,6 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
     }, [trips]);
 
     // Use server-side filtered trips and remove duplicates (same route/date/time/bus)
-    const tripsData = trips?.data || [];
     const filteredTrips = useMemo(() => {
         const seenComposite = new Set();
         const seenSchedules = new Set();
@@ -455,52 +401,22 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                         />
                         <div className="space-y-1.5">
                             <label className="block text-xs font-medium text-gray-600">از تاریخ</label>
-                            <div className="relative">
-                                <DatePicker
-                                    portal
-                                    value={dateFromFilter}
-                                    onChange={setDateFromFilter}
-                                    calendar={persian}
-                                    locale={afghanPersianLocale}
-                                    calendarPosition="bottom-center"
-                                    className="w-full"
-                                    inputClass="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
-                                    placeholder="انتخاب"
-                                    format="YYYY/MM/DD"
-                                    editable={false}
-                                    showOtherDays
-                                    highlightToday
-                                    style={{ zIndex: 99999 }}
-                                />
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
-                                    <FaCalendarAlt className="h-3.5 w-3.5 text-gray-400" />
-                                </div>
-                            </div>
+                            <JalaliDateInput
+                                value={dateFromFilter}
+                                onChange={setDateFromFilter}
+                                placeholder="انتخاب"
+                                inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                            />
                         </div>
                         <div className="space-y-1.5">
                             <label className="block text-xs font-medium text-gray-600">تا تاریخ</label>
-                            <div className="relative">
-                                <DatePicker
-                                    portal
-                                    value={dateToFilter}
-                                    onChange={setDateToFilter}
-                                    calendar={persian}
-                                    locale={afghanPersianLocale}
-                                    calendarPosition="bottom-center"
-                                    className="w-full"
-                                    inputClass="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
-                                    placeholder="انتخاب"
-                                    format="YYYY/MM/DD"
-                                    editable={false}
-                                    showOtherDays
-                                    highlightToday
-                                    minDate={dateFromFilter}
-                                    style={{ zIndex: 99999 }}
-                                />
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
-                                    <FaCalendarAlt className="h-3.5 w-3.5 text-gray-400" />
-                                </div>
-                            </div>
+                            <JalaliDateInput
+                                value={dateToFilter}
+                                onChange={setDateToFilter}
+                                placeholder="انتخاب"
+                                minDate={dateFromFilter || null}
+                                inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                            />
                         </div>
                     </AdvancedFilter>
 
@@ -601,7 +517,7 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                                                     </div>
                                                                 ) : (
                                                                     <div className="text-sm font-medium text-gray-900">
-                                                                        {new Date(trip.departure_date).toLocaleDateString('fa-IR')}
+                                                                        {formatDate(trip.departure_date)}
                                                                     </div>
                                                                 )}
                                                                 <div className="text-sm text-gray-600">
@@ -735,7 +651,7 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                                     <div className="flex items-center justify-between">
                                                         <span className="text-sm font-medium text-gray-700">تاریخ:</span>
                                                         <span className={`text-sm ${trip.schedule_id ? 'text-purple-700 font-semibold' : 'text-gray-600'}`}>
-                                                            {trip.schedule_id ? 'هر روز' : new Date(trip.departure_date).toLocaleDateString('fa-IR')}
+                                                            {trip.schedule_id ? 'هر روز' : formatDate(trip.departure_date)}
                                                         </span>
                                                     </div>
                                                     <div className="flex items-center justify-between">
@@ -780,8 +696,8 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
 
                         {/* Modern Pagination */}
                         <ModernPagination
-                            links={trips?.links}
-                            meta={trips}
+                            links={paginationLinks(trips)}
+                            meta={paginationMeta(trips)}
                             onPageChange={() => setIsLoading(true)}
                         />
                     </div>
@@ -864,7 +780,7 @@ export default function UpcomingTrips({ trips, routes, stats, filters }) {
                                     {tripToDelete.schedule_id ? (
                                         <span className="text-purple-700 font-semibold italic">هر روز</span>
                                     ) : (
-                                        new Date(tripToDelete.departure_date).toLocaleDateString('fa-IR')
+                                        formatDate(tripToDelete.departure_date)
                                     )}
                                 </span>
                             </div>

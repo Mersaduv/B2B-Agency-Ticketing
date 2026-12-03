@@ -2,8 +2,10 @@ import { Head, useForm } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { useState } from 'react';
 import { FaUserSecret, FaBuilding, FaUsers, FaSignInAlt, FaShieldAlt } from 'react-icons/fa';
+import ModernPagination from '@/Components/ModernPagination';
 
-export default function ImpersonationIndex({ agencies }) {
+export default function ImpersonationIndex({ agencies = { data: [] }, filters = {} }) {
+    const agencyItems = Array.isArray(agencies) ? agencies : agencies?.data || [];
     const [selectedAgency, setSelectedAgency] = useState(null);
     const [selectedUser, setSelectedUser] = useState(null);
 
@@ -60,7 +62,7 @@ export default function ImpersonationIndex({ agencies }) {
 
                     {/* Agencies List */}
                     <div className="space-y-6">
-                        {agencies.map((agency) => (
+                        {agencyItems.map((agency) => (
                             <div key={agency.id} className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
                                 <div className="p-6">
                                     <div className="flex items-center justify-between mb-4">
@@ -147,9 +149,10 @@ export default function ImpersonationIndex({ agencies }) {
                                 </div>
                             </div>
                         ))}
+                        <ModernPagination links={agencies?.links} meta={agencies?.meta || agencies} />
                     </div>
 
-                    {agencies.length === 0 && (
+                    {agencyItems.length === 0 && (
                         <div className="text-center py-12">
                             <FaBuilding className="h-16 w-16 mx-auto mb-4 text-gray-300" />
                             <h3 className="text-lg font-medium text-gray-900 mb-2">

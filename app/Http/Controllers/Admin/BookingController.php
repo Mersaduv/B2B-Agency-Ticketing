@@ -453,19 +453,11 @@ class BookingController extends Controller
      */
     public function bulkUpdateStatus(Request $request)
     {
-        $request->validate([
-            'booking_ids' => 'required|array',
-            'booking_ids.*' => 'exists:bookings,id',
-            'status' => 'required|in:pending,confirmed,cancelled,completed',
-        ]);
-
-        Booking::whereIn('id', $request->booking_ids)
-            ->update(['status' => $request->status]);
-
+        // Direct status mutation bypasses wallet/seat lifecycle and causes ledger mismatch.
         return response()->json([
-            'success' => true,
-            'message' => 'وضعیت بلیت‌های انتخاب شده با موفقیت به‌روزرسانی شد',
-        ]);
+            'success' => false,
+            'message' => 'تغییر وضعیت دسته‌ای مالی مجاز نیست. از جریان تأیید/لغو بلیت استفاده کنید.',
+        ], 403);
     }
 
     /**

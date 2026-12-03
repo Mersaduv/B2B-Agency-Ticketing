@@ -153,3 +153,11 @@ select::-webkit-inner-spin-button {
 .animate-progress-bar {
     animation: progress-bar linear forwards;
 }
+
+.recharts-wrapper,
+.recharts-legend-item-text,
+.recharts-tooltip-wrapper,
+.recharts-cartesian-axis-tick-value tspan,
+.recharts-pie-label-text {
+    font-family: IRANSansX, Tahoma, sans-serif !important;
+}

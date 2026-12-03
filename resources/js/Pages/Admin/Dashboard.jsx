@@ -1,41 +1,107 @@
 import { Head, Link } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import ListPage from '@/Components/ListPage';
+import ListPageHeader from '@/Components/ListPageHeader';
+import StatsGrid from '@/Components/StatsGrid';
+import StatCard from '@/Components/StatCard';
+import ChartCard from '@/Components/charts/ChartCard';
+import DonutChart from '@/Components/charts/DonutChart';
+import ComposedTrendChart from '@/Components/charts/ComposedTrendChart';
+import DailyRevenueBars from '@/Components/charts/DailyRevenueBars';
+import RankBarChart from '@/Components/charts/RankBarChart';
+import DeferredBlock, { ChartFallback } from '@/Components/DeferredBlock';
+import { FaBuilding, FaBus, FaClipboardList, FaMoneyBillWave, FaTicketAlt, FaWallet } from 'react-icons/fa';
+import { formatCurrency, formatNumber } from '@/Utils/formatters';
 
-export default function AdminDashboard({ auth, stats = {} }) {
-    const user = auth.user;
-    const cards = [
-        { label: 'آژانس‌ها', value: stats.agencies ?? 0, href: '/admin/agencies' },
-        { label: 'احراز هویت آژانس‌ها', value: stats.pendingKyc ?? 0, href: '/admin/agencies?kyc_status=pending' },
-        { label: 'شرکت‌های حمل', value: stats.companies ?? 0, href: '/admin/transport-companies' },
-        { label: 'احراز هویت شرکت‌ها', value: stats.pendingVerification ?? 0, href: '/admin/transport-companies/verification/review' },
-        { label: 'شارژ در انتظار', value: stats.pendingTopups ?? 0, href: '/admin/wallet/topup-requests' },
-        { label: 'بلیت امروز', value: stats.todayBookings ?? 0, href: '/admin/bookings' },
-        { label: 'سفرهای پیش‌رو', value: stats.upcomingTrips ?? 0, href: '/admin/trips' },
-    ];
-
+export default function AdminDashboard({ stats = {}, charts = {} }) {
     return (
         <AdminLayout title="داشبورد مدیریت">
             <Head title="داشبورد مدیریت" />
-            <div className="space-y-6">
-                <div>
-                    <h1 className="text-3xl font-bold text-gray-900 mb-2">
-                        خوش آمدید، {user?.name}!
-                    </h1>
-                    <p className="text-gray-600">نمای کلی وضعیت پلتفرم</p>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                    {cards.map((card) => (
-                        <Link
-                            key={card.label}
-                            href={card.href}
-                            className="rounded-xl border bg-white p-5 shadow-sm hover:border-sky-300 hover:shadow"
+            <ListPage>
+                <ListPageHeader
+                    title="حاکمیت پلتفرم"
+                    description="صف تأیید هویت، شارژ کیف‌پول و فروش تأییدشده سراسر شبکه — بدون دخالت در ناوگان و مسیر شرکت‌ها"
+                />
+
+                <StatsGrid columns={4}>
+                    <Link href="/admin/agencies?kyc_status=pending">
+                        <StatCard title="صف KYC آژانس" value={formatNumber(stats.pendingKyc)} hint={`${formatNumber(stats.agencies)} آژانس ثبت‌شده`} icon={FaBuilding} color="amber" />
+                    </Link>
+                    <Link href="/admin/transport-companies/verification/review">
+                        <StatCard title="صف احراز شرکت‌ها" value={formatNumber(stats.pendingVerification)} hint={`${formatNumber(stats.companies)} شرکت حمل`} icon={FaBus} color="orange" />
+                    </Link>
+                    <Link href="/admin/wallet/topup-requests">
+                        <StatCard title="شارژ در انتظار" value={formatNumber(stats.pendingTopups)} hint={formatCurrency(stats.pendingTopupAmount)} icon={FaWallet} color="purple" />
+                    </Link>
+                    <StatCard title="کارهای باز" value={formatNumber(stats.queue)} hint="KYC + احراز + شارژ" icon={FaClipboardList} color="red" />
+                    <Link href="/admin/bookings">
+                        <StatCard title="بلیت پرداخت‌شده امروز" value={formatNumber(stats.todayPaidTickets)} hint={`${formatNumber(stats.todayBookings)} صادرشده امروز`} icon={FaTicketAlt} color="blue" />
+                    </Link>
+                    <StatCard title="GMV امروز" value={formatCurrency(stats.todayGmv)} hint="فقط بلیت تأیید و پرداخت‌شده" icon={FaMoneyBillWave} color="green" />
+                    <StatCard title="GMV ۳۰ روز" value={formatCurrency(stats.gmv30)} hint={`${formatNumber(stats.paidTickets30)} بلیت پرداخت‌شده`} icon={FaMoneyBillWave} color="emerald" />
+                    <Link href="/admin/trips">
+                        <StatCard title="سفرهای پیش‌رو" value={formatNumber(stats.upcomingTrips)} hint="نظارت سراسری، نه مدیریت ناوگان" icon={FaBus} color="sky" />
+                    </Link>
+                </StatsGrid>
+
+                <DeferredBlock data="charts" fallback={
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                        <ChartFallback />
+                        <ChartFallback />
+                    </div>
+                }>
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                        <ChartCard
+                            title="درآمد روزانه ۱۴ روز"
+                            caption="هر میله یک روز تقویمی است. مبلغ فقط بلیت تأیید و پرداخت‌شده."
                         >
-                            <div className="text-sm text-gray-500">{card.label}</div>
-                            <div className="mt-2 text-2xl font-bold text-gray-900">{card.value}</div>
-                        </Link>
-                    ))}
-                </div>
-            </div>
+                            <DailyRevenueBars data={charts.dailyPaid} />
+                        </ChartCard>
+                        <ChartCard
+                            title="روند فروش شبکه"
+                            caption="میله: تعداد بلیت پرداخت‌شده — سطح: GMV افغانی"
+                        >
+                            <ComposedTrendChart data={charts.dailyPaid} />
+                        </ChartCard>
+                    </div>
+                </DeferredBlock>
+
+                <DeferredBlock data="charts" fallback={
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <ChartFallback /><ChartFallback /><ChartFallback />
+                    </div>
+                }>
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <ChartCard title="وضعیت بلیت ۳۰ روز" caption="ترکیب pending / تأیید / لغو در کل پلتفرم">
+                            <DonutChart data={charts.statusPie} />
+                        </ChartCard>
+                        <ChartCard title="KYC آژانس‌ها" caption="صف احراز هویت آژانس، نه فروش">
+                            <DonutChart data={charts.kycPie} />
+                        </ChartCard>
+                        <ChartCard title="احراز شرکت‌های حمل" caption="وضعیت verification شرکت‌ها">
+                            <DonutChart data={charts.companyPie} />
+                        </ChartCard>
+                    </div>
+                </DeferredBlock>
+
+                <DeferredBlock data="charts" fallback={
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <ChartFallback /><ChartFallback /><ChartFallback />
+                    </div>
+                }>
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <ChartCard title="درخواست شارژ کیف‌پول" caption="صف مالی ادمین: pending باید خالی شود">
+                            <DonutChart data={charts.topupPie} />
+                        </ChartCard>
+                        <ChartCard title="برترین آژانس‌ها — ۳۰ روز" caption="GMV پرداخت‌شده، نه بلیت صادرنشده">
+                            <RankBarChart data={charts.topAgencies} />
+                        </ChartCard>
+                        <ChartCard title="برترین شرکت‌های حمل — ۳۰ روز" caption="سهم فروش شبکه به‌ازای اپراتور">
+                            <RankBarChart data={charts.topCompanies} />
+                        </ChartCard>
+                    </div>
+                </DeferredBlock>
+            </ListPage>
         </AdminLayout>
     );
 }

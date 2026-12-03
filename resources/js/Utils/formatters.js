@@ -243,6 +243,17 @@ export const formatPrice = (price) => {
 };
 
 /**
+ * Format departure date + time for lists (Afghan calendar)
+ * Example: "17 عقرب 1404 — 14:30"
+ */
+export const formatDeparture = (date, time) => {
+    const d = formatDate(date);
+    const t = formatTime(time);
+    if (d && t) return `${d} — ${t}`;
+    return d || t || '';
+};
+
+/**
  * Convert specific date string to Persian calendar
  */
 export const convertSpecificDateToPersian = (dateString) => {

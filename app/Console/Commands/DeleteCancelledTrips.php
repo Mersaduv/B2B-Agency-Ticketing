@@ -97,22 +97,23 @@ class DeleteCancelledTrips extends Command
         $deletedTripSeats = 0;
         $deletedBookingHolds = 0;
 
-        DB::transaction(function () use ($cancelledTrips, &$deletedCount, &$deletedTripSeats, &$deletedBookingHolds) {
+        $skippedWithBookings = 0;
+
+        DB::transaction(function () use ($cancelledTrips, &$deletedCount, &$deletedTripSeats, &$deletedBookingHolds, &$skippedWithBookings) {
             foreach ($cancelledTrips as $trip) {
-                // Count related data before deletion
+                // FK RESTRICT: cannot delete trip_seats/trip while bookings reference them
+                if ($trip->bookings()->exists()) {
+                    $skippedWithBookings++;
+                    $this->warn("سفر #{$trip->id} به دلیل وجود بلیت تاریخی رد شد (FK).");
+                    continue;
+                }
+
                 $tripSeatsCount = $trip->tripSeats()->count();
                 $bookingHoldsCount = $trip->bookingHolds()->count();
 
-                // Delete related data first (though CASCADE should handle this)
-                // We're doing it explicitly for safety and to track counts
-                $trip->tripSeats()->delete();
                 $trip->bookingHolds()->delete();
-
-                // Delete the trip (bookings should remain as they have historical value,
-                // but if you want to delete them too, uncomment the next line)
-                // $trip->bookings()->delete();
-
-                // Delete the trip
+                $trip->tripSeats()->delete();
+                $trip->seats()->delete();
                 $trip->delete();
 
                 $deletedCount++;
@@ -132,6 +133,7 @@ class DeleteCancelledTrips extends Command
                 ['سفرهای لغو شده', $deletedCount],
                 ['صندلی‌های سفر', $deletedTripSeats],
                 ['رزروهای موقت', $deletedBookingHolds],
+                ['ردشده به‌خاطر بلیت', $skippedWithBookings],
             ]
         );
 

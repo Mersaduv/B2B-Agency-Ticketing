@@ -41,6 +41,9 @@ export default function Revenue({ daily = [], stats = {}, filters = {} }) {
 
                 <StatsGrid columns={3}>
                     <StatCard title="درآمد کل" value={formatCurrency(stats.total_revenue)} icon={FaMoneyBillWave} color="green" />
+                    <StatCard title="سهم شرکت" value={formatCurrency(stats.company_share || 0)} icon={FaMoneyBillWave} color="sky" />
+                    <StatCard title="کمیسیون آژانس" value={formatCurrency(stats.agency_commission || 0)} icon={FaMoneyBillWave} color="amber" />
+                    <StatCard title="استرداد" value={formatCurrency(stats.refund_amount || 0)} icon={FaTicketAlt} color="red" />
                     <StatCard title="تعداد بلیت" value={formatNumber(stats.total_bookings)} icon={FaTicketAlt} color="blue" />
                     <StatCard title="میانگین روزانه" value={formatCurrency(stats.avg_daily)} icon={BarChart3} color="purple" />
                 </StatsGrid>

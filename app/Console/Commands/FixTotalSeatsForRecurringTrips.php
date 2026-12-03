@@ -73,13 +73,9 @@ class FixTotalSeatsForRecurringTrips extends Command
             $this->info("Found {$tripsToFix->count()} trips to fix");
 
             foreach ($tripsToFix as $trip) {
-                // Check if trip has active bookings
-                $hasActiveBookings = $trip->bookings()
-                    ->whereIn('status', ['pending', 'confirmed'])
-                    ->exists();
-
-                if ($hasActiveBookings) {
-                    $this->warn("Skipping trip_id {$trip->id} - has active bookings");
+                // FK: any booking (even cancelled) still references trip_seats
+                if ($trip->bookings()->exists()) {
+                    $this->warn("Skipping trip_id {$trip->id} - has bookings (FK protects seat history)");
                     $totalSkipped++;
                     continue;
                 }

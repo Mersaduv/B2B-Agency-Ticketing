@@ -4,7 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Carbon\Carbon;
+use Illuminate\Support\Str;
 
 class TripSeat extends Model
 {
@@ -18,15 +18,14 @@ class TripSeat extends Model
         'hold_expires_at',
         'booking_id',
         'held_by_agency_id',
-        'seat_metadata'
+        'seat_metadata',
     ];
 
     protected $casts = [
         'hold_expires_at' => 'datetime',
-        'seat_metadata' => 'array'
+        'seat_metadata' => 'array',
     ];
 
-    // روابط
     public function trip()
     {
         return $this->belongsTo(Trip::class);
@@ -42,7 +41,6 @@ class TripSeat extends Model
         return $this->belongsTo(Agency::class, 'held_by_agency_id');
     }
 
-    // اسکوپها
     public function scopeByTrip($query, $tripId)
     {
         return $query->where('trip_id', $tripId);
@@ -81,10 +79,9 @@ class TripSeat extends Model
     public function scopeExpiredHolds($query)
     {
         return $query->where('status', 'hold')
-                    ->where('hold_expires_at', '<', now());
+            ->where('hold_expires_at', '<', now());
     }
 
-    // متدهای کمکی
     public function isAvailable()
     {
         return $this->status === 'free';
@@ -115,84 +112,215 @@ class TripSeat extends Model
         return $this->isHeld() && $this->hold_expires_at && $this->hold_expires_at->isPast();
     }
 
-    public function canBeHeld()
+    public function isTemporaryHold(): bool
     {
-        return $this->isAvailable() || $this->isHoldExpired();
+        return $this->isHeld() && $this->booking_id === null;
     }
 
-    public function canBeBooked()
+    public function canBeHeld(?int $agencyId = null)
     {
-        return $this->isAvailable() || ($this->isHeld() && !$this->isHoldExpired());
-    }
-
-    public function hold($agencyId, $ttlSeconds = 300)
-    {
-        if (!$this->canBeHeld()) {
+        if ($this->booking_id) {
             return false;
         }
 
-        $this->update([
-            'status' => 'hold',
-            'hold_token' => $this->generateHoldToken(),
-            'hold_expires_at' => now()->addSeconds($ttlSeconds),
-            'held_by_agency_id' => $agencyId
-        ]);
+        if ($this->isAvailable() || $this->isHoldExpired()) {
+            return true;
+        }
+
+        return $this->isTemporaryHold()
+            && $agencyId
+            && (int) $this->held_by_agency_id === (int) $agencyId;
+    }
+
+    public function canBeBooked(?int $agencyId = null)
+    {
+        if ($this->isAvailable() || $this->isHoldExpired()) {
+            return true;
+        }
+
+        if (! $this->isTemporaryHold()) {
+            return false;
+        }
+
+        if ($agencyId === null) {
+            return false;
+        }
+
+        return (int) $this->held_by_agency_id === (int) $agencyId;
+    }
+
+    public function hold($agencyId, $ttlSeconds = 900)
+    {
+        if (! $this->canBeHeld($agencyId)) {
+            return false;
+        }
+
+        $token = $this->hold_token ?: $this->generateHoldToken();
+        $affected = self::query()
+            ->whereKey($this->id)
+            ->whereNull('booking_id')
+            ->where(function ($q) use ($agencyId) {
+                $q->where('status', 'free')
+                    ->orWhere(function ($expired) {
+                        $expired->where('status', 'hold')
+                            ->where('hold_expires_at', '<', now());
+                    })
+                    ->orWhere(function ($own) use ($agencyId) {
+                        $own->where('status', 'hold')
+                            ->where('held_by_agency_id', $agencyId)
+                            ->whereNull('booking_id');
+                    });
+            })
+            ->update([
+                'status' => 'hold',
+                'hold_token' => $token,
+                'hold_expires_at' => now()->addSeconds($ttlSeconds),
+                'held_by_agency_id' => $agencyId,
+                'booking_id' => null,
+                'updated_at' => now(),
+            ]);
+
+        if ($affected < 1) {
+            return false;
+        }
+
+        $this->refresh();
 
         return true;
     }
 
-    public function release()
+    public function release(): bool
     {
-        $this->update([
-            'status' => 'free',
-            'hold_token' => null,
-            'hold_expires_at' => null,
-            'held_by_agency_id' => null
-        ]);
+        $affected = self::query()
+            ->whereKey($this->id)
+            ->whereIn('status', ['hold', 'booked', 'free'])
+            ->update([
+                'status' => 'free',
+                'hold_token' => null,
+                'hold_expires_at' => null,
+                'held_by_agency_id' => null,
+                'booking_id' => null,
+                'updated_at' => now(),
+            ]);
+
+        if ($affected > 0) {
+            $this->refresh();
+        }
+
+        return $affected > 0;
     }
 
-    public function book($bookingId)
+    public function releaseTemporaryHold(): bool
     {
-        if (!$this->canBeBooked()) {
+        $affected = self::query()
+            ->whereKey($this->id)
+            ->where('status', 'hold')
+            ->whereNull('booking_id')
+            ->update([
+                'status' => 'free',
+                'hold_token' => null,
+                'hold_expires_at' => null,
+                'held_by_agency_id' => null,
+                'booking_id' => null,
+                'updated_at' => now(),
+            ]);
+
+        if ($affected > 0) {
+            $this->refresh();
+        }
+
+        return $affected > 0;
+    }
+
+    public function book($bookingId, ?int $agencyId = null)
+    {
+        if (! $this->canBeBooked($agencyId)) {
             return false;
         }
 
-        $this->update([
-            'status' => 'hold',
+        $query = self::query()
+            ->whereKey($this->id)
+            ->whereNull('booking_id')
+            ->where(function ($q) use ($agencyId) {
+                $q->where('status', 'free')
+                    ->orWhere(function ($expired) {
+                        $expired->where('status', 'hold')
+                            ->where(function ($exp) {
+                                $exp->whereNull('hold_expires_at')
+                                    ->orWhere('hold_expires_at', '<', now());
+                            });
+                    });
+
+                if ($agencyId !== null) {
+                    $q->orWhere(function ($own) use ($agencyId) {
+                        $own->where('status', 'hold')
+                            ->where('held_by_agency_id', $agencyId)
+                            ->whereNull('booking_id');
+                    });
+                }
+            });
+
+        $affected = $query->update([
+            'status' => 'booked',
             'booking_id' => $bookingId,
             'hold_token' => null,
-            'hold_expires_at' => null
+            'hold_expires_at' => null,
+            'held_by_agency_id' => $agencyId ?? $this->held_by_agency_id,
+            'updated_at' => now(),
         ]);
+
+        if ($affected < 1) {
+            return false;
+        }
+
+        $this->refresh();
 
         return true;
     }
 
     public function markAsPaid()
     {
-        if ($this->status !== 'hold') {
-            return false;
+        $affected = self::query()
+            ->whereKey($this->id)
+            ->whereIn('status', ['hold', 'booked'])
+            ->update([
+                'status' => 'paid',
+                'hold_token' => null,
+                'hold_expires_at' => null,
+                'updated_at' => now(),
+            ]);
+
+        if ($affected > 0) {
+            $this->refresh();
         }
 
-        $this->update([
-            'status' => 'paid'
-        ]);
-
-        return true;
+        return $affected > 0;
     }
 
     public function block()
     {
-        $this->update([
-            'status' => 'blocked',
-            'hold_token' => null,
-            'hold_expires_at' => null,
-            'held_by_agency_id' => null
-        ]);
+        $affected = self::query()
+            ->whereKey($this->id)
+            ->whereIn('status', ['free', 'hold'])
+            ->whereNull('booking_id')
+            ->update([
+                'status' => 'blocked',
+                'hold_token' => null,
+                'hold_expires_at' => null,
+                'held_by_agency_id' => null,
+                'updated_at' => now(),
+            ]);
+
+        if ($affected > 0) {
+            $this->refresh();
+        }
+
+        return $affected > 0;
     }
 
     private function generateHoldToken()
     {
-        return 'HOLD_' . strtoupper(substr(md5(uniqid() . microtime()), 0, 16));
+        return 'HOLD_' . strtoupper(substr(md5(uniqid((string) Str::uuid(), true)), 0, 16));
     }
 
     public function getSeatPositionAttribute()
@@ -207,6 +335,6 @@ class TripSeat extends Model
 
     public function hasAmenity($amenity)
     {
-        return in_array($amenity, $this->seat_metadata['amenities'] ?? []);
+        return in_array($amenity, $this->seat_metadata['amenities'] ?? [], true);
     }
 }

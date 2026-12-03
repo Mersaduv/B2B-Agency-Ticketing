@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\AgencyAccess;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -12,54 +14,12 @@ class ImageUploadController extends Controller
 {
     public function upload(Request $request)
     {
-        // Debug information
-        Log::info('Upload request received', [
-            'has_file' => $request->hasFile('image'),
-            'file_size' => $request->hasFile('image') ? $request->file('image')->getSize() : 'No file',
-            'file_mime' => $request->hasFile('image') ? $request->file('image')->getMimeType() : 'No file',
-            'type' => $request->input('type'),
-            'all_input' => $request->all(),
-            'files' => $request->allFiles(),
-            'content_type' => $request->header('Content-Type'),
-            'method' => $request->method()
-        ]);
+        if ($deny = $this->denyLockedAgencyUpload($request)) {
+            return $deny;
+        }
 
         // Check if file exists
         if (!$request->hasFile('image')) {
-            Log::error('No file received', [
-                'content_type' => $request->header('Content-Type'),
-                'content_length' => $request->header('Content-Length'),
-                'method' => $request->method(),
-                'all_input' => $request->all(),
-                'php_upload_max_filesize' => ini_get('upload_max_filesize'),
-                'php_post_max_size' => ini_get('post_max_size')
-            ]);
-
-            // Check if it's a size limit issue
-            $contentLength = $request->header('Content-Length');
-            $postMaxSize = ini_get('post_max_size');
-            $uploadMaxSize = ini_get('upload_max_filesize');
-
-            if ($contentLength && $postMaxSize) {
-                $postMaxBytes = $this->parseSize($postMaxSize);
-                $uploadMaxBytes = $this->parseSize($uploadMaxSize);
-                $contentLengthBytes = (int)$contentLength;
-
-                if ($contentLengthBytes > $postMaxBytes) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => "فایل خیلی بزرگ است. حداکثر حجم مجاز: {$postMaxSize}"
-                    ], 422);
-                }
-
-                if ($contentLengthBytes > $uploadMaxBytes) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => "فایل خیلی بزرگ است. حداکثر حجم مجاز: {$uploadMaxSize}"
-                    ], 422);
-                }
-            }
-
             return response()->json([
                 'success' => false,
                 'message' => 'فایل تصویر ارسال نشده است. لطفاً حجم فایل را بررسی کنید'
@@ -67,11 +27,12 @@ class ImageUploadController extends Controller
         }
 
         $request->validate([
-            'image' => 'required|file|mimes:jpg,jpeg,png,gif,bmp,webp,heic,heif,tiff',
+            'image' => 'required|file|max:5120|mimes:jpg,jpeg,png,gif,bmp,webp,heic,heif,tiff',
             'type' => 'required|string|in:agency_logo,office_exterior,owner_photo,business_license,tazkira_image,company_logo,transport_license,voucher'
         ], [
             'image.required' => 'تصویر الزامی است',
             'image.file' => 'فایل نامعتبر است',
+            'image.max' => 'حداکثر حجم تصویر ۵ مگابایت است',
             'image.mimes' => 'فرمت تصویر باید از انواع JPG, PNG, GIF, BMP, WEBP, HEIC, HEIF, TIFF باشد',
             'type.required' => 'نوع تصویر الزامی است',
             'type.in' => 'نوع تصویر نامعتبر است'
@@ -131,21 +92,46 @@ class ImageUploadController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'خطا در آپلود تصویر: ' . $e->getMessage()
+                'message' => 'خطا در آپلود تصویر',
             ], 500);
         }
     }
 
     public function delete(Request $request)
     {
+        if ($deny = $this->denyLockedAgencyUpload($request)) {
+            return $deny;
+        }
+
         $request->validate([
-            'path' => 'required|string'
+            'path' => 'required|string|max:500'
         ]);
 
+        $path = ltrim(str_replace('\\', '/', $request->path), '/');
+        $allowedPrefixes = [
+            'kyc/agency_logos/',
+            'kyc/office_exteriors/',
+            'kyc/owner_photos/',
+            'kyc/business_licenses/',
+            'kyc/tazkira_images/',
+            'kyc/company_logos/',
+            'kyc/transport_licenses/',
+            'wallet/vouchers/',
+        ];
+
+        $isAllowed = ! str_contains($path, '..')
+            && collect($allowedPrefixes)->contains(fn ($prefix) => str_starts_with($path, $prefix));
+
+        if (! $isAllowed) {
+            return response()->json([
+                'success' => false,
+                'message' => 'مسیر فایل مجاز نیست',
+            ], 422);
+        }
+
         try {
-            // Delete the file from storage
-            if (Storage::disk('public')->exists($request->path)) {
-                Storage::disk('public')->delete($request->path);
+            if (Storage::disk('public')->exists($path)) {
+                Storage::disk('public')->delete($path);
             }
 
             return response()->json([
@@ -274,5 +260,31 @@ class ImageUploadController extends Controller
         } else {
             return round($size);
         }
+    }
+
+    /**
+     * Defense-in-depth: locked agency users may only touch KYC document uploads.
+     */
+    private function denyLockedAgencyUpload(Request $request)
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->isAgencyUser()) {
+            return null;
+        }
+
+        $agency = $user->agency;
+        if (! AgencyAccess::isLocked($agency)) {
+            return null;
+        }
+
+        if (AgencyAccess::isAllowedUploadWhileLocked($request)) {
+            return null;
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'تا تأیید احراز هویت فقط آپلود مدارک KYC مجاز است.',
+            'code' => 'AGENCY_KYC_LOCKED',
+        ], 403);
     }
 }

@@ -3,6 +3,7 @@ import TransportOperatorLayout from "@/Layouts/TransportOperatorLayout";
 import { useState, useEffect } from "react";
 import axios from "axios";
 import ReusableModal from "@/Components/ReusableModal";
+import JalaliDateInput from "@/Components/JalaliDateInput";
 
 export default function TransportVerification({ company }) {
     const [selectedFiles, setSelectedFiles] = useState({});
@@ -730,19 +731,12 @@ export default function TransportVerification({ company }) {
                                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                                 تاریخ تولد *
                                             </label>
-                                            <input
-                                                type="date"
-                                                value={formatDateForInput(
-                                                    data.birth_date
-                                                )}
-                                                onChange={(e) =>
-                                                    setData(
-                                                        "birth_date",
-                                                        e.target.value
-                                                    )
-                                                }
-                                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                                required
+                                            <JalaliDateInput
+                                                value={formatDateForInput(data.birth_date)}
+                                                onChange={(v) => setData("birth_date", v)}
+                                                maxDate={new Date().toISOString().split("T")[0]}
+                                                placeholder="تاریخ تولد"
+                                                inputClass="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                                             />
                                             {errors.birth_date && (
                                                 <p className="text-red-500 text-sm mt-1">
@@ -755,19 +749,12 @@ export default function TransportVerification({ company }) {
                                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                                 تاریخ تاسیس شرکت *
                                             </label>
-                                            <input
-                                                type="date"
-                                                value={formatDateForInput(
-                                                    data.establishment_date
-                                                )}
-                                                onChange={(e) =>
-                                                    setData(
-                                                        "establishment_date",
-                                                        e.target.value
-                                                    )
-                                                }
-                                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                                required
+                                            <JalaliDateInput
+                                                value={formatDateForInput(data.establishment_date)}
+                                                onChange={(v) => setData("establishment_date", v)}
+                                                maxDate={new Date().toISOString().split("T")[0]}
+                                                placeholder="تاریخ تاسیس شرکت"
+                                                inputClass="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                                             />
                                             {errors.establishment_date && (
                                                 <p className="text-red-500 text-sm mt-1">

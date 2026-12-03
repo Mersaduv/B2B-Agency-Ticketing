@@ -17,41 +17,8 @@ import ModernPagination from '@/Components/ModernPagination';
 import AdvancedFilter from '@/Components/AdvancedFilter';
 import FilterSelect from '@/Components/FilterSelect';
 import { formatDate, formatTime, formatNumber, formatDateTime } from '@/Utils/formatters';
-import DatePicker from 'react-multi-date-picker';
-import persian from 'react-date-object/calendars/persian';
-
-// Afghan Persian locale with Afghan month names
-const afghanPersianLocale = {
-    name: "afghan_persian",
-    months: [
-        ["حمل", "حمل"],
-        ["ثور", "ثور"],
-        ["جوزا", "جوزا"],
-        ["سرطان", "سرطان"],
-        ["اسد", "اسد"],
-        ["سنبله", "سنبله"],
-        ["میزان", "میزان"],
-        ["عقرب", "عقرب"],
-        ["قوس", "قوس"],
-        ["جدی", "جدی"],
-        ["دلو", "دلو"],
-        ["حوت", "حوت"]
-    ],
-    weekDays: [
-        ["شنبه", "ش"],
-        ["یکشنبه", "ی"],
-        ["دوشنبه", "د"],
-        ["سه‌شنبه", "س"],
-        ["چهارشنبه", "چ"],
-        ["پنج‌شنبه", "پ"],
-        ["جمعه", "ج"]
-    ],
-    digits: ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"],
-    meridiems: [
-        ["قبل از ظهر", "ق.ظ"],
-        ["بعد از ظهر", "ب.ظ"]
-    ]
-};
+import JalaliDateInput from '@/Components/JalaliDateInput';
+import { asList, paginationLinks, paginationMeta } from '@/Utils/pageList';
 
 const statusStyles = {
     upcoming: { label: 'آماده حرکت', badge: 'bg-blue-100 text-blue-700 border border-blue-200' },
@@ -82,11 +49,12 @@ function LiveStatusBadge({ status }) {
 }
 
 export default function TripStatusIndex({ trips, routes = [], stats = {}, filters = {}, now }) {
+    const routeItems = asList(routes);
     const [searchTerm, setSearchTerm] = useState(filters.search ?? '');
     const [routeFilter, setRouteFilter] = useState(filters.route ?? 'all');
     const [statusFilter, setStatusFilter] = useState(filters.live_status ?? 'all');
-    const [dateFromFilter, setDateFromFilter] = useState(filters?.date_from ? new Date(filters.date_from) : null);
-    const [dateToFilter, setDateToFilter] = useState(filters?.date_to ? new Date(filters.date_to) : null);
+    const [dateFromFilter, setDateFromFilter] = useState(filters?.date_from || '');
+    const [dateToFilter, setDateToFilter] = useState(filters?.date_to || '');
     const [isLoading, setIsLoading] = useState(false);
     const [sortBy, setSortBy] = useState('departure');
     const [sortOrder, setSortOrder] = useState('asc');
@@ -97,32 +65,17 @@ export default function TripStatusIndex({ trips, routes = [], stats = {}, filter
         setSearchTerm(filters.search ?? '');
         setRouteFilter(filters.route ?? 'all');
         setStatusFilter(filters.live_status ?? 'all');
-        setDateFromFilter(filters?.date_from ? new Date(filters.date_from) : null);
-        setDateToFilter(filters?.date_to ? new Date(filters.date_to) : null);
+        setDateFromFilter(filters?.date_from || '');
+        setDateToFilter(filters?.date_to || '');
     }, [filters.search, filters.route, filters.live_status, filters.date_from, filters.date_to]);
-
-    const getDateParam = (value) => {
-        if (!value) return undefined;
-
-        let dateValue = value;
-        if (typeof value === 'object' && value !== null && 'toDate' in value) {
-            dateValue = value.toDate();
-        }
-
-        if (dateValue instanceof Date && !Number.isNaN(dateValue.getTime())) {
-            return dateValue.toISOString().split('T')[0];
-        }
-
-        return undefined;
-    };
 
     const applyFilters = () => {
         const params = {
             search: searchTerm || undefined,
             route: routeFilter !== 'all' ? routeFilter : undefined,
             live_status: statusFilter !== 'all' ? statusFilter : undefined,
-            date_from: getDateParam(dateFromFilter),
-            date_to: getDateParam(dateToFilter),
+            date_from: dateFromFilter || undefined,
+            date_to: dateToFilter || undefined,
             per_page: filters.per_page || undefined,
             page: 1,
         };
@@ -158,7 +111,7 @@ export default function TripStatusIndex({ trips, routes = [], stats = {}, filter
         { value: 'draft', label: 'پیش‌نویس' },
     ];
 
-    const routeOptions = (routes || []).map((route) => ({
+    const routeOptions = routeItems.map((route) => ({
         value: String(route.id),
         label: `${route.origin_city?.name || ''} ← ${route.destination_city?.name || ''}`,
     }));
@@ -174,8 +127,8 @@ export default function TripStatusIndex({ trips, routes = [], stats = {}, filter
         setSearchTerm('');
         setStatusFilter('all');
         setRouteFilter('all');
-        setDateFromFilter(null);
-        setDateToFilter(null);
+        setDateFromFilter('');
+        setDateToFilter('');
         setSortBy('departure');
         setSortOrder('asc');
     };
@@ -184,7 +137,7 @@ export default function TripStatusIndex({ trips, routes = [], stats = {}, filter
         return Array.isArray(stats.status_breakdown) ? stats.status_breakdown : [];
     }, [stats.status_breakdown]);
 
-    const tripRows = trips?.data ?? [];
+    const tripRows = asList(trips);
 
     const sortedTrips = useMemo(() => {
         const data = Array.isArray(tripRows) ? [...tripRows] : [];
@@ -352,52 +305,22 @@ export default function TripStatusIndex({ trips, routes = [], stats = {}, filter
                         />
                         <div className="space-y-1.5">
                             <label className="block text-xs font-medium text-gray-600">از تاریخ</label>
-                            <div className="relative">
-                                <DatePicker
-                                    portal
-                                    value={dateFromFilter}
-                                    onChange={setDateFromFilter}
-                                    calendar={persian}
-                                    locale={afghanPersianLocale}
-                                    calendarPosition="bottom-center"
-                                    className="w-full"
-                                    inputClass="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
-                                    placeholder="انتخاب"
-                                    format="YYYY/MM/DD"
-                                    editable={false}
-                                    showOtherDays
-                                    highlightToday
-                                    style={{ zIndex: 99999 }}
-                                />
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
-                                    <FaCalendarAlt className="h-3.5 w-3.5 text-gray-400" />
-                                </div>
-                            </div>
+                            <JalaliDateInput
+                                value={dateFromFilter}
+                                onChange={setDateFromFilter}
+                                placeholder="انتخاب"
+                                inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                            />
                         </div>
                         <div className="space-y-1.5">
                             <label className="block text-xs font-medium text-gray-600">تا تاریخ</label>
-                            <div className="relative">
-                                <DatePicker
-                                    portal
-                                    value={dateToFilter}
-                                    onChange={setDateToFilter}
-                                    calendar={persian}
-                                    locale={afghanPersianLocale}
-                                    calendarPosition="bottom-center"
-                                    className="w-full"
-                                    inputClass="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
-                                    placeholder="انتخاب"
-                                    format="YYYY/MM/DD"
-                                    editable={false}
-                                    showOtherDays
-                                    highlightToday
-                                    minDate={dateFromFilter}
-                                    style={{ zIndex: 99999 }}
-                                />
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
-                                    <FaCalendarAlt className="h-3.5 w-3.5 text-gray-400" />
-                                </div>
-                            </div>
+                            <JalaliDateInput
+                                value={dateToFilter}
+                                onChange={setDateToFilter}
+                                placeholder="انتخاب"
+                                minDate={dateFromFilter || null}
+                                inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 cursor-pointer text-right"
+                            />
                         </div>
                     </AdvancedFilter>
 
@@ -549,8 +472,8 @@ export default function TripStatusIndex({ trips, routes = [], stats = {}, filter
                         </div>
 
                         <ModernPagination
-                            links={trips?.links}
-                            meta={trips}
+                            links={paginationLinks(trips)}
+                            meta={paginationMeta(trips)}
                             onPageChange={() => setIsLoading(true)}
                         />
                     </div>

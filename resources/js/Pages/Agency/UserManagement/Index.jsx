@@ -1,4 +1,5 @@
 import { Head, Link, useForm, router } from '@inertiajs/react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import AgencyLayout from '@/Layouts/AgencyLayout';
 import { useState } from 'react';
 import { FaUserPlus, FaEdit, FaTrash, FaEye, FaUserCheck, FaUserTimes, FaUsers, FaBuilding, FaCog, FaCheckCircle } from 'react-icons/fa';
@@ -10,9 +11,12 @@ import ListPageHeader from '@/Components/ListPageHeader';
 import StatsGrid from '@/Components/StatsGrid';
 import StatCard from '@/Components/StatCard';
 import PageActionButton from '@/Components/PageActionButton';
+import ModernPagination from '@/Components/ModernPagination';
 
-export default function UserManagementIndex({ users, staff, agency }) {
-    const [searchTerm, setSearchTerm] = useState('');
+export default function UserManagementIndex({ users = { data: [] }, staff = { data: [] }, agency, filters = {} }) {
+    const userItems = Array.isArray(users) ? users : users?.data || [];
+    const staffItems = Array.isArray(staff) ? staff : staff?.data || [];
+    const [searchTerm, setSearchTerm] = useState(filters.search || '');
     const [statusFilter, setStatusFilter] = useState('');
     const [roleFilter, setRoleFilter] = useState('');
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -39,10 +43,10 @@ export default function UserManagementIndex({ users, staff, agency }) {
 
     const activeFilterCount = [statusFilter, roleFilter].filter((v) => v && v !== 'all').length;
 
-    // Combine all staff (including users) into a single array
+    // Combine current pages
     const allStaff = [
-        ...users,
-        ...staff
+        ...userItems,
+        ...staffItems,
     ];
 
     // Filter staff based on search and filters
@@ -263,10 +267,10 @@ export default function UserManagementIndex({ users, staff, agency }) {
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                                {member.last_login_at ? new Date(member.last_login_at).toLocaleDateString('fa-IR') : 'هرگز'}
+                                                {member.last_login_at ? formatDate(member.last_login_at) : 'هرگز'}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                                {new Date(member.created_at).toLocaleDateString('fa-IR')}
+                                                {formatDate(member.created_at)}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                                 <div className="flex items-center space-x-2 space-x-reverse">
@@ -330,6 +334,10 @@ export default function UserManagementIndex({ users, staff, agency }) {
                                 )}
                             </div>
                         )}
+                    </div>
+                    <div className="flex flex-col gap-2">
+                        <ModernPagination links={users?.links} meta={users?.meta || users} />
+                        <ModernPagination links={staff?.links} meta={staff?.meta || staff} />
                     </div>
             </ListPage>
 
@@ -418,19 +426,19 @@ export default function UserManagementIndex({ users, staff, agency }) {
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">آخرین ورود</label>
                                 <p className="text-gray-900">
-                                    {selectedUser.last_login_at ? new Date(selectedUser.last_login_at).toLocaleDateString('fa-IR') : 'هرگز'}
+                                    {selectedUser.last_login_at ? formatDate(selectedUser.last_login_at) : 'هرگز'}
                                 </p>
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">تاریخ ایجاد</label>
                                 <p className="text-gray-900">
-                                    {new Date(selectedUser.created_at).toLocaleDateString('fa-IR')}
+                                    {formatDate(selectedUser.created_at)}
                                 </p>
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">تاریخ به‌روزرسانی</label>
                                 <p className="text-gray-900">
-                                    {new Date(selectedUser.updated_at).toLocaleDateString('fa-IR')}
+                                    {formatDate(selectedUser.updated_at)}
                                 </p>
                             </div>
                         </div>

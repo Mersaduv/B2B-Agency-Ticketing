@@ -1,6 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import BackButton from '@/Components/BackButton';
+import { formatCurrency, formatDeparture, formatNumber } from '@/Utils/formatters';
 
 export default function TripShow({ trip }) {
     const origin = trip.route?.origin_city?.name || trip.route?.originCity?.name || '—';
@@ -18,12 +19,12 @@ export default function TripShow({ trip }) {
                 </div>
             </div>
             <div className="rounded-xl border bg-white p-6 space-y-2">
-                <h1 className="text-2xl font-bold">{origin} → {destination}</h1>
+                <h1 className="text-2xl font-bold">{origin} ← {destination}</h1>
                 <p>اتوبوس: {trip.bus_number || trip.vehicle?.bus_number}</p>
-                <p>تاریخ حرکت: {trip.departure_date} — ساعت {trip.departure_time}</p>
+                <p>تاریخ حرکت: {formatDeparture(trip.departure_date, trip.departure_time) || '—'}</p>
                 <p>وضعیت: {trip.status}</p>
-                <p>ظرفیت: {trip.total_seats} — آزاد: {trip.available_seats}</p>
-                <p>قیمت: {trip.price}</p>
+                <p>ظرفیت: {formatNumber(trip.total_seats)} — آزاد: {formatNumber(trip.available_seats)}</p>
+                <p>قیمت: {formatCurrency(trip.price)}</p>
             </div>
         </TransportOperatorLayout>
     );

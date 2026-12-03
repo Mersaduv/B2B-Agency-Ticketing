@@ -11,11 +11,14 @@ import ListPageHeader from '@/Components/ListPageHeader';
 import StatsGrid from '@/Components/StatsGrid';
 import StatCard from '@/Components/StatCard';
 import PageActionButton from '@/Components/PageActionButton';
+import ModernPagination from '@/Components/ModernPagination';
+import { asList, paginationLinks, paginationMeta } from '@/Utils/pageList';
 
-export default function FleetVehicles({ vehicles, flash }) {
-    const [searchTerm, setSearchTerm] = useState('');
-    const [statusFilter, setStatusFilter] = useState('all');
-    const [typeFilter, setTypeFilter] = useState('all');
+export default function FleetVehicles({ vehicles = { data: [] }, flash, filters = {}, stats = {} }) {
+    const vehicleItems = asList(vehicles);
+    const [searchTerm, setSearchTerm] = useState(filters.search || '');
+    const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
+    const [typeFilter, setTypeFilter] = useState(filters.bus_type || 'all');
     const [openDropdown, setOpenDropdown] = useState(null);
     const [dropdownDirection, setDropdownDirection] = useState('down');
     const [dropdownPosition, setDropdownPosition] = useState({ x: 0, y: 0 });
@@ -26,8 +29,8 @@ export default function FleetVehicles({ vehicles, flash }) {
 
     const { delete: destroy } = useForm();
 
-    // Filter vehicles based on search and filters
-    const filteredVehicles = vehicles.filter(vehicle => {
+    // Filter current page (server already paginated; keep local refine for UX)
+    const filteredVehicles = vehicleItems.filter(vehicle => {
         const matchesSearch = vehicle.bus_number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             vehicle.model?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             vehicle.bus_type?.toLowerCase().includes(searchTerm.toLowerCase());
@@ -44,7 +47,7 @@ export default function FleetVehicles({ vehicles, flash }) {
         { value: 'inactive', label: 'غیرفعال' },
     ];
 
-    const typeOptions = Array.from(new Set(vehicles.map(v => v.bus_type).filter(Boolean))).map(type => ({
+    const typeOptions = Array.from(new Set(vehicleItems.map(v => v.bus_type).filter(Boolean))).map(type => ({
         value: type,
         label: type,
     }));
@@ -122,10 +125,10 @@ export default function FleetVehicles({ vehicles, flash }) {
     }, [openDropdown]);
 
     const vehicleStats = [
-        { title: 'کل اتوبوس‌ها', value: vehicles?.length || 0, color: 'blue' },
-        { title: 'اتوبوس‌های فعال', value: vehicles?.filter(v => v.status === 'active').length || 0, color: 'green' },
-        { title: 'در حال تعمیر', value: vehicles?.filter(v => v.status === 'maintenance').length || 0, color: 'yellow' },
-        { title: 'غیرفعال', value: vehicles?.filter(v => v.status === 'inactive').length || 0, color: 'red' },
+        { title: 'کل اتوبوس‌ها', value: stats.total ?? vehicles?.total ?? vehicleItems.length, color: 'blue' },
+        { title: 'اتوبوس‌های فعال', value: stats.active ?? 0, color: 'green' },
+        { title: 'در حال تعمیر', value: stats.maintenance ?? 0, color: 'yellow' },
+        { title: 'غیرفعال', value: Math.max(0, (stats.total ?? 0) - (stats.active ?? 0) - (stats.maintenance ?? 0)), color: 'red' },
     ];
 
     const getStatusBadge = (status) => {
@@ -236,7 +239,7 @@ export default function FleetVehicles({ vehicles, flash }) {
                                 </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-200">
-                                {vehicles?.map((vehicle) => (
+                                {filteredVehicles.map((vehicle) => (
                                     <tr key={vehicle.id} className="hover:bg-gray-50">
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <div className="flex items-center">
@@ -347,6 +350,7 @@ export default function FleetVehicles({ vehicles, flash }) {
                         </table>
                         </div>
                     </div>
+                    <ModernPagination links={paginationLinks(vehicles)} meta={paginationMeta(vehicles)} />
             </ListPage>
 
             {/* Delete Confirmation Modal */}

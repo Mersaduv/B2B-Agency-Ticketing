@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import { Head, Link, useForm } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { FaArrowLeft, FaUser, FaIdCard, FaPhone, FaEnvelope, FaMapMarkerAlt, FaCalendarAlt, FaSave, FaCheck, FaExclamationTriangle, FaShieldAlt, FaClock, FaGraduationCap } from 'react-icons/fa';
 import { useAlert, AlertContainer } from '@/Components/Alert';
 import BackButton from '@/Components/BackButton';
+import JalaliDateInput from '@/Components/JalaliDateInput';
 
 export default function CreateDriver() {
     const [currentStep, setCurrentStep] = useState(1);
@@ -415,13 +417,13 @@ export default function CreateDriver() {
                         <label htmlFor="license_expiry" className="block text-sm font-medium text-gray-700">
                             تاریخ انقضای لایسنس <span className="text-red-500">*</span>
                         </label>
-                        <input
+                        <JalaliDateInput
                             id="license_expiry"
-                            type="date"
                             value={formData.license_expiry}
-                            onChange={(e) => handleInputChange('license_expiry', e.target.value)}
-                            min={new Date().toISOString().split('T')[0]}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            onChange={(v) => handleInputChange('license_expiry', v)}
+                            minDate={new Date().toISOString().split('T')[0]}
+                            placeholder="تاریخ انقضای لایسنس"
+                            inputClass="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                         />
                         {validationErrors.license_expiry && (
                             <p className="text-sm text-red-600 flex items-center">
@@ -508,7 +510,7 @@ export default function CreateDriver() {
                         </div>
                         <div>
                             <span className="font-medium">انقضای لایسنس:</span>
-                            <span className="mr-2">{formData.license_expiry ? new Date(formData.license_expiry).toLocaleDateString('fa-IR') : ''}</span>
+                            <span className="mr-2">{formData.license_expiry ? formatDate(formData.license_expiry) : ''}</span>
                         </div>
                         <div>
                             <span className="font-medium">تجربه:</span>

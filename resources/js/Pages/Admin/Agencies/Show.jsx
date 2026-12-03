@@ -12,6 +12,7 @@ import {
     FaMoneyBillWave,
 } from "react-icons/fa";
 import { formatDateTime, formatNumber } from "@/Utils/formatters";
+import JalaliDateInput from "@/Components/JalaliDateInput";
 
 export default function AgencyShow({ agency }) {
     const [showApproveModal, setShowApproveModal] = useState(false);
@@ -1362,21 +1363,14 @@ export default function AgencyShow({ agency }) {
                                         <label className="block text-sm font-medium text-gray-700 mb-2">
                                             تاریخ تاسیس
                                         </label>
-                                        <input
-                                            type="date"
+                                        <JalaliDateInput
                                             value={editData.establishment_date}
-                                            onChange={(e) =>
-                                                setEditData(
-                                                    "establishment_date",
-                                                    e.target.value
-                                                )
+                                            onChange={(v) =>
+                                                setEditData("establishment_date", v)
                                             }
-                                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                            max={
-                                                new Date()
-                                                    .toISOString()
-                                                    .split("T")[0]
-                                            }
+                                            maxDate={new Date().toISOString().split("T")[0]}
+                                            placeholder="تاریخ تاسیس"
+                                            inputClass="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                                         />
                                     </div>
 

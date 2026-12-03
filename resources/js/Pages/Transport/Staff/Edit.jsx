@@ -1,4 +1,5 @@
 import { Head, useForm, Link } from '@inertiajs/react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import BackButton from '@/Components/BackButton';
 import { useState } from 'react';
@@ -210,19 +211,19 @@ export default function EditStaff({ staff, company }) {
                                     <div>
                                         <label className="block text-sm font-medium text-blue-700 mb-1">تاریخ ایجاد</label>
                                         <p className="text-blue-900">
-                                            {new Date(staff.created_at).toLocaleDateString('fa-IR')}
+                                            {formatDate(staff.created_at)}
                                         </p>
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-blue-700 mb-1">آخرین به‌روزرسانی</label>
                                         <p className="text-blue-900">
-                                            {new Date(staff.updated_at).toLocaleDateString('fa-IR')}
+                                            {formatDate(staff.updated_at)}
                                         </p>
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-blue-700 mb-1">آخرین ورود</label>
                                         <p className="text-blue-900">
-                                            {staff.last_login_at ? new Date(staff.last_login_at).toLocaleDateString('fa-IR') : 'هرگز'}
+                                            {staff.last_login_at ? formatDate(staff.last_login_at) : 'هرگز'}
                                         </p>
                                     </div>
                                     <div>

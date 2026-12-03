@@ -381,7 +381,25 @@ class UserController extends Controller
                 ->withErrors(['message' => 'نمی‌توانید کاربران سیستم را حذف کنید.']);
         }
 
-        $user->delete();
+        // FK: support_tickets.user_id / support_ticket_messages.user_id are RESTRICT
+        if (\Illuminate\Support\Facades\Schema::hasTable('support_tickets')
+            && \Illuminate\Support\Facades\DB::table('support_tickets')->where('user_id', $user->id)->exists()) {
+            return redirect()->back()
+                ->withErrors(['message' => 'این کاربر تیکت پشتیبانی دارد و قابل حذف نیست.']);
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('support_ticket_messages')
+            && \Illuminate\Support\Facades\DB::table('support_ticket_messages')->where('user_id', $user->id)->exists()) {
+            return redirect()->back()
+                ->withErrors(['message' => 'این کاربر پیام تیکت پشتیبانی دارد و قابل حذف نیست.']);
+        }
+
+        try {
+            $user->delete();
+        } catch (\Throwable $e) {
+            return redirect()->back()
+                ->withErrors(['message' => 'حذف کاربر به دلیل وابستگی‌های دیتابیس امکان‌پذیر نیست.']);
+        }
 
         return redirect()->route('admin.users.index')
             ->with('success', 'کاربر با موفقیت حذف شد.');

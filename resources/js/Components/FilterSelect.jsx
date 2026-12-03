@@ -1,4 +1,5 @@
 import { FaCog } from 'react-icons/fa';
+import { asList } from '@/Utils/pageList';
 
 /**
  * کامپوننت Select برای فیلترها
@@ -20,6 +21,8 @@ export default function FilterSelect({
     icon: Icon = FaCog,
     delay = 400
 }) {
+    const optionItems = asList(options);
+
     return (
         <div className={`space-y-1.5 transition-all duration-500 ${delay ? `delay-${delay}` : ''} opacity-100 transform translate-y-0`}>
             {label && (
@@ -29,10 +32,10 @@ export default function FilterSelect({
                 <select
                     value={value || ''}
                     onChange={onChange}
-                    className="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer"
+                    className="w-full h-10 pr-4 pl-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400 appearance-none cursor-pointer text-sm"
                 >
                     <option value="">{placeholder}</option>
-                    {options.map((option) => (
+                    {optionItems.map((option) => (
                         <option key={option.value} value={option.value}>
                             {option.label}
                         </option>

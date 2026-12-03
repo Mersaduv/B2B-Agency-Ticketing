@@ -329,7 +329,7 @@ export default function Transactions({ auth, transactions, filters, stats, agenc
                                                                         </div>
                                                                     </div>
                                                                 </td>
-                                                                <td className="px-6 py-5 border-l border-gray-100">
+                                                                <td dir="rtl" className="px-6 py-5 border-l border-gray-100 text-right tabular-nums">
                                                                     <div className="text-lg font-bold text-blue-600">
                                                                         {formatAmount(transaction.amount)}
                                                                     </div>

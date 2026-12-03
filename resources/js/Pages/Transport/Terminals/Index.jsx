@@ -10,6 +10,7 @@ import ListPageHeader from "@/Components/ListPageHeader";
 import StatsGrid from "@/Components/StatsGrid";
 import StatCard from "@/Components/StatCard";
 import PageActionButton from "@/Components/PageActionButton";
+import ModernPagination from "@/Components/ModernPagination";
 import {
     Building2,
     Edit,
@@ -20,13 +21,16 @@ import {
     Wifi,
 } from "lucide-react";
 import { FaBuilding, FaCog, FaMapMarkerAlt, FaSort } from "react-icons/fa";
+import { asList, paginationLinks, paginationMeta } from "@/Utils/pageList";
 
 export default function TerminalsIndex({
-    terminals = [],
+    terminals = { data: [] },
     cities = [],
     filters = {},
     stats = {},
 }) {
+    const terminalItems = asList(terminals);
+    const cityItems = asList(cities);
     const [search, setSearch] = useState(filters.search || "");
     const [status, setStatus] = useState(filters.status || "");
     const [cityId, setCityId] = useState(filters.city_id || "");
@@ -83,7 +87,7 @@ export default function TerminalsIndex({
         { value: "inactive", label: "غیرفعال" },
     ];
 
-    const cityOptions = cities.map((city) => ({
+    const cityOptions = cityItems.map((city) => ({
         value: String(city.id),
         label: city.display_label || city.name,
     }));
@@ -145,7 +149,7 @@ export default function TerminalsIndex({
                 />
 
                 <StatsGrid>
-                    <StatCard title="کل ترمینال‌ها" value={stats.total ?? terminals.length} icon={Building2} color="blue" />
+                    <StatCard title="کل ترمینال‌ها" value={stats.total ?? terminalItems.length} icon={Building2} color="blue" />
                     <StatCard title="فعال" value={stats.active ?? 0} icon={Wifi} color="green" />
                     <StatCard title="غیرفعال" value={stats.inactive ?? 0} icon={FaCog} color="yellow" />
                     <StatCard title="شهر پوشش‌داده‌شده" value={stats.cities_covered ?? 0} icon={MapPin} color="purple" />
@@ -156,7 +160,7 @@ export default function TerminalsIndex({
                     onSearchChange={setSearch}
                     searchPlaceholder="نام، آدرس، تلفن یا شهر..."
                     onReset={resetFilters}
-                    resultCount={terminals?.length || 0}
+                    resultCount={terminals?.total || terminalItems.length}
                     activeCount={activeFilterCount}
                 >
                     <FilterSelect
@@ -194,7 +198,7 @@ export default function TerminalsIndex({
                 </AdvancedFilter>
 
                 <div className={`bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden ${isLoading ? "opacity-60" : ""}`}>
-                    {terminals.length === 0 ? (
+                    {terminalItems.length === 0 ? (
                         <div className="text-center py-16 px-6">
                             <Building2 className="w-12 h-12 text-gray-300 mx-auto mb-4" />
                             <h3 className="text-lg font-semibold text-gray-900 mb-2">
@@ -236,7 +240,7 @@ export default function TerminalsIndex({
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white divide-y divide-gray-200">
-                                    {terminals.map((terminal) => {
+                                    {terminalItems.map((terminal) => {
                                         const facilities = activeFacilities(terminal.facilities);
                                         return (
                                             <tr key={terminal.id} className="hover:bg-gray-50">
@@ -320,6 +324,7 @@ export default function TerminalsIndex({
                             </table>
                         </div>
                     )}
+                    <ModernPagination links={paginationLinks(terminals)} meta={paginationMeta(terminals)} />
                 </div>
             </ListPage>
         </TransportOperatorLayout>

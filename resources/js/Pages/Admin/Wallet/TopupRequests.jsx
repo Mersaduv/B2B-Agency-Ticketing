@@ -814,7 +814,7 @@ export default function TopupRequests({
                                                                     </div>
                                                                 </div>
                                                             </td>
-                                                            <td className="px-6 py-5 border-l border-gray-100">
+                                                            <td dir="rtl" className="px-6 py-5 border-l border-gray-100 text-right tabular-nums">
                                                                 <div className="text-lg font-bold text-blue-600">
                                                                     {formatCurrency(
                                                                         request.amount
@@ -912,7 +912,7 @@ export default function TopupRequests({
 
                                                             <div className="flex items-center space-x-2 space-x-reverse">
                                                                 <FaCoins className="w-4 h-4 text-gray-400" />
-                                                                <span className="text-lg font-bold text-blue-600">
+                                                                <span className="text-lg font-bold text-blue-600 tabular-nums" dir="rtl">
                                                                     {formatCurrency(request.amount)}
                                                                 </span>
                                                             </div>

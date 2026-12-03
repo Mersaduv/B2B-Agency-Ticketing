@@ -35,10 +35,17 @@ class TripObserver
     {
         // If total_seats changed, recreate seats
         if ($trip->wasChanged('total_seats')) {
-            // Delete existing seats
-            TripSeat::where('trip_id', $trip->id)->delete();
+            // FK: bookings.seat_id → trip_seats RESTRICT — never wipe seats with bookings
+            if ($trip->bookings()->exists()) {
+                \Illuminate\Support\Facades\Log::warning('TripObserver: skip seat recreate; trip has bookings', [
+                    'trip_id' => $trip->id,
+                    'total_seats' => $trip->total_seats,
+                ]);
 
-            // Create new seats
+                return;
+            }
+
+            TripSeat::where('trip_id', $trip->id)->delete();
             $this->createSeatsForTrip($trip);
         }
     }

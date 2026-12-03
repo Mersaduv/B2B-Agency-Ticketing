@@ -11,7 +11,6 @@ use App\Http\Controllers\Agency\DashboardController;
 use App\Http\Controllers\Agency\UserController;
 use App\Http\Controllers\Agency\StaffController;
 use App\Http\Controllers\Agency\UserManagementController;
-use App\Http\Controllers\Agency\PermissionController as AgencyPermissionController;
 use App\Http\Controllers\Agency\WalletController;
 use App\Http\Controllers\Admin\WalletManagementController;
 use App\Http\Controllers\Admin\ManifestController;
@@ -44,7 +43,9 @@ Route::get('/bus/{slug}', [PublicController::class, 'showRoute'])->name('bus.rou
 
 // Agency registration routes
 Route::get('/agency/register', [App\Http\Controllers\AgencyRegistrationController::class, 'show'])->name('agency.register');
-Route::post('/agency/register', [App\Http\Controllers\AgencyRegistrationController::class, 'store'])->name('agency.register.store');
+Route::post('/agency/register', [App\Http\Controllers\AgencyRegistrationController::class, 'store'])
+    ->middleware('throttle:5,60')
+    ->name('agency.register.store');
 
 // Transport Company registration routes
 // Registration Selection Page
@@ -53,7 +54,9 @@ Route::get('/register/select', function () {
 })->name('register.select');
 
 Route::get('/transport/register', [App\Http\Controllers\TransportRegistrationController::class, 'show'])->name('transport.register');
-Route::post('/transport/register', [App\Http\Controllers\TransportRegistrationController::class, 'store'])->name('transport.register.store');
+Route::post('/transport/register', [App\Http\Controllers\TransportRegistrationController::class, 'store'])
+    ->middleware('throttle:5,60')
+    ->name('transport.register.store');
 
 Route::get('/api/cities', [App\Http\Controllers\Api\CityController::class, 'index'])->name('api.cities');
 Route::get('/api/cities/search', [App\Http\Controllers\Api\CityController::class, 'search'])->name('api.cities.search');
@@ -105,6 +108,10 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
     // Audit Logs Routes
     Route::get('/audit-logs', [App\Http\Controllers\Admin\AuditLogController::class, 'index'])->name('admin.audit-logs.index');
     Route::get('/audit-logs/{auditLog}', [App\Http\Controllers\Admin\AuditLogController::class, 'show'])->name('admin.audit-logs.show');
+
+    // System operation reports (سه پنل)
+    Route::get('/system-reports', [App\Http\Controllers\Admin\SystemReportController::class, 'index'])->name('admin.system-reports.index');
+    Route::get('/system-reports/{operationLog}', [App\Http\Controllers\Admin\SystemReportController::class, 'show'])->name('admin.system-reports.show');
 
     // Impersonation Routes
     Route::get('/impersonation', [App\Http\Controllers\Admin\ImpersonationController::class, 'index'])->name('admin.impersonation.index');
@@ -181,7 +188,18 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
     });
 
     Route::get('/finance/settlements', [App\Http\Controllers\Admin\FinanceController::class, 'settlements'])->name('admin.finance.settlements');
+    Route::get('/finance/settlements/{id}', [App\Http\Controllers\Admin\FinanceController::class, 'showSettlement'])->name('admin.finance.settlements.show');
+    Route::post('/finance/settlements/{id}/approve', [App\Http\Controllers\Admin\FinanceController::class, 'approveSettlement'])->name('admin.finance.settlements.approve');
+    Route::post('/finance/settlements/{id}/pay', [App\Http\Controllers\Admin\FinanceController::class, 'markSettlementPaid'])->name('admin.finance.settlements.pay');
     Route::get('/finance/reconciliation', [App\Http\Controllers\Admin\FinanceController::class, 'reconciliation'])->name('admin.finance.reconciliation');
+    Route::post('/finance/reconciliation/cases/{case}/comment', [App\Http\Controllers\Admin\FinanceController::class, 'commentReconciliationCase'])->name('admin.finance.reconciliation.comment');
+    Route::post('/finance/reconciliation/cases/{case}/assign', [App\Http\Controllers\Admin\FinanceController::class, 'assignReconciliationCase'])->name('admin.finance.reconciliation.assign');
+    Route::post('/finance/reconciliation/cases/{case}/status', [App\Http\Controllers\Admin\FinanceController::class, 'updateReconciliationCaseStatus'])->name('admin.finance.reconciliation.status');
+    Route::get('/finance/reconciliation/{agency}', [App\Http\Controllers\Admin\FinanceController::class, 'showReconciliation'])->name('admin.finance.reconciliation.show');
+    Route::post('/finance/reconciliation/{agency}/open-case', [App\Http\Controllers\Admin\FinanceController::class, 'openReconciliationCase'])->name('admin.finance.reconciliation.open-case');
+    Route::post('/finance/reconciliation/{agency}/rebuild', [App\Http\Controllers\Admin\FinanceController::class, 'rebuildReconciliation'])->name('admin.finance.reconciliation.rebuild');
+    Route::post('/finance/reconciliation/{agency}/adjust', [App\Http\Controllers\Admin\FinanceController::class, 'adjustReconciliation'])->name('admin.finance.reconciliation.adjust');
+    Route::post('/finance/reconciliation/{agency}/write-off', [App\Http\Controllers\Admin\FinanceController::class, 'writeOffReconciliation'])->name('admin.finance.reconciliation.write-off');
     Route::get('/reports', [App\Http\Controllers\Admin\ReportController::class, 'index'])->name('admin.reports.index');
     Route::get('/support/tickets', [App\Http\Controllers\Admin\SupportTicketController::class, 'index'])->name('admin.support.index');
     Route::get('/support/tickets/{ticket}', [App\Http\Controllers\Admin\SupportTicketController::class, 'show'])->name('admin.support.show');
@@ -238,6 +256,7 @@ Route::prefix('transport')->middleware(['auth', 'role:transport_admin,transport_
     // Trips Management
     Route::get('/trips/upcoming', [App\Http\Controllers\Transport\TripController::class, 'upcoming'])->name('transport.trips.upcoming');
     Route::get('/trips/cancelled', [App\Http\Controllers\Transport\TripController::class, 'cancelled'])->name('transport.trips.cancelled');
+    Route::get('/trips/cancel/search', [App\Http\Controllers\Transport\TripController::class, 'searchForCancel'])->name('transport.trips.cancel.search');
     Route::get('/trips/cancel', [App\Http\Controllers\Transport\TripController::class, 'showCancelForm'])->name('transport.trips.cancel.form');
     Route::get('/trips/create', [App\Http\Controllers\Transport\TripController::class, 'create'])->name('transport.trips.create');
     Route::post('/trips', [App\Http\Controllers\Transport\TripController::class, 'store'])->name('transport.trips.store');
@@ -260,13 +279,32 @@ Route::prefix('transport')->middleware(['auth', 'role:transport_admin,transport_
 
     // Inventory & Availability
     Route::get('/inventory/seat-availability', [App\Http\Controllers\Transport\InventoryController::class, 'seatAvailability'])->name('transport.inventory.seat-availability');
-    Route::redirect('/inventory/hold-rules', '/transport/inventory/seat-availability')->name('transport.inventory.hold-rules');
+    Route::get('/inventory/hold-rules', [App\Http\Controllers\Transport\InventoryController::class, 'holdRules'])->name('transport.inventory.hold-rules');
+    Route::put('/inventory/hold-rules', [App\Http\Controllers\Transport\InventoryController::class, 'updateHoldRules'])->name('transport.inventory.hold-rules.update');
     Route::get('/inventory/blocked-seats', [App\Http\Controllers\Transport\InventoryController::class, 'blockedSeats'])->name('transport.inventory.blocked-seats');
+    Route::post('/inventory/seats/{seat}/toggle-block', [App\Http\Controllers\Transport\InventoryController::class, 'toggleBlock'])->name('transport.inventory.toggle-block');
 
-    Route::redirect('/pricing/base-fares', '/transport/trips/upcoming')->name('transport.pricing.base-fares');
-    Route::redirect('/pricing/dynamic', '/transport/trips/upcoming')->name('transport.pricing.dynamic');
-    Route::redirect('/pricing/discounts', '/transport/trips/upcoming')->name('transport.pricing.discounts');
-    Route::redirect('/pricing/commission', '/transport/trips/upcoming')->name('transport.pricing.commission');
+    Route::redirect('/pricing/base-fares', '/transport/pricing/commission')->name('transport.pricing.base-fares');
+    Route::redirect('/pricing/dynamic', '/transport/pricing/commission')->name('transport.pricing.dynamic');
+    Route::redirect('/pricing/discounts', '/transport/pricing/commission')->name('transport.pricing.discounts');
+    Route::get('/pricing/commission', [App\Http\Controllers\Transport\PricingController::class, 'commission'])->name('transport.pricing.commission');
+    Route::put('/pricing/commission/default', [App\Http\Controllers\Transport\PricingController::class, 'updateDefaultCommission'])->name('transport.pricing.commission.default');
+    Route::put('/pricing/commission/schedules/{schedule}', [App\Http\Controllers\Transport\PricingController::class, 'updateScheduleCommission'])->name('transport.pricing.commission.schedule');
+    Route::put('/pricing/commission/trips/{trip}', [App\Http\Controllers\Transport\PricingController::class, 'updateTripCommission'])->name('transport.pricing.commission.trip');
+
+    // Bookings ledger
+    Route::get('/bookings', [App\Http\Controllers\Transport\BookingController::class, 'index'])->name('transport.bookings.index');
+    Route::get('/bookings/{id}/download', [App\Http\Controllers\Transport\BookingController::class, 'download'])->name('transport.bookings.download');
+    Route::get('/bookings/{id}', [App\Http\Controllers\Transport\BookingController::class, 'show'])->name('transport.bookings.show');
+    Route::post('/bookings/{id}/cancel', [App\Http\Controllers\Transport\BookingController::class, 'cancel'])->name('transport.bookings.cancel');
+
+    // CRM & Support
+    Route::get('/crm/agencies', [App\Http\Controllers\Transport\CrmController::class, 'agencies'])->name('transport.crm.agencies');
+    Route::get('/crm/agencies/{agencyId}', [App\Http\Controllers\Transport\CrmController::class, 'showAgency'])->name('transport.crm.agencies.show');
+    Route::get('/support', [App\Http\Controllers\Transport\SupportController::class, 'index'])->name('transport.support.index');
+    Route::post('/support', [App\Http\Controllers\Transport\SupportController::class, 'store'])->name('transport.support.store');
+    Route::get('/support/{ticket}', [App\Http\Controllers\Transport\SupportController::class, 'show'])->name('transport.support.show');
+    Route::post('/support/{ticket}/reply', [App\Http\Controllers\Transport\SupportController::class, 'reply'])->name('transport.support.reply');
 
     // Integration & Channels
     Route::get('/integration/api-keys', [App\Http\Controllers\Transport\IntegrationController::class, 'apiKeys'])->name('transport.integration.api-keys');
@@ -281,15 +319,24 @@ Route::prefix('transport')->middleware(['auth', 'role:transport_admin,transport_
 
     // Finance & Settlements
     Route::get('/finance/sales-dashboard', [App\Http\Controllers\Transport\FinanceController::class, 'salesDashboard'])->name('transport.finance.sales-dashboard');
+    Route::get('/finance/settlements', [App\Http\Controllers\Transport\FinanceController::class, 'settlements'])->name('transport.finance.settlements');
+    Route::post('/finance/settlements', [App\Http\Controllers\Transport\FinanceController::class, 'closeSettlement'])->name('transport.finance.settlements.close');
+    Route::get('/finance/settlements/preview', [App\Http\Controllers\Transport\FinanceController::class, 'previewSettlement'])->name('transport.finance.settlements.preview');
+    Route::get('/finance/settlements/{id}', [App\Http\Controllers\Transport\FinanceController::class, 'showSettlement'])->name('transport.finance.settlements.show');
     Route::get('/finance/payouts', [App\Http\Controllers\Transport\FinanceController::class, 'payouts'])->name('transport.finance.payouts');
     Route::get('/finance/invoices', [App\Http\Controllers\Transport\FinanceController::class, 'invoices'])->name('transport.finance.invoices');
     Route::get('/finance/refunds', [App\Http\Controllers\Transport\FinanceController::class, 'refunds'])->name('transport.finance.refunds');
+    Route::post('/finance/refunds/{id}/cancel', [App\Http\Controllers\Transport\FinanceController::class, 'cancelBooking'])->name('transport.finance.refunds.cancel');
 
     // Reports & Analytics
     Route::get('/reports/occupancy', [App\Http\Controllers\Transport\ReportController::class, 'occupancy'])->name('transport.reports.occupancy');
     Route::get('/reports/revenue', [App\Http\Controllers\Transport\ReportController::class, 'revenue'])->name('transport.reports.revenue');
+    Route::get('/reports/agencies', [App\Http\Controllers\Transport\ReportController::class, 'agencies'])->name('transport.reports.agencies');
+    Route::get('/reports/routes', [App\Http\Controllers\Transport\ReportController::class, 'routes'])->name('transport.reports.routes');
     Route::get('/reports/driver-performance', [App\Http\Controllers\Transport\ReportController::class, 'driverPerformance'])->name('transport.reports.driver-performance');
     Route::get('/reports/export', [App\Http\Controllers\Transport\ReportController::class, 'export'])->name('transport.reports.export');
+    Route::get('/communications/passengers', [App\Http\Controllers\Transport\SettingsController::class, 'passengerNotifications'])->name('transport.communications.passengers');
+    Route::get('/marketing/ads', [App\Http\Controllers\Transport\SettingsController::class, 'advertising'])->name('transport.marketing.ads');
 
     // Compliance & Documents
     Route::get('/compliance/certificates', [App\Http\Controllers\Transport\ComplianceController::class, 'certificates'])->name('transport.compliance.certificates');
@@ -357,11 +404,6 @@ Route::prefix('agency')->middleware(['auth', 'role:agency_manager,agency_agent,a
     Route::get('/staff', [StaffController::class, 'index'])->name('agency.staff.index');
     Route::get('/staff/create', [StaffController::class, 'create'])->name('agency.staff.create');
     Route::post('/staff', [StaffController::class, 'store'])->name('agency.staff.store');
-    Route::get('/staff/permissions', [AgencyPermissionController::class, 'index'])->name('agency.staff.permissions');
-    Route::get('/staff/permissions/{role}', [AgencyPermissionController::class, 'show'])->name('agency.staff.permissions.show');
-    Route::get('/staff/permissions/{role}/edit', [AgencyPermissionController::class, 'edit'])->name('agency.staff.permissions.edit');
-    Route::put('/staff/permissions/{role}', [AgencyPermissionController::class, 'update'])->name('agency.staff.permissions.update');
-    Route::post('/staff/permissions/assign/{user}', [AgencyPermissionController::class, 'assignToUser'])->name('agency.staff.permissions.assign-user');
     Route::get('/staff/{staff}/edit', [StaffController::class, 'edit'])->name('agency.staff.edit');
     Route::put('/staff/{staff}', [StaffController::class, 'update'])->name('agency.staff.update');
     Route::put('/staff/{staff}/status', [StaffController::class, 'updateStatus'])->name('agency.staff.update-status');
@@ -413,27 +455,31 @@ Route::prefix('agency')->middleware(['auth', 'role:agency_manager,agency_agent,a
     Route::post('/support/{ticket}/reply', [App\Http\Controllers\Agency\SupportController::class, 'reply'])->name('agency.support.reply');
     Route::post('/support/{ticket}/close', [App\Http\Controllers\Agency\SupportController::class, 'close'])->name('agency.support.close');
 
-    // Redirects for backward compatibility
-    Route::redirect('/permissions', '/staff/permissions');
-    Route::redirect('/permissions/{role}', '/staff/permissions/{role}');
 });
 
-// Agency dashboard - Only agency users can access
-Route::get('/dashboard', [DashboardController::class, 'index'])->middleware(['auth', 'role:agency_manager,agency_agent,agency_counter'])->name('dashboard');
+// Agency dashboard - Only agency users can access (KYC lock enforced by agency.verification)
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware(['auth', 'role:agency_manager,agency_agent,agency_counter', 'agency.verification'])
+    ->name('dashboard');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'agency.verification'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
 
-    // Logout route
+Route::middleware('auth')->group(function () {
     Route::post('/logout', [App\Http\Controllers\Auth\AuthenticatedSessionController::class, 'destroy'])->name('logout');
 });
 
-// API Routes for Image Upload (without CSRF protection)
-Route::middleware(['auth'])->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->group(function () {
-    Route::post('/api/upload-image', [ImageUploadController::class, 'upload'])->name('api.upload-image');
-    Route::delete('/api/delete-image', [ImageUploadController::class, 'delete'])->name('api.delete-image');
+// Image upload (CSRF required; axios/csrfFetch send X-XSRF-TOKEN)
+Route::middleware(['auth', 'agency.verification'])->group(function () {
+    Route::post('/api/upload-image', [ImageUploadController::class, 'upload'])
+        ->middleware('throttle:30,1')
+        ->name('api.upload-image');
+    Route::delete('/api/delete-image', [ImageUploadController::class, 'delete'])
+        ->middleware('throttle:30,1')
+        ->name('api.delete-image');
 });
 
 require __DIR__.'/auth.php';

@@ -1,13 +1,14 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { useState, useEffect } from 'react';
-import { FaTimesCircle, FaBus, FaCalendarAlt, FaClock, FaArrowRight, FaExclamationTriangle, FaUsers } from 'react-icons/fa';
+import { FaTimesCircle, FaBus, FaCalendarAlt, FaClock, FaExclamationTriangle, FaUsers } from 'react-icons/fa';
 import DatePicker from 'react-multi-date-picker';
 import persian from 'react-date-object/calendars/persian';
-import persian_fa from 'react-date-object/locales/persian_fa';
+import { afghanPersianLocale } from '@/Components/JalaliDateInput';
 import { formatDate, formatPrice, formatTime } from '@/Utils/formatters';
 import ReusableModal from '@/Components/ReusableModal';
 import { useAlert, AlertContainer } from '@/Components/Alert';
+import TripCancelAutocomplete from '@/Components/TripCancelAutocomplete';
 
 export default function CancelTrip({ upcomingTripsForCancel }) {
     const { flash } = usePage().props;
@@ -36,10 +37,9 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [flash?.success, flash?.error]);
 
-    const handleTripSelect = (tripId) => {
-        const trip = upcomingTripsForCancel?.find(t => t.id === parseInt(tripId));
+    const handleTripSelect = (trip) => {
         setSelectedTrip(trip || null);
-        setSelectedTripId(tripId);
+        setSelectedTripId(trip?.id ? String(trip.id) : '');
         setCancelDates([]);
     };
 
@@ -88,17 +88,8 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                 dateStr = `${year}-${month}-${day}`;
             }
 
-            console.log('Date conversion:', {
-                original: date,
-                converted: dateStr,
-                type: date?.constructor?.name
-            });
-
             return dateStr;
         }).filter(d => d !== null) : [];
-
-        console.log('Dates to cancel:', datesToCancel);
-        console.log('Selected trip:', selectedTrip);
 
         router.post(`/transport/trips/${selectedTripId}/cancel`, {
             dates: datesToCancel,
@@ -175,49 +166,19 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                     <div className="bg-white rounded-2xl shadow-lg border border-red-200 p-8">
                         <form onSubmit={handleCancelTrip}>
                             <div className="space-y-6">
-                                {/* Trip Selection */}
-                                <div>
-                                    <label htmlFor="trip_select" className="block text-sm font-medium text-gray-700 mb-2">
+                                {/* Trip Selection — autocomplete هوشمند */}
+                                <div className="relative z-20 overflow-visible">
+                                    <label className="mb-2 block text-sm font-medium text-gray-700">
                                         انتخاب سفر برای لغو <span className="text-red-500">*</span>
                                     </label>
-                                    <select
-                                        id="trip_select"
-                                        value={selectedTripId}
-                                        onChange={(e) => handleTripSelect(e.target.value)}
-                                        className="block w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 text-base"
-                                        required
+                                    <TripCancelAutocomplete
+                                        initialOptions={upcomingTripsForCancel || []}
+                                        value={selectedTrip}
+                                        onChange={handleTripSelect}
                                         disabled={isCancelling}
-                                    >
-                                        <option value="">-- انتخاب سفر --</option>
-                                        {upcomingTripsForCancel && upcomingTripsForCancel.map(trip => {
-                                            const originName = trip.route?.origin_city?.name;
-                                            const destinationName = trip.route?.destination_city?.name;
-                                            const isRecurring = Boolean(trip.schedule_id);
-                                            const occupancy = trip.total_seats > 0
-                                                ? Math.round(((trip.total_seats - (trip.available_seats ?? 0)) / trip.total_seats) * 100)
-                                                : 0;
-                                            const summaryParts = [
-                                                originName && destinationName ? `${originName} ← ${destinationName}` : null,
-                                                isRecurring ? 'سفر همیشگی' : (trip.departure_date ? formatDate(trip.departure_date) : null),
-                                                trip.departure_time ? formatTime(trip.departure_time) : null,
-                                                trip.bus_number ? `اتوبوس ${trip.bus_number}` : null,
-                                                trip.bus_type || null,
-                                                trip.status_label || trip.status || null,
-                                                `${trip.available_seats ?? 0}/${trip.total_seats ?? 0} صندلی خالی`,
-                                                `${occupancy}% اشغال`,
-                                                trip.bookings_count > 0 ? `${trip.bookings_count} رزرو فعال` : 'بدون رزرو'
-                                            ].filter(Boolean);
+                                        placeholder="مثلاً: کابل هرات · 18:30 · BUS-KBL · CDN..."
+                                    />
 
-                                            return (
-                                                <option key={trip.id} value={trip.id}>
-                                                    {summaryParts.join(' | ')}
-                                                </option>
-                                            );
-                                        })}
-                                    </select>
-                                    {upcomingTripsForCancel && upcomingTripsForCancel.length === 0 && (
-                                        <p className="mt-2 text-sm text-gray-500">هیچ سفر قابل لغویی یافت نشد</p>
-                                    )}
                                 </div>
 
                                 {/* Trip Details */}
@@ -246,7 +207,7 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                                                     <div>
                                                         <span className="text-xs text-gray-500 block">تاریخ حرکت</span>
                                                         <span className="text-sm font-medium text-gray-900">
-                                                            {new Date(selectedTrip.departure_date).toLocaleDateString('fa-IR')}
+                                                            {formatDate(selectedTrip.departure_date)}
                                                         </span>
                                                     </div>
                                                 </div>
@@ -337,7 +298,7 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                                             value={cancelDates}
                                             onChange={setCancelDates}
                                             calendar={persian}
-                                            locale={persian_fa}
+                                            locale={afghanPersianLocale}
                                             calendarPosition="bottom-right"
                                             multiple
                                             className="w-full"
@@ -363,7 +324,7 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                                                                 key={index}
                                                                 className="inline-flex items-center px-3 py-2 text-sm font-medium text-red-700 bg-red-100 border border-red-300 rounded-full"
                                                             >
-                                                                {dateStr ? new Date(dateStr).toLocaleDateString('fa-IR') : ''}
+                                                                {dateStr ? formatDate(dateStr) : ''}
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => {
@@ -447,7 +408,7 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                                     مسیر: {selectedTrip.route?.origin_city?.name} ← {selectedTrip.route?.destination_city?.name}
                                 </p>
                                 {!selectedTrip.schedule_id && (
-                                    <p>تاریخ حرکت اصلی: {new Date(selectedTrip.departure_date).toLocaleDateString('fa-IR')}</p>
+                                    <p>تاریخ حرکت اصلی: {formatDate(selectedTrip.departure_date)}</p>
                                 )}
                                 {selectedTrip.schedule_id && (
                                     <p>نوع سفر: سفر همیشگی (هرروز)</p>
@@ -473,7 +434,7 @@ export default function CancelTrip({ upcomingTripsForCancel }) {
                                                 key={index}
                                                 className="inline-flex items-center px-3 py-1 text-xs font-medium text-red-700 bg-red-100 border border-red-300 rounded-full"
                                             >
-                                                {dateStr ? new Date(dateStr).toLocaleDateString('fa-IR') : ''}
+                                                {dateStr ? formatDate(dateStr) : ''}
                                             </span>
                                         );
                                     })}

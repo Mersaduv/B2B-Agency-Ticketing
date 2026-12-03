@@ -9,6 +9,8 @@ import { FaTicketAlt, FaCheckCircle, FaTimesCircle, FaMoneyBillWave, FaBuilding,
 import { BarChart3, TrendingUp } from 'lucide-react';
 import { formatCurrency, formatDate, formatNumber } from '@/Utils/formatters';
 import { useState } from 'react';
+import JalaliDateInput from '@/Components/JalaliDateInput';
+import ModernPagination from '@/Components/ModernPagination';
 
 const STATUS_LABELS = {
     pending: 'در انتظار',
@@ -22,9 +24,10 @@ export default function AdminReportsIndex({
     dailyRevenue = [],
     topAgencies = [],
     statusBreakdown = {},
-    recentBookings = [],
+    recentBookings = { data: [] },
     filters = {},
 }) {
+    const recentItems = Array.isArray(recentBookings) ? recentBookings : recentBookings?.data || [];
     const [dateFrom, setDateFrom] = useState(filters.date_from || '');
     const [dateTo, setDateTo] = useState(filters.date_to || '');
 
@@ -47,14 +50,14 @@ export default function AdminReportsIndex({
                     description="نمای کلی فروش، آژانس‌ها و عملکرد سامانه"
                 />
 
-                <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm flex flex-wrap items-end gap-4">
-                    <div>
-                        <label className="block text-sm text-gray-600 mb-1">از تاریخ</label>
-                        <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="rounded-lg border-gray-300" />
+                <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2">
+                        <label className="text-sm text-gray-600 whitespace-nowrap">از تاریخ</label>
+                        <JalaliDateInput value={dateFrom} onChange={setDateFrom} inputClass="rounded-lg border-gray-300" />
                     </div>
-                    <div>
-                        <label className="block text-sm text-gray-600 mb-1">تا تاریخ</label>
-                        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="rounded-lg border-gray-300" />
+                    <div className="flex items-center gap-2">
+                        <label className="text-sm text-gray-600 whitespace-nowrap">تا تاریخ</label>
+                        <JalaliDateInput value={dateTo} onChange={setDateTo} inputClass="rounded-lg border-gray-300" />
                     </div>
                     <button type="button" onClick={applyFilters} className="px-4 py-2 rounded-lg bg-sky-700 text-white hover:bg-sky-800">اعمال فیلتر</button>
                 </div>
@@ -102,8 +105,8 @@ export default function AdminReportsIndex({
                                         <tr key={agency.id}>
                                             <td className="px-3 py-2">{agency.name}</td>
                                             <td className="px-3 py-2 text-gray-600">{agency.city}</td>
-                                            <td className="px-3 py-2 tabular-nums">{agency.bookings_count}</td>
-                                            <td className="px-3 py-2 tabular-nums font-medium">{formatCurrency(agency.revenue)}</td>
+                                            <td dir="rtl" className="px-3 py-2 tabular-nums text-right">{agency.bookings_count}</td>
+                                            <td dir="rtl" className="px-3 py-2 tabular-nums font-medium text-right">{formatCurrency(agency.revenue)}</td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -123,7 +126,7 @@ export default function AdminReportsIndex({
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
-                                {recentBookings.map((booking) => (
+                                {recentItems.map((booking) => (
                                     <tr key={booking.id}>
                                         <td className="px-3 py-2">
                                             <Link href={`/admin/bookings/${booking.id}`} className="text-sky-700 hover:underline">{booking.pnr_code}</Link>
@@ -131,12 +134,13 @@ export default function AdminReportsIndex({
                                         <td className="px-3 py-2">{booking.passenger_name}</td>
                                         <td className="px-3 py-2">{booking.agency_name}</td>
                                         <td className="px-3 py-2">{booking.route}</td>
-                                        <td className="px-3 py-2 tabular-nums">{formatCurrency(booking.final_amount)}</td>
+                                        <td dir="rtl" className="px-3 py-2 tabular-nums text-right">{formatCurrency(booking.final_amount)}</td>
                                         <td className="px-3 py-2">{STATUS_LABELS[booking.status] || booking.status}</td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
+                        <ModernPagination links={recentBookings?.links} meta={recentBookings?.meta || recentBookings} />
                     </div>
                 </InfoCard>
             </ListPage>

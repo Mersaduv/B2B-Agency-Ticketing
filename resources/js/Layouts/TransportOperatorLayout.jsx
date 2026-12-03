@@ -4,6 +4,7 @@ import { MdDashboard } from "react-icons/md";
 import { FaBus, FaRoute, FaCalendarAlt, FaChair, FaBoxes, FaDollarSign, FaCogs, FaChartLine, FaFileAlt, FaShieldAlt, FaUsers, FaCog } from "react-icons/fa";
 import { FaTruck, FaMapMarkedAlt, FaClock, FaTicketAlt, FaWarehouse, FaPercentage, FaHandshake, FaChartBar, FaCertificate, FaUserCog } from "react-icons/fa";
 import AppTopBar, { APP_HEADER_HEIGHT_CLASS } from "@/Components/AppTopBar";
+import NavigatingContent from "@/Components/NavigatingContent";
 
 export default function TransportOperatorLayout({ children, title = "پنل ترانسپورت" }) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -179,15 +180,37 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
             children: [
                 { name: "وضعیت صندلی‌ها", href: "/transport/inventory/seat-availability" },
                 { name: "صندلی‌های مسدود", href: "/transport/inventory/blocked-seats" },
+                { name: "قفل موقت صندلی", href: "/transport/inventory/hold-rules" },
+            ],
+        },
+        {
+            name: "فروش و بلیت‌ها",
+            href: "/transport/bookings",
+            icon: FaTicketAlt,
+            children: [
+                { name: "دفتر بلیت‌ها", href: "/transport/bookings" },
+                { name: "داشبورد فروش", href: "/transport/finance/sales-dashboard" },
+                { name: "لغو و استرداد", href: "/transport/finance/refunds" },
             ],
         },
         {
             name: "مالی",
-            href: "/transport/finance/sales-dashboard",
+            href: "/transport/finance/settlements",
             icon: FaHandshake,
             children: [
-                { name: "داشبورد فروش", href: "/transport/finance/sales-dashboard" },
-                { name: "لغو و بازگشت", href: "/transport/finance/refunds" },
+                { name: "تسویه حساب", href: "/transport/finance/settlements" },
+                { name: "کمیسیون", href: "/transport/pricing/commission" },
+                { name: "گزارش درآمد", href: "/transport/reports/revenue" },
+            ],
+        },
+        {
+            name: "آژانس‌ها و CRM",
+            href: "/transport/crm/agencies",
+            icon: FaUserCog,
+            children: [
+                { name: "عملکرد آژانس‌ها", href: "/transport/crm/agencies" },
+                { name: "گزارش آژانس‌ها", href: "/transport/reports/agencies" },
+                { name: "تیکت‌ها / اختلافات", href: "/transport/support" },
             ],
         },
         {
@@ -196,7 +219,7 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
             icon: FaChartBar,
             children: [
                 { name: "اشغال", href: "/transport/reports/occupancy" },
-                { name: "درآمد", href: "/transport/reports/revenue" },
+                { name: "مسیرها", href: "/transport/reports/routes" },
                 { name: "عملکرد رانندگان", href: "/transport/reports/driver-performance" },
             ],
         },
@@ -567,7 +590,9 @@ export default function TransportOperatorLayout({ children, title = "پنل تر
 
                     {/* Page Content */}
                     <main className={`flex-1 p-6 ${isVerificationApproved() ? "pt-20" : "pt-32"}`}>
-                        <div className="max-w-7xl mx-auto">{children}</div>
+                        <div className="max-w-7xl mx-auto">
+                            <NavigatingContent variant="list">{children}</NavigatingContent>
+                        </div>
                     </main>
                 </div>
 

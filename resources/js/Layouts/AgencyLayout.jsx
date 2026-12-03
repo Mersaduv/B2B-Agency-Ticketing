@@ -2,6 +2,7 @@ import { Head, Link, usePage, useForm } from "@inertiajs/react";
 import { useState, useEffect, useRef } from "react";
 import Alert, { useAlert, AlertContainer } from "@/Components/Alert";
 import AppTopBar, { APP_HEADER_HEIGHT_CLASS } from "@/Components/AppTopBar";
+import NavigatingContent from "@/Components/NavigatingContent";
 import { MdDashboard } from "react-icons/md";
 import { FaUsersGear } from "react-icons/fa6";
 import { RiListSettingsLine } from "react-icons/ri";
@@ -15,10 +16,11 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
     const [expandedMenus, setExpandedMenus] = useState({});
     const [userDropdownOpen, setUserDropdownOpen] = useState(false);
     const userMenuRef = useRef(null);
-    const { auth, url, flash } = usePage().props;
+    const { auth, flash, agency_access: agencyAccess } = usePage().props;
     const { alerts, showSuccess, showError, showWarning, showInfo, hideAlert } = useAlert();
     const user = auth?.user;
     const agency = user?.agency;
+    const panelLocked = Boolean(agencyAccess?.locked ?? (agency && agency.kyc_status !== 'approved'));
 
     // Check if user is being impersonated
     const isImpersonated = auth?.impersonator_id;
@@ -179,57 +181,66 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
             href: "/dashboard",
             icon: MdDashboard,
             current: true,
+            requiresKyc: false,
         },
         {
             name: "مدیریت کارکنان",
             href: "/agency/staff",
             icon: FaUsersGear,
-            children: [
-                { name: "لیست کارکنان", href: "/agency/staff" },
-                { name: "دسترسی‌ها و مجوزها", href: "/agency/staff/permissions" },
-            ],
+            requiresKyc: true,
         },
         {
             name: "بلیت‌ها",
             href: "/agency/bookings",
             icon: HiOutlineClipboardDocumentList,
+            requiresKyc: true,
             children: [
-                { name: "صدور بلیت جدید", href: "/agency/bookings/create" },
-                { name: "لیست بلیت‌ها", href: "/agency/bookings" },
-                { name: "قفل‌های موقت", href: "/agency/bookings/holds" },
+                { name: "صدور بلیت جدید", href: "/agency/bookings/create", requiresKyc: true },
+                { name: "لیست بلیت‌ها", href: "/agency/bookings", requiresKyc: true },
+                { name: "قفل‌های موقت", href: "/agency/bookings/holds", requiresKyc: true },
             ],
         },
         {
             name: "کیف پول و تراکنش‌ها",
             href: "/agency/wallet",
             icon: FaMoneyBillTransfer,
+            requiresKyc: true,
             children: [
-                { name: "کیف پول", href: "/agency/wallet" },
-                { name: "درخواست کریدیت", href: "/agency/wallet/topup-requests" },
-                { name: "تراکنش‌ها", href: "/agency/wallet/transactions" },
+                { name: "کیف پول", href: "/agency/wallet", requiresKyc: true },
+                { name: "درخواست کریدیت", href: "/agency/wallet/topup-requests", requiresKyc: true },
+                { name: "تراکنش‌ها", href: "/agency/wallet/transactions", requiresKyc: true },
             ],
         },
         {
             name: "احراز هویت",
             href: "/agency/kyc",
             icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z",
+            requiresKyc: false,
             hasWarning:
                 !isKycApproved() &&
                 (isKycPending() ||
                     isKycRejected() ||
+                    isKycUnderReview() ||
                     getKycStatus() === "unknown"),
         },
         {
             name: "گزارش‌ها",
             href: "/agency/reports",
+            requiresKyc: true,
             icon: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z",
         },
         {
             name: "پشتیبانی",
             href: "/agency/support",
             icon: SlSupport,
+            requiresKyc: true,
         },
     ];
+
+    const isNavLocked = (item) => panelLocked && item.requiresKyc !== false;
+
+    const lockedNavClass =
+        "mb-2 group flex items-center px-2 py-1.5 text-sm font-medium rounded-lg border border-transparent text-gray-400 bg-gray-50 cursor-not-allowed opacity-70";
 
     return (
         <>
@@ -270,26 +281,35 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
 
                     <nav className="mt-6 px-3 flex-1 pb-[180px] overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400 h-screen">
                         <div className="space-y-0">
-                            {navigation.map((item) => (
+                            {navigation.map((item) => {
+                                const locked = isNavLocked(item);
+
+                                return (
                                 <div key={item.name} className="">
                                     {item.children ? (
                                         <button
-                                            onClick={() =>
-                                                toggleMenu(item.name)
-                                            }
+                                            type="button"
+                                            disabled={locked}
+                                            title={locked ? "تا تأیید احراز هویت غیرفعال است" : undefined}
+                                            onClick={() => {
+                                                if (locked) return;
+                                                toggleMenu(item.name);
+                                            }}
                                             className={`group w-full flex items-center px-2 py-1.5 text-sm font-medium rounded-lg transition-all duration-200 border ${
-                                                hasActiveChild(item.children)
+                                                locked
+                                                    ? lockedNavClass
+                                                    : hasActiveChild(item.children)
                                                     ? "bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 shadow-sm border-blue-200"
                                                     : "text-gray-700 hover:bg-gradient-to-r hover:from-blue-50 hover:to-indigo-50 hover:text-blue-700 hover:shadow-sm border-transparent hover:border-blue-200"
                                             }`}
                                         >
-                                            <div className="w-10 h-10 bg-gray-100 group-hover:bg-blue-100 rounded-lg flex items-center justify-center ml-3 transition-colors">
+                                            <div className={`w-10 h-10 rounded-lg flex items-center justify-center ml-3 transition-colors ${locked ? "bg-gray-100" : "bg-gray-100 group-hover:bg-blue-100"}`}>
                                                 {typeof item.icon ===
                                                 "function" ? (
-                                                    <item.icon className="w-6 h-6 text-gray-500 group-hover:text-blue-600" />
+                                                    <item.icon className={`w-6 h-6 ${locked ? "text-gray-400" : "text-gray-500 group-hover:text-blue-600"}`} />
                                                 ) : (
                                                     <svg
-                                                        className="w-6 h-6 text-gray-500 group-hover:text-blue-600"
+                                                        className={`w-6 h-6 ${locked ? "text-gray-400" : "text-gray-500 group-hover:text-blue-600"}`}
                                                         fill="none"
                                                         stroke="currentColor"
                                                         viewBox="0 0 24 24"
@@ -305,10 +325,16 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
                                             </div>
                                             <div className="flex-1 text-right flex items-center justify-between">
                                                 <span>{item.name}</span>
-                                                {item.hasWarning && (
-                                                    <div className="w-2 h-2 bg-yellow-500 rounded-full animate-pulse ml-2"></div>
-                                                )}
+                                                <span className="flex items-center gap-2">
+                                                    {locked && (
+                                                        <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">قفل</span>
+                                                    )}
+                                                    {item.hasWarning && (
+                                                        <div className="w-2 h-2 bg-yellow-500 rounded-full animate-pulse"></div>
+                                                    )}
+                                                </span>
                                             </div>
+                                            {!locked && (
                                             <svg
                                                 className={`w-4 h-4 text-gray-400 group-hover:text-blue-500 transition-all duration-300 ease-in-out ${
                                                     expandedMenus[item.name]
@@ -326,7 +352,26 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
                                                     d="M19 9l-7 7-7-7"
                                                 />
                                             </svg>
+                                            )}
                                         </button>
+                                    ) : locked ? (
+                                        <div
+                                            title="تا تأیید احراز هویت غیرفعال است"
+                                            className={lockedNavClass}
+                                            aria-disabled="true"
+                                        >
+                                            <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center ml-3">
+                                                {typeof item.icon === "function" ? (
+                                                    <item.icon className="w-6 h-6 text-gray-400" />
+                                                ) : (
+                                                    <svg className="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={item.icon} />
+                                                    </svg>
+                                                )}
+                                            </div>
+                                            <span className="flex-1 text-right">{item.name}</span>
+                                            <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">قفل</span>
+                                        </div>
                                     ) : (
                                         <Link
                                             href={item.href}
@@ -359,10 +404,13 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
                                             <span className="flex-1 text-right">
                                                 {item.name}
                                             </span>
+                                            {item.hasWarning && (
+                                                <div className="w-2 h-2 bg-yellow-500 rounded-full animate-pulse"></div>
+                                            )}
                                         </Link>
                                     )}
 
-                                    {item.children && (
+                                    {item.children && !locked && (
                                         <div
                                             className={` space-y-1 bg-gray-50 rounded-lg p-2 overflow-hidden transition-all duration-300 ease-in-out z-40 ${
                                                 expandedMenus[item.name]
@@ -393,7 +441,8 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
                                         </div>
                                     )}
                                 </div>
-                            ))}
+                            );
+                            })}
                         </div>
                     </nav>
 
@@ -538,70 +587,66 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
                     </AppTopBar>
 
                     {/* KYC Status Banner */}
-                    {!isKycApproved() && (
+                    {panelLocked && (
                         <div className="fixed top-14 left-0 right-0 lg:right-64 z-30">
                             <div
                                 className={`mx-4 mt-4 p-4 rounded-lg border-l-4 ${
                                     isKycRejected()
                                         ? "bg-red-50 border-red-500"
-                                        : isKycPending()
-                                        ? "bg-yellow-50 border-yellow-500"
-                                        : "bg-blue-50 border-blue-500"
+                                        : isKycUnderReview()
+                                        ? "bg-blue-50 border-blue-500"
+                                        : "bg-amber-50 border-amber-500"
                                 }`}
                             >
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center space-x-3 space-x-reverse">
+                                <div className="flex items-center justify-between gap-3 flex-wrap">
+                                    <div className="flex items-center space-x-3 space-x-reverse min-w-0">
                                         <div
-                                            className={`w-3 h-3 rounded-full ${
+                                            className={`w-3 h-3 rounded-full shrink-0 ${
                                                 isKycRejected()
                                                     ? "bg-red-500"
-                                                    : isKycPending()
-                                                    ? "bg-yellow-500"
-                                                    : "bg-blue-500"
+                                                    : isKycUnderReview()
+                                                    ? "bg-blue-500"
+                                                    : "bg-amber-500"
                                             }`}
                                         ></div>
-                                        <div>
+                                        <div className="min-w-0">
                                             <h3
                                                 className={`text-sm font-semibold ${
                                                     isKycRejected()
                                                         ? "text-red-800"
-                                                        : isKycPending()
-                                                        ? "text-yellow-800"
-                                                        : "text-blue-800"
+                                                        : isKycUnderReview()
+                                                        ? "text-blue-800"
+                                                        : "text-amber-900"
                                                 }`}
                                             >
-                                                {getKycStatusMessage()}
+                                                پنل قفل است — {agencyAccess?.kyc_label || getKycStatusMessage()}
                                             </h3>
                                             <p
                                                 className={`text-xs ${
                                                     isKycRejected()
                                                         ? "text-red-600"
-                                                        : isKycPending()
-                                                        ? "text-yellow-600"
-                                                        : "text-blue-600"
+                                                        : isKycUnderReview()
+                                                        ? "text-blue-600"
+                                                        : "text-amber-800"
                                                 }`}
                                             >
-                                                {isKycRejected()
-                                                    ? "لطفاً مدارک خود را مجدداً ارسال کنید"
-                                                    : isKycPending()
-                                                    ? "مدارک شما در انتظار بررسی است"
-                                                    : "برای دسترسی کامل به سیستم، مدارک احراز هویت خود را ارسال کنید"}
+                                                تا تأیید احراز هویت، منوها و عملیات فروش/کیف‌پول/کارکنان غیرفعال‌اند. فقط داشبورد، احراز هویت و پروفایل در دسترس است.
                                             </p>
                                         </div>
                                     </div>
                                     <Link
                                         href="/agency/kyc"
-                                        className={`px-4 py-2 text-xs font-medium rounded-md transition-colors ${
+                                        className={`px-4 py-2 text-xs font-medium rounded-md transition-colors shrink-0 ${
                                             isKycRejected()
                                                 ? "bg-red-600 text-white hover:bg-red-700"
-                                                : isKycPending()
-                                                ? "bg-yellow-600 text-white hover:bg-yellow-700"
-                                                : "bg-blue-600 text-white hover:bg-blue-700"
+                                                : isKycUnderReview()
+                                                ? "bg-blue-600 text-white hover:bg-blue-700"
+                                                : "bg-amber-600 text-white hover:bg-amber-700"
                                         }`}
                                     >
                                         {isKycRejected()
-                                            ? "ارسال مجدد"
-                                            : "احراز هویت"}
+                                            ? "ارسال مجدد مدارک"
+                                            : "رفتن به احراز هویت"}
                                     </Link>
                                 </div>
                             </div>
@@ -610,9 +655,11 @@ export default function AgencyLayout({ children, title = "پنل آژانس" }) 
 
                     {/* Page Content */}
                     <main
-                        className={`flex-1 p-6 ${isKycApproved() ? "pt-20" : "pt-32"} `}
+                        className={`flex-1 p-6 ${panelLocked ? "pt-36 sm:pt-32" : "pt-20"} `}
                     >
-                        <div className="max-w-7xl mx-auto">{children}</div>
+                        <div className="max-w-7xl mx-auto">
+                            <NavigatingContent variant="list">{children}</NavigatingContent>
+                        </div>
                     </main>
                 </div>
 

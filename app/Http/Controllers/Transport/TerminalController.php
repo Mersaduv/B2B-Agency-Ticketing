@@ -54,7 +54,10 @@ class TerminalController extends Controller
             $sortBy = 'created_at';
         }
 
-        $terminals = $query->orderBy($sortBy, $sortOrder === 'asc' ? 'asc' : 'desc')->get();
+        $terminals = $query
+            ->orderBy($sortBy, $sortOrder === 'asc' ? 'asc' : 'desc')
+            ->paginate(\App\Support\PageLoadPolicy::LIST_PAGE_SIZE)
+            ->withQueryString();
 
         $cities = City::forAutocomplete();
 

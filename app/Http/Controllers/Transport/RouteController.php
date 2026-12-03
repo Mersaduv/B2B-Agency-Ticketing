@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Transport;
 
 use App\Http\Controllers\Controller;
+use App\Models\City;
 use App\Models\Route;
 use App\Models\Stop;
+use App\Models\Trip;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -12,17 +15,93 @@ class RouteController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Route::with(['trips', 'originCity', 'destinationCity'])
-            ->where('company_id', auth()->user()->company_id);
+        $companyId = auth()->user()->company_id;
 
-        // Apply filters
+        $query = Route::query()
+            ->select([
+                'id',
+                'company_id',
+                'origin_city_id',
+                'destination_city_id',
+                'distance_km',
+                'estimated_duration_min',
+                'is_active',
+                'created_at',
+                'updated_at',
+            ])
+            ->with([
+                'originCity:id,name',
+                'destinationCity:id,name',
+            ])
+            ->withCount('trips')
+            ->where('company_id', $companyId);
+
+        $this->applyRouteFilters($query, $request);
+
+        $sortBy = $request->get('sort_by', 'created_at');
+        $sortOrder = $request->get('sort_order', 'desc') === 'asc' ? 'asc' : 'desc';
+        $allowedSorts = ['created_at', 'updated_at', 'distance_km', 'estimated_duration_min', 'trips_count'];
+        if (! in_array($sortBy, $allowedSorts, true)) {
+            $sortBy = 'created_at';
+        }
+        $query->orderBy($sortBy, $sortOrder);
+
+        $statsBase = Route::query()->where('company_id', $companyId);
+        $this->applyRouteFilters($statsBase, $request);
+
+        $totalRoutes = (clone $statsBase)->count();
+        $activeRoutes = (clone $statsBase)->where('is_active', true)->count();
+        $tripsTotal = Trip::query()
+            ->whereIn('route_id', (clone $statsBase)->select('routes.id'))
+            ->count();
+
+        $routes = $query
+            ->paginate(12)
+            ->withQueryString()
+            ->through(fn (Route $route) => [
+                'id' => $route->id,
+                'is_active' => (bool) $route->is_active,
+                'distance_km' => $route->distance_km,
+                'estimated_duration_min' => $route->estimated_duration_min,
+                'trips_count' => (int) $route->trips_count,
+                'created_at' => optional($route->created_at)?->toISOString(),
+                'updated_at' => optional($route->updated_at)?->toISOString(),
+                'origin_city' => $route->originCity
+                    ? ['id' => $route->originCity->id, 'name' => $route->originCity->name]
+                    : null,
+                'destination_city' => $route->destinationCity
+                    ? ['id' => $route->destinationCity->id, 'name' => $route->destinationCity->name]
+                    : null,
+            ]);
+
+        return Inertia::render('Transport/Routes/Index', [
+            'routes' => $routes,
+            'stats' => [
+                'total' => $totalRoutes,
+                'active' => $activeRoutes,
+                'trips_total' => $tripsTotal,
+                'avg_trips' => $totalRoutes > 0 ? (int) round($tripsTotal / $totalRoutes) : 0,
+            ],
+            'cities' => City::forAutocomplete(),
+            'filters' => $request->only([
+                'search',
+                'status',
+                'origin_city',
+                'destination_city',
+                'sort_by',
+                'sort_order',
+            ]),
+        ]);
+    }
+
+    protected function applyRouteFilters(Builder $query, Request $request): void
+    {
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->whereHas('originCity', function($cityQuery) use ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->whereHas('originCity', function ($cityQuery) use ($search) {
                     $cityQuery->where('name', 'like', "%{$search}%");
-                })
-                ->orWhereHas('destinationCity', function($cityQuery) use ($search) {
+                })->orWhereHas('destinationCity', function ($cityQuery) use ($search) {
                     $cityQuery->where('name', 'like', "%{$search}%");
                 });
             });
@@ -43,29 +122,6 @@ class RouteController extends Controller
         if ($request->filled('destination_city')) {
             $query->where('destination_city_id', $request->destination_city);
         }
-
-        // Apply sorting
-        $sortBy = $request->get('sort_by', 'created_at');
-        $sortOrder = $request->get('sort_order', 'desc');
-
-        if ($sortBy === 'trips_count') {
-            $query->withCount('trips')->orderBy('trips_count', $sortOrder);
-        } else {
-            $query->orderBy($sortBy, $sortOrder);
-        }
-
-        $routes = $query->get()->map(function($route) {
-            $route->trips_count = $route->trips->count();
-            return $route;
-        });
-
-        $cities = \App\Models\City::forAutocomplete();
-
-        return Inertia::render('Transport/Routes/Index', [
-            'routes' => $routes,
-            'cities' => $cities,
-            'filters' => $request->only(['search', 'status', 'origin_city', 'destination_city', 'sort_by', 'sort_order'])
-        ]);
     }
 
     public function create()
@@ -169,6 +225,18 @@ class RouteController extends Controller
 
     public function destroy(Route $route)
     {
+        if ($route->company_id !== auth()->user()->company_id) {
+            abort(403);
+        }
+
+        $inUse = $route->trips()->exists()
+            || \App\Models\TripSchedule::where('route_id', $route->id)->exists();
+
+        if ($inUse) {
+            return redirect()->route('transport.routes.index')
+                ->with('error', 'این مسیر در سفر یا برنامه زمانی استفاده شده و قابل حذف نیست. می‌توانید آن را غیرفعال کنید.');
+        }
+
         $route->delete();
 
         return redirect()->route('transport.routes.index')

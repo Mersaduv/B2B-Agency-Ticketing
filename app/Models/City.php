@@ -77,13 +77,16 @@ class City extends Model
 
     public static function forAutocomplete()
     {
-        return static::query()
-            ->active()
-            ->with('province:id,name_dari,name_english,code')
-            ->orderBy('name')
-            ->get()
-            ->map(fn (self $city) => \App\Support\CityDisplay::toAutocompleteOption($city))
-            ->values();
+        return \Illuminate\Support\Facades\Cache::remember('cities:autocomplete:v1', 3600, function () {
+            return static::query()
+                ->active()
+                ->with('province:id,name_dari,name_english,code')
+                ->orderBy('name')
+                ->get()
+                ->map(fn (self $city) => \App\Support\CityDisplay::toAutocompleteOption($city))
+                ->values()
+                ->all();
+        });
     }
 
     public function getCoordinatesAttribute()

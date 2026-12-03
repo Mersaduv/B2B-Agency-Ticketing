@@ -22,6 +22,7 @@ import {
     Bus,
 } from 'lucide-react';
 import { FaTicketAlt } from 'react-icons/fa';
+import JalaliDateInput from '@/Components/JalaliDateInput';
 
 export default function AdminManifestsIndex({
     manifests,
@@ -139,21 +140,11 @@ export default function AdminManifestsIndex({
                     />
                     <div className="space-y-1.5">
                         <label className="block text-xs font-medium text-gray-600">از تاریخ حرکت</label>
-                        <input
-                            type="date"
-                            value={dateFrom}
-                            onChange={(e) => setDateFrom(e.target.value)}
-                            className="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        />
+                        <JalaliDateInput value={dateFrom} onChange={setDateFrom} inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
                     </div>
                     <div className="space-y-1.5">
                         <label className="block text-xs font-medium text-gray-600">تا تاریخ حرکت</label>
-                        <input
-                            type="date"
-                            value={dateTo}
-                            onChange={(e) => setDateTo(e.target.value)}
-                            className="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        />
+                        <JalaliDateInput value={dateTo} onChange={setDateTo} inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
                     </div>
                 </AdvancedFilter>
 
@@ -242,7 +233,7 @@ export default function AdminManifestsIndex({
                                                         <span className="text-sm text-gray-600">1</span>
                                                     )}
                                                 </td>
-                                                <td className="px-6 py-5 align-top text-center">
+                                                <td dir="rtl" className="px-6 py-5 align-top text-right tabular-nums">
                                                     <div className="text-sm font-semibold text-gray-900">
                                                         {formatCurrency(manifest.final_amount || manifest.total_amount || 0)}
                                                     </div>

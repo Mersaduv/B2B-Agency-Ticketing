@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import { Head, Link, router } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
@@ -217,7 +218,7 @@ export default function ShowRoute({ route: routeData }) {
                                         <div className="flex items-center space-x-4">
                                             <div>
                                                 <p className="font-medium">
-                                                    {new Date(trip.departure_date).toLocaleDateString('fa-IR')} - {trip.departure_time}
+                                                    {formatDate(trip.departure_date)} - {formatTime(trip.departure_time)}
                                                 </p>
                                                 <p className="text-sm text-gray-600">
                                                     {trip.vehicle?.name || 'وسیله نامشخص'} - {trip.driver?.name || 'راننده نامشخص'}

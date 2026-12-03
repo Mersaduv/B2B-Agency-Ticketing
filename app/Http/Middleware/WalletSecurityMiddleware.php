@@ -27,8 +27,8 @@ class WalletSecurityMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
-        // In development mode, skip all security checks
-        if (config('app.env') === 'local' || config('app.debug')) {
+        // Only skip in local env — never gate on APP_DEBUG (dangerous in production).
+        if (config('app.env') === 'local') {
             return $next($request);
         }
 

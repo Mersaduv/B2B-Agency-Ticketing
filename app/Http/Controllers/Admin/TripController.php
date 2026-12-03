@@ -79,7 +79,9 @@ class TripController extends Controller
             'cancelled' => (clone $baseQuery)->where('trips.status', 'cancelled')->count(),
         ];
 
-        $trips = (clone $baseQuery)->with(['route.originCity', 'route.destinationCity', 'company', 'vehicle', 'bookings'])
+        $trips = (clone $baseQuery)->with(['route.originCity', 'route.destinationCity', 'company:id,name', 'vehicle:id,bus_number,bus_type'])
+            ->withCount('bookings')
+            ->withSum(['bookings as confirmed_revenue' => fn ($q) => $q->where('status', 'confirmed')], 'final_amount')
             ->orderBy('departure_date', 'desc')
             ->orderBy('departure_time', 'desc')
             ->paginate(20);
@@ -90,15 +92,15 @@ class TripController extends Controller
                 ? round((($trip->total_seats - $trip->available_seats) / $trip->total_seats) * 100, 2)
                 : 0;
 
-            $trip->revenue = $trip->bookings->where('status', 'confirmed')->sum('total_amount');
-            $trip->booking_count = $trip->bookings->count();
+            $trip->revenue = (float) ($trip->confirmed_revenue ?? 0);
+            $trip->booking_count = (int) $trip->bookings_count;
 
             return $trip;
         });
 
         // Get filter options
         $companies = Company::select('id', 'name')->orderBy('name')->get();
-        $routes = Route::with(['originCity', 'destinationCity'])
+        $routes = Route::with(['originCity:id,name', 'destinationCity:id,name'])
             ->orderBy('id')
             ->get(['id', 'origin_city_id', 'destination_city_id']);
 
@@ -151,41 +153,35 @@ class TripController extends Controller
      */
     public function analytics(Request $request)
     {
-        $dateFrom = $request->get('date_from', now()->subDays(30)->format('Y-m-d'));
-        $dateTo = $request->get('date_to', now()->format('Y-m-d'));
+        $dateFrom = $request->input('date_from', today()->subDays(30)->toDateString());
+        $dateTo = $request->input('date_to', today()->toDateString());
 
-        // Overall statistics
+        $summary = \App\Support\MetricsDbRoutines::platformBookingSummary($dateFrom, $dateTo);
+        $topCompanies = \App\Support\MetricsDbRoutines::platformTopCompanies($dateFrom, $dateTo, 20);
+        $daily = \App\Support\MetricsDbRoutines::platformDailyRevenue($dateFrom, $dateTo);
+
         $stats = [
             'total_trips' => Trip::whereBetween('departure_date', [$dateFrom, $dateTo])->count(),
             'active_trips' => Trip::whereBetween('departure_date', [$dateFrom, $dateTo])
-                ->where('status', 'active')->count(),
+                ->whereIn('status', ['scheduled', 'boarding', 'active'])->count(),
             'completed_trips' => Trip::whereBetween('departure_date', [$dateFrom, $dateTo])
                 ->where('status', 'completed')->count(),
-            'total_revenue' => Booking::whereHas('trip', function($query) use ($dateFrom, $dateTo) {
-                $query->whereBetween('departure_date', [$dateFrom, $dateTo]);
-            })->where('status', 'confirmed')->sum('total_amount'),
-            'total_bookings' => Booking::whereHas('trip', function($query) use ($dateFrom, $dateTo) {
-                $query->whereBetween('departure_date', [$dateFrom, $dateTo]);
-            })->count(),
+            'total_revenue' => $summary['gross_revenue'],
+            'total_bookings' => $summary['tickets'],
         ];
 
-        // Revenue by company
-        $revenueByCompany = DB::table('trips')
-            ->join('companies', 'trips.company_id', '=', 'companies.id')
-            ->join('bookings', 'trips.id', '=', 'bookings.trip_id')
-            ->whereBetween('trips.departure_date', [$dateFrom, $dateTo])
-            ->where('bookings.status', 'confirmed')
-            ->select('companies.name', DB::raw('SUM(bookings.total_amount) as revenue'))
-            ->groupBy('companies.id', 'companies.name')
-            ->orderBy('revenue', 'desc')
-            ->get();
+        $revenueByCompany = collect($topCompanies)->map(fn ($row) => [
+            'name' => $row['name'],
+            'revenue' => $row['revenue'],
+            'tickets' => $row['tickets'],
+        ]);
 
-        // Trips by route
         $tripsByRoute = DB::table('trips')
             ->join('routes', 'trips.route_id', '=', 'routes.id')
             ->leftJoin('cities as origin_cities', 'routes.origin_city_id', '=', 'origin_cities.id')
             ->leftJoin('cities as dest_cities', 'routes.destination_city_id', '=', 'dest_cities.id')
             ->whereBetween('trips.departure_date', [$dateFrom, $dateTo])
+            ->where('trips.status', '!=', 'cancelled')
             ->select(
                 'origin_cities.name as origin',
                 'dest_cities.name as destination',
@@ -193,22 +189,15 @@ class TripController extends Controller
                 DB::raw('AVG(trips.base_price) as avg_price')
             )
             ->groupBy('routes.id', 'origin_cities.name', 'dest_cities.name')
-            ->orderBy('trip_count', 'desc')
+            ->orderByDesc('trip_count')
+            ->limit(50)
             ->get();
 
-        // Daily revenue trend
-        $dailyRevenue = DB::table('trips')
-            ->join('bookings', 'trips.id', '=', 'bookings.trip_id')
-            ->whereBetween('trips.departure_date', [$dateFrom, $dateTo])
-            ->where('bookings.status', 'confirmed')
-            ->select(
-                'trips.departure_date',
-                DB::raw('SUM(bookings.total_amount) as revenue'),
-                DB::raw('COUNT(bookings.id) as booking_count')
-            )
-            ->groupBy('trips.departure_date')
-            ->orderBy('trips.departure_date')
-            ->get();
+        $dailyRevenue = collect($daily)->map(fn ($row) => [
+            'departure_date' => $row['date'],
+            'revenue' => $row['amount'],
+            'booking_count' => $row['tickets'],
+        ]);
 
         return Inertia::render('Admin/Trips/Analytics', [
             'stats' => $stats,
@@ -217,8 +206,8 @@ class TripController extends Controller
             'dailyRevenue' => $dailyRevenue,
             'filters' => [
                 'date_from' => $dateFrom,
-                'date_to' => $dateTo
-            ]
+                'date_to' => $dateTo,
+            ],
         ]);
     }
 

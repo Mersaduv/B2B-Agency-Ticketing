@@ -7,8 +7,9 @@ use App\Models\Agency;
 use App\Models\Booking;
 use App\Models\Company;
 use App\Models\Trip;
+use App\Support\MetricsDbRoutines;
+use App\Support\PageLoadPolicy;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class ReportController extends Controller
@@ -17,69 +18,51 @@ class ReportController extends Controller
     {
         $dateFrom = $request->input('date_from', today()->subDays(13)->toDateString());
         $dateTo = $request->input('date_to', today()->toDateString());
+        $today = today()->toDateString();
 
-        $bookingQuery = Booking::query()
-            ->whereDate('booking_date', '>=', $dateFrom)
-            ->whereDate('booking_date', '<=', $dateTo);
+        $summary = MetricsDbRoutines::platformBookingSummary($dateFrom, $dateTo);
+        $summaryToday = MetricsDbRoutines::platformBookingSummary($today, $today);
+        $statusBreakdown = MetricsDbRoutines::platformBookingStatusCounts($dateFrom, $dateTo);
 
         $stats = [
-            'total_bookings' => (clone $bookingQuery)->count(),
-            'confirmed_bookings' => (clone $bookingQuery)->where('status', 'confirmed')->count(),
-            'cancelled_bookings' => (clone $bookingQuery)->where('status', 'cancelled')->count(),
-            'completed_bookings' => (clone $bookingQuery)->where('status', 'completed')->count(),
-            'total_revenue' => (clone $bookingQuery)->where('status', '!=', 'cancelled')->sum('final_amount'),
-            'today_bookings' => Booking::whereDate('booking_date', today())->count(),
+            'total_bookings' => $summary['total_bookings'],
+            'confirmed_bookings' => $summary['confirmed_tickets'],
+            'cancelled_bookings' => $summary['cancelled_tickets'],
+            'completed_bookings' => $summary['completed_tickets'],
+            'total_revenue' => $summary['gross_revenue'],
+            'today_bookings' => $summaryToday['total_bookings'],
             'active_agencies' => Agency::where('status', 'approved')->count(),
             'active_companies' => Company::where('is_active', true)->count(),
             'total_trips' => Trip::count(),
         ];
 
-        $dailyRevenue = [];
-        $start = \Carbon\Carbon::parse($dateFrom);
-        $end = \Carbon\Carbon::parse($dateTo);
-        for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
-            $amount = Booking::whereDate('booking_date', $date)
-                ->where('status', '!=', 'cancelled')
-                ->sum('final_amount');
-            $dailyRevenue[] = [
-                'date' => $date->toDateString(),
-                'amount' => (float) $amount,
-                'count' => Booking::whereDate('booking_date', $date)->count(),
-            ];
-        }
-
-        $topAgencies = Booking::query()
-            ->select('agency_id', DB::raw('COUNT(*) as bookings_count'), DB::raw('SUM(final_amount) as revenue'))
-            ->where('status', '!=', 'cancelled')
-            ->whereDate('booking_date', '>=', $dateFrom)
-            ->whereDate('booking_date', '<=', $dateTo)
-            ->groupBy('agency_id')
-            ->orderByDesc('revenue')
-            ->limit(8)
-            ->with('agency:id,name,city')
-            ->get()
+        $dailyRevenue = collect(MetricsDbRoutines::platformDailyRevenue($dateFrom, $dateTo))
             ->map(fn ($row) => [
-                'id' => $row->agency_id,
-                'name' => $row->agency?->name ?? 'نامشخص',
-                'city' => $row->agency?->city ?? '—',
-                'bookings_count' => (int) $row->bookings_count,
-                'revenue' => (float) $row->revenue,
-            ]);
+                'date' => $row['date'],
+                'amount' => $row['amount'],
+                'count' => $row['tickets'],
+            ])->all();
 
-        $statusBreakdown = Booking::query()
-            ->select('status', DB::raw('COUNT(*) as count'))
-            ->whereDate('booking_date', '>=', $dateFrom)
-            ->whereDate('booking_date', '<=', $dateTo)
-            ->groupBy('status')
-            ->pluck('count', 'status');
+        $topAgencies = MetricsDbRoutines::platformTopAgencies($dateFrom, $dateTo, 8);
 
-        $recentBookings = Booking::with(['agency:id,name', 'trip.route.originCity', 'trip.route.destinationCity'])
+        $recentBookings = Booking::query()
+            ->select([
+                'id', 'pnr_code', 'passenger_name', 'agency_id', 'trip_id',
+                'final_amount', 'status', 'booking_date',
+            ])
+            ->with([
+                'agency:id,name',
+                'trip:id,route_id',
+                'trip.route:id,origin_city_id,destination_city_id',
+                'trip.route.originCity:id,name',
+                'trip.route.destinationCity:id,name',
+            ])
             ->whereDate('booking_date', '>=', $dateFrom)
             ->whereDate('booking_date', '<=', $dateTo)
             ->latest('booking_date')
-            ->limit(15)
-            ->get()
-            ->map(fn ($b) => [
+            ->paginate(PageLoadPolicy::LIST_PAGE_SIZE)
+            ->withQueryString()
+            ->through(fn ($b) => [
                 'id' => $b->id,
                 'pnr_code' => $b->pnr_code,
                 'passenger_name' => $b->passenger_name,

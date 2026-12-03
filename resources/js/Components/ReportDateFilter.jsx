@@ -1,59 +1,66 @@
 import { useState } from 'react';
-import { router } from '@inertiajs/react';
 import { Filter, RotateCcw } from 'lucide-react';
+import JalaliDateInput from '@/Components/JalaliDateInput';
+import visitFilters from '@/Utils/visitFilters';
 
 export default function ReportDateFilter({
     routeName,
     filters = {},
     preserveState = true,
     extraParams = {},
+    only = ['trips', 'stats', 'filters', 'rows', 'data', 'report'],
 }) {
     const [dateFrom, setDateFrom] = useState(filters.date_from || '');
     const [dateTo, setDateTo] = useState(filters.date_to || '');
 
     const applyFilters = () => {
-        router.get(
+        visitFilters(
             route(routeName),
             {
                 date_from: dateFrom || undefined,
                 date_to: dateTo || undefined,
                 ...extraParams,
             },
-            { preserveState, replace: true }
+            only
         );
     };
 
     const resetFilters = () => {
         setDateFrom('');
         setDateTo('');
-        router.get(route(routeName), extraParams, { preserveState, replace: true });
+        visitFilters(route(routeName), extraParams, only);
     };
 
     return (
         <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-end gap-4">
-                <div>
-                    <label className="block text-sm font-medium text-gray-600 mb-1">از تاریخ</label>
-                    <input
-                        type="date"
+            <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1.5 min-w-[160px]">
+                    <label htmlFor="report-date-from" className="block text-xs font-medium text-gray-600">
+                        از تاریخ
+                    </label>
+                    <JalaliDateInput
+                        id="report-date-from"
                         value={dateFrom}
-                        onChange={(e) => setDateFrom(e.target.value)}
-                        className="rounded-lg border-gray-300 text-sm focus:border-sky-500 focus:ring-sky-500"
+                        onChange={setDateFrom}
+                        placeholder="از تاریخ"
                     />
                 </div>
-                <div>
-                    <label className="block text-sm font-medium text-gray-600 mb-1">تا تاریخ</label>
-                    <input
-                        type="date"
+                <div className="space-y-1.5 min-w-[160px]">
+                    <label htmlFor="report-date-to" className="block text-xs font-medium text-gray-600">
+                        تا تاریخ
+                    </label>
+                    <JalaliDateInput
+                        id="report-date-to"
                         value={dateTo}
-                        onChange={(e) => setDateTo(e.target.value)}
-                        className="rounded-lg border-gray-300 text-sm focus:border-sky-500 focus:ring-sky-500"
+                        onChange={setDateTo}
+                        placeholder="تا تاریخ"
+                        minDate={dateFrom || null}
                     />
                 </div>
                 <button
                     type="button"
                     onClick={applyFilters}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-700 text-white text-sm font-medium hover:bg-sky-800 transition-colors"
+                    className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-sky-700 text-white text-sm font-medium hover:bg-sky-800 transition-colors"
                 >
                     <Filter className="w-4 h-4" />
                     اعمال فیلتر
@@ -61,7 +68,7 @@ export default function ReportDateFilter({
                 <button
                     type="button"
                     onClick={resetFilters}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition-colors"
+                    className="inline-flex items-center gap-2 h-10 px-4 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition-colors"
                 >
                     <RotateCcw className="w-4 h-4" />
                     پاک کردن

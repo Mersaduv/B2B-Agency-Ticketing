@@ -7,6 +7,7 @@ import StatCard from '@/Components/StatCard';
 import ModernPagination from '@/Components/ModernPagination';
 import FilterSelect from '@/Components/FilterSelect';
 import { Badge } from '@/Components/ui/badge';
+import TableRowActions, { RowAction } from '@/Components/TableRowActions';
 import { formatDateTime } from '@/Utils/formatters';
 import {
     getTicketCategoryLabel,
@@ -163,14 +164,15 @@ export default function AdminSupportIndex({ tickets, stats = {}, filters = {} })
                                             <td className="px-4 py-3 whitespace-nowrap text-gray-600">
                                                 {formatDateTime(ticket.updated_at)}
                                             </td>
-                                            <td className="px-4 py-3">
-                                                <Link
-                                                    href={route('admin.support.show', ticket.id)}
-                                                    className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-700 font-medium"
-                                                >
-                                                    <Eye className="w-4 h-4" />
-                                                    بررسی
-                                                </Link>
+                                            <td className="px-4 py-3 whitespace-nowrap">
+                                                <TableRowActions>
+                                                    <RowAction
+                                                        href={route('admin.support.show', ticket.id)}
+                                                        icon={Eye}
+                                                        label="بررسی"
+                                                        variant="primary"
+                                                    />
+                                                </TableRowActions>
                                             </td>
                                         </tr>
                                     ))}

@@ -7,8 +7,15 @@ import BackButton from '@/Components/BackButton';
 import { Bus, Settings, X } from 'lucide-react';
 import SeatMap from '@/Components/SeatMap';
 import { buildPreviewSeatList } from '@/Utils/seatMapData';
+import JalaliDateInput from '@/Components/JalaliDateInput';
 
-export default function CreateTrip({ routes, vehicles, drivers = [], terminals = [] }) {
+import { asList } from '@/Utils/pageList';
+
+export default function CreateTrip({ routes: routesProp, vehicles: vehiclesProp, drivers: driversProp = [], terminals: terminalsProp = [] }) {
+    const routes = asList(routesProp);
+    const vehicles = asList(vehiclesProp);
+    const drivers = asList(driversProp);
+    const terminals = asList(terminalsProp);
     const [currentStep, setCurrentStep] = useState(1);
     const [isDraft, setIsDraft] = useState(false);
     const [validationErrors, setValidationErrors] = useState({});
@@ -63,7 +70,7 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
         senior_price: '',
         student_price: '',
         tax_percentage: '',
-        agent_commission_percent: '',
+        agent_commission_percent: 5,
 
         // Step 5: Policies & Notices
         is_active: true,
@@ -655,14 +662,14 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                                     </>
                                 )}
                             </label>
-                            <input
+                            <JalaliDateInput
                                 id="departure_date"
-                                type="date"
                                 value={formData.departure_date}
-                                onChange={(e) => handleInputChange('departure_date', e.target.value)}
-                                min={new Date().toISOString().split('T')[0]}
+                                onChange={(v) => handleInputChange('departure_date', v)}
+                                minDate={new Date().toISOString().split('T')[0]}
                                 disabled={formData.is_recurring}
-                                className={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent ${
+                                placeholder="تاریخ حرکت"
+                                inputClass={`w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent ${
                                     formData.is_recurring ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : ''
                                 }`}
                             />
@@ -932,9 +939,10 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                             step="0.1"
                             value={formData.agent_commission_percent}
                             onChange={(e) => handleInputChange('agent_commission_percent', e.target.value)}
-                            placeholder="0"
+                            placeholder="5"
                             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
                         />
+                        <p className="text-xs text-gray-500">پیش‌فرض ۵٪ — در صورت نیاز تغییر دهید.</p>
                         {validationErrors.agent_commission_percent && (
                             <p className="text-sm text-red-600 flex items-center">
                                 <FaExclamationTriangle className="w-4 h-4 ml-1" />
@@ -961,6 +969,28 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                 </div>
             </div>
             <div className="p-6 space-y-6">
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                    <p className="font-medium mb-1">منطق لغو بلیت</p>
+                    <ul className="list-disc pr-5 space-y-1 text-amber-800">
+                        <li>اگر لغو غیرفعال باشد، بلیت تأییدشده قابل کنسل نیست.</li>
+                        <li>بیرون از پنجره «ساعات لغو» معمولاً بدون جریمه استرداد می‌شود.</li>
+                        <li>داخل پنجره ساعات لغو: جریمه ۲۵٪؛ کمتر از ۲ ساعت مانده به حرکت: جریمه ۵۰٪.</li>
+                    </ul>
+                </div>
+
+                <div className="flex items-center gap-3">
+                    <input
+                        id="allow_cancellation"
+                        type="checkbox"
+                        checked={!!formData.allow_cancellation}
+                        onChange={(e) => handleInputChange('allow_cancellation', e.target.checked)}
+                        className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <label htmlFor="allow_cancellation" className="text-sm font-medium text-gray-700">
+                        امکان لغو بلیت توسط آژانس فعال باشد
+                    </label>
+                </div>
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="space-y-2">
                         <label htmlFor="cancellation_hours" className="block text-sm font-medium text-gray-700">
@@ -974,8 +1004,12 @@ export default function CreateTrip({ routes, vehicles, drivers = [], terminals =
                             value={formData.cancellation_hours}
                             onChange={(e) => handleInputChange('cancellation_hours', e.target.value)}
                             placeholder="24"
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                            disabled={!formData.allow_cancellation}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent disabled:bg-gray-100"
                         />
+                        <p className="text-xs text-gray-500">
+                            تا این تعداد ساعت قبل از حرکت، لغو داخل پنجره جریمه‌دار محسوب می‌شود.
+                        </p>
                         {validationErrors.cancellation_hours && (
                             <p className="text-sm text-red-600 flex items-center">
                                 <FaExclamationTriangle className="w-4 h-4 ml-1" />

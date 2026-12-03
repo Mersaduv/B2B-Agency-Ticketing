@@ -20,6 +20,8 @@ class Company extends Model
         'address',
         'city',
         'is_active',
+        'default_hold_minutes',
+        'default_commission_percent',
         'license_number',
         'type',
         'verification_status',
@@ -40,11 +42,20 @@ class Company extends Model
 
     protected $casts = [
         'is_active' => 'boolean',
+        'default_hold_minutes' => 'integer',
+        'default_commission_percent' => 'decimal:2',
         'verification_submitted_at' => 'datetime',
         'verification_approved_at' => 'datetime',
         'birth_date' => 'date',
         'establishment_date' => 'date',
     ];
+
+    public function defaultHoldMinutes(): int
+    {
+        $minutes = (int) ($this->default_hold_minutes ?: 15);
+
+        return max(5, min(30, $minutes));
+    }
 
     // Custom accessor for logo - prioritize company_logo_path
     public function getLogoAttribute($value)

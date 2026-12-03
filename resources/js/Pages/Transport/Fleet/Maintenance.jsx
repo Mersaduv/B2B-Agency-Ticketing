@@ -1,10 +1,14 @@
 import { Head, useForm } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import BackButton from '@/Components/BackButton';
+import JalaliDateInput from '@/Components/JalaliDateInput';
+import { asList } from '@/Utils/pageList';
 
 export default function Maintenance({ maintenances = [], vehicles = [] }) {
+    const vehicleItems = asList(vehicles);
+    const maintenanceItems = asList(maintenances);
     const { data, setData, post, processing, errors, reset } = useForm({
-        vehicle_id: vehicles[0]?.id || '',
+        vehicle_id: vehicleItems[0]?.id || '',
         type: 'routine',
         description: '',
         cost: '',
@@ -26,7 +30,7 @@ export default function Maintenance({ maintenances = [], vehicles = [] }) {
             <h1 className="text-2xl font-bold my-4">سرویس‌ها و تعمیرات</h1>
             <form onSubmit={submit} className="rounded-xl border bg-white p-6 mb-6 grid md:grid-cols-2 gap-4">
                 <select className="border rounded px-3 py-2" value={data.vehicle_id} onChange={(e) => setData('vehicle_id', e.target.value)}>
-                    {vehicles.map((vehicle) => (
+                    {vehicleItems.map((vehicle) => (
                         <option key={vehicle.id} value={vehicle.id}>{vehicle.bus_number}</option>
                     ))}
                 </select>
@@ -38,8 +42,8 @@ export default function Maintenance({ maintenances = [], vehicles = [] }) {
                 <input className="border rounded px-3 py-2 md:col-span-2" placeholder="شرح" value={data.description} onChange={(e) => setData('description', e.target.value)} />
                 {errors.description && <p className="text-red-600 text-sm">{errors.description}</p>}
                 <input type="number" className="border rounded px-3 py-2" placeholder="هزینه" value={data.cost} onChange={(e) => setData('cost', e.target.value)} />
-                <input type="date" className="border rounded px-3 py-2" value={data.date} onChange={(e) => setData('date', e.target.value)} />
-                <input type="date" className="border rounded px-3 py-2" value={data.next_service_date} onChange={(e) => setData('next_service_date', e.target.value)} />
+                <JalaliDateInput value={data.date} onChange={(v) => setData('date', v)} inputClass="border rounded px-3 py-2" />
+                <JalaliDateInput value={data.next_service_date} onChange={(v) => setData('next_service_date', v)} inputClass="border rounded px-3 py-2" />
                 <button disabled={processing} className="px-4 py-2 rounded-lg bg-sky-600 text-white">ثبت سرویس</button>
             </form>
             <div className="rounded-xl border bg-white overflow-hidden">
@@ -54,7 +58,7 @@ export default function Maintenance({ maintenances = [], vehicles = [] }) {
                         </tr>
                     </thead>
                     <tbody>
-                        {maintenances.map((item) => (
+                        {maintenanceItems.map((item) => (
                             <tr key={item.id} className="border-t">
                                 <td className="p-3">{item.vehicle?.bus_number}</td>
                                 <td className="p-3">{item.type}</td>

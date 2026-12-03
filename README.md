@@ -1,11 +1,6 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+![Laravel Logo](https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+![Build Status](https://github.com/laravel/framework/workflows/tests/badge.svg)![Total Downloads](https://img.shields.io/packagist/dt/laravel/framework)![Latest Stable Version](https://img.shields.io/packagist/v/laravel/framework)![License](https://img.shields.io/packagist/l/laravel/framework)
 
 ## About Laravel
 
@@ -64,23 +59,36 @@ php artisan config:clear ; php artisan cache:clear ; php artisan route:clear
 
 ## مستندات پروژه
 
+- **[راهنمای کامل معرفی پروژه (انسانی + تخصصی + نمودار)](docs/PROJECT_GUIDE.md)**
 - [بررسی کامل سه پنل + فازبندی تکمیل](docs/PROJECT_AUDIT.md)
+- [بررسی سلامت بعد از FK](docs/FK_OPS_HEALTH_CHECK.md)
+- [گزارش پوشش عملیات سیستم](docs/SYSTEM_OPERATION_REPORT.md)
 - [شهرها و مسیرها](docs/CITIES_AND_ROUTES.md)
 
 ## حساب‌های تست
 
 پس از `php artisan migrate:fresh --seed`:
 
-| پنل | ایمیل | رمز |
-|-----|--------|-----|
-| Admin | superadmin@example.com | password |
-| Agency | agency@test.com | password |
-| Transport | transport@test.com | password |
+| پنل             | ایمیل                                                   | رمز      |
+| --------------- | ------------------------------------------------------- | -------- |
+| ++***Admin***++ | [superadmin@example.com](mailto:superadmin@example.com) | password |
+| Agency          | [agency@test.com](mailto:agency@test.com)               | password |
+| Transport       | [transport@test.com](mailto:transport@test.com)         | password |
 
-داده‌های دمو: شهرهای افغانستان، ناوگان/مسیر/ترمینال، سفرهای ۴ هفته گذشته + **امروز تا ۳۰ روز آینده** (چند حرکت روزانه روی همه مسیرهای فعال، با صندلی کامل)، بلیت نمونه، کیف پول ۱٬۰۰۰٬۰۰۰ افغانی، تیکت پشتیبانی.
+داده‌های دمو هماهنگ (`CoordinatedDemoSeeder`): شهرهای افغانستان، ناوگان/مسیر/ترمینال واقعی، **۱۴ روز گذشته + امروز + ۱۴ روز آینده** با بلیت/کیف‌پول/تسویه/مانیفست هم‌تراز بین سه پنل (بدون PerfCity). هر روز هنگام seed اعتبارسنجی می‌شود.
+
+### صف Laravel (الزامی برای نوتیف/PDF)
+
+```bash
+php artisan queue:work --tries=3
+```
+
+`QUEUE_CONNECTION=database` — جاب‌های تأیید/لغو بلیت و کش PDF در پس‌زمینه اجرا می‌شوند. بدون worker، جاب‌ها در جدول `jobs` می‌مانند.
 
 ### تست سریع صدور بلیت (آژانس)
+
 1. ورود با `agency@test.com` / `password`
 2. صدور بلیت → جستجو مثلاً مبدا **کابل** مقصد **هرات** (یا مزار شریف / قندهار / جلال‌آباد)
 3. تاریخ امروز یا هر روز تا ۳۰ روز آینده را انتخاب کنید
 4. صندلی انتخاب و بلیت صادر کنید (موجودی کیف پول کافی است)
+

@@ -684,7 +684,7 @@ export default function Manifest({ trip, meta = {} }) {
                                                     <td className="px-4 py-4 text-center align-top">
                                                         {getPaymentBadge(booking.payment_status)}
                                                     </td>
-                                                    <td className="px-4 py-4 text-center align-top">
+                                                    <td dir="rtl" className="px-4 py-4 text-right align-top tabular-nums">
                                                         <span className="text-sm font-semibold text-gray-900">
                                                             {formatCurrency(booking.final_amount || 0)}
                                                         </span>

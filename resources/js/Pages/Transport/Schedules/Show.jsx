@@ -5,6 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Badge } from '@/Components/ui/badge';
+import { formatDeparture } from '@/Utils/formatters';
+import JalaliDateInput from '@/Components/JalaliDateInput';
+import { asList } from '@/Utils/pageList';
 
 function cityName(city) {
     return city?.name || '—';
@@ -18,7 +21,7 @@ export default function ShowSchedule({ schedule }) {
 
     const origin = cityName(schedule.route?.origin_city || schedule.route?.originCity);
     const destination = cityName(schedule.route?.destination_city || schedule.route?.destinationCity);
-    const trips = schedule.generated_trips || schedule.generatedTrips || [];
+    const trips = asList(schedule.generated_trips || schedule.generatedTrips || []);
 
     const generate = (e) => {
         e.preventDefault();
@@ -75,7 +78,7 @@ export default function ShowSchedule({ schedule }) {
                         <form onSubmit={generate} className="flex flex-wrap items-end gap-3">
                             <div>
                                 <label className="block text-sm mb-1">تاریخ حرکت</label>
-                                <Input type="date" value={data.date} onChange={(e) => setData('date', e.target.value)} />
+                                <JalaliDateInput value={data.date} onChange={(v) => setData('date', v)} />
                             </div>
                             <Button type="submit" disabled={processing || !schedule.is_active}>تولید سفر</Button>
                         </form>
@@ -97,7 +100,7 @@ export default function ShowSchedule({ schedule }) {
                                 {trips.map((trip) => (
                                     <div key={trip.id} className="py-3 flex items-center justify-between">
                                         <span>
-                                            {trip.departure_date} — {String(trip.departure_time || '').slice(0, 5)} — {trip.status}
+                                            {formatDeparture(trip.departure_date, trip.departure_time)} — {trip.status}
                                         </span>
                                         <Link href={`/transport/trips/${trip.id}`} className="text-sky-700 text-sm">
                                             مشاهده سفر

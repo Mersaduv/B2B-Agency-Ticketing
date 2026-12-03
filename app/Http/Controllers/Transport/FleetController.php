@@ -12,23 +12,61 @@ use Inertia\Inertia;
 
 class FleetController extends Controller
 {
-    public function vehicles()
+    public function vehicles(Request $request)
     {
-        $vehicles = Vehicle::with(['company'])
-            ->where('company_id', \Illuminate\Support\Facades\Auth::user()->company_id)
-            ->get();
+        $companyId = Auth::user()->company_id;
+        $query = Vehicle::query()
+            ->where('company_id', $companyId);
 
-        // Load driver names for each vehicle
-        $vehicles->map(function ($vehicle) {
-            if ($vehicle->driver_ids) {
-                $drivers = Driver::whereIn('id', $vehicle->driver_ids)->get();
-                $vehicle->driver_name = $drivers->pluck('name')->join(' - ');
-            }
-            return $vehicle;
-        });
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('bus_number', 'like', "%{$search}%")
+                    ->orWhere('model', 'like', "%{$search}%")
+                    ->orWhere('bus_type', 'like', "%{$search}%");
+            });
+        }
+        if ($request->filled('status') && $request->status !== 'all') {
+            $query->where('status', $request->status);
+        }
+        if ($request->filled('bus_type') && $request->bus_type !== 'all') {
+            $query->where('bus_type', $request->bus_type);
+        }
+
+        $vehicles = $query
+            ->orderByDesc('id')
+            ->paginate(\App\Support\PageLoadPolicy::LIST_PAGE_SIZE)
+            ->withQueryString();
+
+        $driverIds = $vehicles->getCollection()
+            ->flatMap(fn ($v) => $v->driver_ids ?? [])
+            ->unique()
+            ->filter()
+            ->values();
+        $driverNames = $driverIds->isEmpty()
+            ? collect()
+            : Driver::whereIn('id', $driverIds)->pluck('name', 'id');
+
+        $vehicles->setCollection(
+            $vehicles->getCollection()->map(function ($vehicle) use ($driverNames) {
+                $ids = $vehicle->driver_ids ?? [];
+                $vehicle->driver_name = collect($ids)
+                    ->map(fn ($id) => $driverNames->get($id))
+                    ->filter()
+                    ->join(' - ');
+
+                return $vehicle;
+            })
+        );
 
         return Inertia::render('Transport/Fleet/Vehicles', [
-            'vehicles' => $vehicles
+            'vehicles' => $vehicles,
+            'filters' => $request->only(['search', 'status', 'bus_type']),
+            'stats' => [
+                'total' => Vehicle::where('company_id', $companyId)->count(),
+                'active' => Vehicle::where('company_id', $companyId)->where('status', 'active')->count(),
+                'maintenance' => Vehicle::where('company_id', $companyId)->where('status', 'maintenance')->count(),
+            ],
         ]);
     }
 
@@ -127,21 +165,51 @@ class FleetController extends Controller
 
     public function destroyVehicle(Vehicle $vehicle)
     {
+        if ($vehicle->company_id !== Auth::user()->company_id) {
+            abort(403);
+        }
+
+        if (method_exists($vehicle, 'maintenances') && $vehicle->maintenances()->exists()) {
+            return redirect()->route('transport.fleet.vehicles')
+                ->with('error', 'این اتوبوس سابقه تعمیرات دارد و قابل حذف نیست. وضعیت را غیرفعال کنید.');
+        }
+
+        // trips.vehicle_id is ON DELETE SET NULL — assignment cleared, trip history kept
         $vehicle->delete();
 
         return redirect()->route('transport.fleet.vehicles')
             ->with('success', 'اتوبوس با موفقیت حذف شد.');
     }
 
-    public function drivers()
+    public function drivers(Request $request)
     {
-        $drivers = Driver::with(['company'])
-            ->where('company_id', \Illuminate\Support\Facades\Auth::user()->company_id)
-            ->orderBy('updated_at', 'desc')
-            ->get();
+        $companyId = Auth::user()->company_id;
+        $query = Driver::query()->where('company_id', $companyId);
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%")
+                    ->orWhere('license_number', 'like', "%{$search}%");
+            });
+        }
+        if ($request->filled('status') && $request->status !== 'all') {
+            $query->where('status', $request->status);
+        }
+
+        $drivers = $query
+            ->orderByDesc('updated_at')
+            ->paginate(\App\Support\PageLoadPolicy::LIST_PAGE_SIZE)
+            ->withQueryString();
 
         return Inertia::render('Transport/Fleet/Drivers', [
-            'drivers' => $drivers
+            'drivers' => $drivers,
+            'filters' => $request->only(['search', 'status']),
+            'stats' => [
+                'total' => Driver::where('company_id', $companyId)->count(),
+                'active' => Driver::where('company_id', $companyId)->where('status', 'active')->count(),
+            ],
         ]);
     }
 

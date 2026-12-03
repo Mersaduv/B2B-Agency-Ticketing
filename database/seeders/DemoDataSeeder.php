@@ -411,8 +411,14 @@ class DemoDataSeeder extends Seeder
                     'final_amount' => $final,
                     'status' => $status,
                     'payment_method' => 'wallet',
-                    'payment_status' => in_array($status, ['cancelled', 'pending']) ? 'pending' : 'paid',
+                    'payment_status' => in_array($status, ['cancelled', 'pending']) ? 'pending' : 'completed',
                     'financial_status' => $status === 'cancelled' ? 'refund_pending' : 'paid_by_agency',
+                    'agency_commission' => in_array($status, ['confirmed', 'completed'])
+                        ? round($final * ((float) ($trip->agent_commission_percent ?? 5) / 100), 2)
+                        : 0,
+                    'company_commission' => in_array($status, ['confirmed', 'completed'])
+                        ? round($final * (1 - ((float) ($trip->agent_commission_percent ?? 5) / 100)), 2)
+                        : 0,
                     'booking_type' => 'regular',
                     'booking_date' => $bookedAt,
                     'issued_at' => in_array($status, ['confirmed', 'completed']) ? $bookedAt->copy()->addMinutes(5) : null,

@@ -12,10 +12,14 @@ class SupportTicket extends Model
 
     public const PRIORITIES = ['low', 'normal', 'high'];
 
-    public const CATEGORIES = ['general', 'booking', 'wallet', 'technical', 'other'];
+    public const CATEGORIES = ['general', 'booking', 'wallet', 'settlement', 'inventory', 'technical', 'other'];
 
     protected $fillable = [
         'user_id',
+        'company_id',
+        'agency_id',
+        'booking_id',
+        'trip_id',
         'panel',
         'ticket_number',
         'subject',
@@ -48,6 +52,26 @@ class SupportTicket extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
+    public function agency(): BelongsTo
+    {
+        return $this->belongsTo(Agency::class);
+    }
+
+    public function booking(): BelongsTo
+    {
+        return $this->belongsTo(Booking::class);
+    }
+
+    public function trip(): BelongsTo
+    {
+        return $this->belongsTo(Trip::class);
     }
 
     public function messages(): HasMany

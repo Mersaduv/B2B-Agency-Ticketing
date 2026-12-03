@@ -21,6 +21,7 @@ class CheckUserRole
         }
 
         $user = Auth::user();
+        $user->loadMissing('roles');
 
         // Check if user is active
         if (!$user->isActive()) {
@@ -73,13 +74,8 @@ class CheckUserRole
             abort(403, 'شما دسترسی لازم برای این صفحه را ندارید.');
         }
 
-        // For agency users, check if their agency is approved
-        if ($user->isAgencyUser() && !$user->canAccessAgency()) {
-            Auth::logout();
-            return redirect()->route('login')->withErrors([
-                'email' => 'آژانس شما هنوز تایید نشده است.'
-            ]);
-        }
+        // Agency approval/KYC gating belongs to agency.verification middleware.
+        // Role middleware must not log users out for pending KYC — they need panel access to complete verification.
 
         return $next($request);
     }

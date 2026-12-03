@@ -198,6 +198,7 @@ export default function SeatMap({
 
   const isClickable = (seat) => {
     if (readOnly) return false;
+    if (isSelected(seat)) return true;
     return ignoreAvailability || seat.status === "free" || seat.status === "available" || !seat.status;
   };
 

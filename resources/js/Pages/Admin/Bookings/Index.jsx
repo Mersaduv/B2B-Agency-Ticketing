@@ -15,7 +15,8 @@ import {
     Users, DollarSign, Download, Eye,
     CheckCircle, Building2, Ticket, Package, XCircle
 } from 'lucide-react';
-import { formatCurrency, formatDate } from '@/Utils/formatters';
+import { formatCurrency, formatDate, formatTime } from '@/Utils/formatters';
+import JalaliDateInput from '@/Components/JalaliDateInput';
 
 export default function BookingsIndex({
     stats, bookings, agencies, companies, filters,
@@ -91,7 +92,7 @@ export default function BookingsIndex({
     // };
 
     // const formatDate = (date) => {
-    //     return new Date(date).toLocaleDateString('fa-IR');
+    //     return formatDate(date);
     // };
 
     return (
@@ -171,21 +172,11 @@ export default function BookingsIndex({
                     />
                     <div className="space-y-1.5">
                         <label className="block text-xs font-medium text-gray-600">از تاریخ</label>
-                        <input
-                            type="date"
-                            value={dateFrom}
-                            onChange={(e) => setDateFrom(e.target.value)}
-                            className="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        />
+                        <JalaliDateInput value={dateFrom} onChange={setDateFrom} inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
                     </div>
                     <div className="space-y-1.5">
                         <label className="block text-xs font-medium text-gray-600">تا تاریخ</label>
-                        <input
-                            type="date"
-                            value={dateTo}
-                            onChange={(e) => setDateTo(e.target.value)}
-                            className="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        />
+                        <JalaliDateInput value={dateTo} onChange={setDateTo} inputClass="w-full pr-4 pl-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
                     </div>
                 </AdvancedFilter>
 
@@ -258,7 +249,7 @@ export default function BookingsIndex({
                                                  booking.payment_status === 'refunded' ? 'بازگشتی' : booking.payment_status}
                                             </Badge>
                                         </td>
-                                        <td className="px-6 py-5 border-l border-gray-100">
+                                        <td dir="rtl" className="px-6 py-5 border-l border-gray-100 text-right tabular-nums">
                                             <div className="text-sm font-semibold text-gray-900">{formatCurrency(booking.final_amount)}</div>
                                         </td>
                                         <td className="px-6 py-5 border-l border-gray-100">

@@ -12,7 +12,7 @@ use Inertia\Inertia;
 
 class StaffController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $user = Auth::user();
         $agency = $user->agency;
@@ -23,14 +23,36 @@ class StaffController extends Controller
             ]);
         }
 
-        // Get all staff belonging to this agency (including current user)
-        $staff = User::where('agency_id', $agency->id)
-            ->orderBy('created_at', 'desc')
-            ->get();
+        $query = User::where('agency_id', $agency->id);
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('fullname', 'like', "%{$search}%")
+                    ->orWhere('username', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
+            });
+        }
+        if ($request->filled('status') && $request->status !== 'all') {
+            $query->where('status', $request->status);
+        }
+        if ($request->filled('role') && $request->role !== 'all') {
+            $query->where('role', $request->role);
+        }
+
+        $staff = $query
+            ->orderByDesc('created_at')
+            ->paginate(\App\Support\PageLoadPolicy::LIST_PAGE_SIZE)
+            ->withQueryString();
 
         return Inertia::render('Agency/Staff/Index', [
             'staff' => $staff,
-            'agency' => $agency,
+            'agency' => $agency->only(['id', 'name']),
+            'filters' => $request->only(['search', 'status', 'role']),
+            'stats' => [
+                'total' => User::where('agency_id', $agency->id)->count(),
+                'active' => User::where('agency_id', $agency->id)->where('status', 'active')->count(),
+            ],
         ]);
     }
 
@@ -237,7 +259,12 @@ class StaffController extends Controller
                 ->withErrors(['message' => 'نمی‌توانید خودتان را حذف کنید']);
         }
 
-        $staff->delete();
+        try {
+            $staff->delete();
+        } catch (\Throwable $e) {
+            return redirect()->route('agency.staff.index')
+                ->withErrors(['message' => 'حذف کارمند به دلیل وابستگی‌های دیتابیس امکان‌پذیر نیست.']);
+        }
 
         return redirect()->route('agency.staff.index')
             ->with('success', 'کارمند با موفقیت حذف شد.');

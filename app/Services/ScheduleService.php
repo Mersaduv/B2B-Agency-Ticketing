@@ -585,13 +585,7 @@ class ScheduleService
             ->chunkById(100, function ($trips) use (&$deleted) {
                 foreach ($trips as $trip) {
                     DB::transaction(function () use ($trip, &$deleted) {
-                        $trip->manifests()->delete();
-                        $trip->bookingHolds()->delete();
-                        $trip->bookings()->delete();
-                        $trip->tripSeats()->delete();
-                        $trip->seats()->delete();
-
-                        $trip->delete();
+                        \App\Support\TripCascadeDeleter::delete($trip);
                         $deleted++;
                     });
                 }
@@ -637,9 +631,12 @@ class ScheduleService
     {
         $date = Carbon::parse($date);
 
+        // Only drafts without bookings — bookings.trip_id is RESTRICT
         $deletedCount = Trip::whereNotNull('schedule_id')
             ->where('departure_date', $date->format('Y-m-d'))
             ->where('status', 'draft')
+            ->whereDoesntHave('bookings')
+            ->whereDoesntHave('manifests')
             ->delete();
 
         Log::info("Deleted {$deletedCount} generated trips for date {$date->format('Y-m-d')}");

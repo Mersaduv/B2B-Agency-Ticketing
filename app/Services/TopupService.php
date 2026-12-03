@@ -8,6 +8,7 @@ use App\Models\WalletTransaction;
 use App\Models\WalletApprovalWorkflow;
 use App\Models\WalletLimit;
 use App\Models\WalletSecurityLog;
+use App\Jobs\SendTopupNotificationJob;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
@@ -18,18 +19,18 @@ class TopupService
     private SecurityService $securityService;
     private FraudDetectionService $fraudDetectionService;
     private WalletService $walletService;
-    private NotificationService $notificationService;
+    private OperationLogger $operationLogger;
 
     public function __construct(
         SecurityService $securityService,
         FraudDetectionService $fraudDetectionService,
         WalletService $walletService,
-        NotificationService $notificationService
+        OperationLogger $operationLogger
     ) {
         $this->securityService = $securityService;
         $this->fraudDetectionService = $fraudDetectionService;
         $this->walletService = $walletService;
-        $this->notificationService = $notificationService;
+        $this->operationLogger = $operationLogger;
     }
 
     /**
@@ -37,6 +38,14 @@ class TopupService
      */
     public function createTopupRequest(Agency $agency, float $amount, string $notes = null, Request $request = null, string $priority = 'normal'): TopupRequest
     {
+        $op = $this->operationLogger->start('TopupService', 'createTopupRequest', [
+            'agency_id' => $agency->id,
+            'entity_type' => 'agency',
+            'entity_id' => $agency->id,
+            'request_meta' => ['amount' => $amount, 'priority' => $priority],
+        ]);
+
+        try {
         // Validate amount (min 1 AFN, no upper limit per requirements)
         if ($amount < 1) {
             throw new Exception('Minimum topup amount is 1 AFN');
@@ -55,7 +64,7 @@ class TopupService
             throw new Exception('No approval workflow found for this amount');
         }
 
-        return DB::transaction(function () use ($agency, $amount, $notes, $securityData, $fraudCheck, $workflow, $priority, $request) {
+        $result = DB::transaction(function () use ($agency, $amount, $notes, $securityData, $fraudCheck, $workflow, $priority, $request) {
             // Create topup request
             $topupRequest = TopupRequest::create([
                 'agency_id' => $agency->id,
@@ -70,7 +79,7 @@ class TopupService
                 'approval_chain' => $workflow->approval_chain,
                 'expires_at' => now()->addMonth(),
                 'is_fraud_suspected' => $fraudCheck['risk_score'] >= 70,
-                'payment_method' => $request?->input('payment_method', 'cash'),
+                'payment_method' => $request?->input('payment_method') ?? 'cash',
                 'bank_name' => $request?->input('bank_name'),
                 'account_number' => $request?->input('account_number'),
                 'reference_number' => $request?->input('reference_number'),
@@ -99,11 +108,26 @@ class TopupService
                 'workflow_id' => $workflow->id,
             ]);
 
-            // Send notifications
-            $this->notificationService->notifyTopupRequestCreated($topupRequest);
-
             return $topupRequest;
         });
+
+        SendTopupNotificationJob::dispatch('created', $result->id);
+
+        $this->operationLogger->success($op, [
+            'topup_request_id' => $result->id,
+            'agency_id' => $agency->id,
+            'amount' => $amount,
+            'status' => $result->status,
+        ], [
+            'entity_type' => 'topup_request',
+            'entity_id' => $result->id,
+        ]);
+
+        return $result;
+        } catch (\Throwable $e) {
+            $this->operationLogger->fail($op, $e, ['agency_id' => $agency->id, 'amount' => $amount]);
+            throw $e;
+        }
     }
 
     /**
@@ -111,6 +135,15 @@ class TopupService
      */
     public function approveTopupRequest(TopupRequest $topupRequest, int $approverId, string $token = null): bool
     {
+        $op = $this->operationLogger->start('TopupService', 'approveTopupRequest', [
+            'agency_id' => $topupRequest->agency_id,
+            'entity_type' => 'topup_request',
+            'entity_id' => $topupRequest->id,
+            'user_id' => $approverId,
+            'request_meta' => ['topup_request_id' => $topupRequest->id, 'amount' => (float) $topupRequest->amount],
+        ]);
+
+        try {
         if (!$topupRequest->isPending()) {
             throw new Exception('Only pending topup requests can be approved');
         }
@@ -125,7 +158,27 @@ class TopupService
 
         $approver = \App\Models\User::findOrFail($approverId);
 
-        return DB::transaction(function () use ($topupRequest, $approver, $token) {
+        $ok = DB::transaction(function () use ($topupRequest, $approver, $token) {
+            $topupRequest = \App\Models\TopupRequest::query()
+                ->whereKey($topupRequest->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $topupRequest->isPending() && ! $topupRequest->requiresSecondApproval()) {
+                throw new Exception('Only pending topup requests can be approved');
+            }
+
+            $alreadyCredited = \App\Models\WalletTransaction::query()
+                ->where('agency_id', $topupRequest->agency_id)
+                ->where('type', 'credit')
+                ->where('status', 'completed')
+                ->where('metadata->topup_request_id', $topupRequest->id)
+                ->exists();
+
+            if ($alreadyCredited) {
+                return ['ok' => true, 'event' => null];
+            }
+
             // First approval
             if (!$topupRequest->isApproved()) {
                 if (!$topupRequest->approve($approver, $token)) {
@@ -139,15 +192,12 @@ class TopupService
                     'security_flags' => [],
                 ]);
 
-                // Send notification
-                $this->notificationService->notifyTopupRequestApproved($topupRequest, $approver);
-
                 // If no dual approval required, process the topup
                 if (!$topupRequest->requiresSecondApproval()) {
                     $this->processApprovedTopup($topupRequest);
                 }
 
-                return true;
+                return ['ok' => true, 'event' => 'approved'];
             }
 
             // Second approval (if required)
@@ -163,17 +213,38 @@ class TopupService
                     'security_flags' => [],
                 ]);
 
-                // Send notification
-                $this->notificationService->notifyTopupRequestSecondApproved($topupRequest, $approver);
-
                 // Process the topup
                 $this->processApprovedTopup($topupRequest);
 
-                return true;
+                return ['ok' => true, 'event' => 'second_approved'];
             }
 
-            return false;
+            return ['ok' => false, 'event' => null];
         });
+
+        if (! empty($ok['event'])) {
+            SendTopupNotificationJob::dispatch($ok['event'], $topupRequest->id, $approver->id);
+        }
+
+        $this->operationLogger->success($op, [
+            'topup_request_id' => $topupRequest->id,
+            'agency_id' => $topupRequest->agency_id,
+            'amount' => (float) $topupRequest->amount,
+            'approved' => (bool) ($ok['ok'] ?? false),
+            'wallet_credited' => true,
+        ], [
+            'entity_type' => 'topup_request',
+            'entity_id' => $topupRequest->id,
+        ]);
+
+        return (bool) ($ok['ok'] ?? false);
+        } catch (\Throwable $e) {
+            $this->operationLogger->fail($op, $e, [
+                'topup_request_id' => $topupRequest->id,
+                'agency_id' => $topupRequest->agency_id,
+            ]);
+            throw $e;
+        }
     }
 
     /**
@@ -181,6 +252,15 @@ class TopupService
      */
     public function rejectTopupRequest(TopupRequest $topupRequest, int $rejectorId, string $reason): void
     {
+        $op = $this->operationLogger->start('TopupService', 'rejectTopupRequest', [
+            'agency_id' => $topupRequest->agency_id,
+            'entity_type' => 'topup_request',
+            'entity_id' => $topupRequest->id,
+            'user_id' => $rejectorId,
+            'request_meta' => ['reason' => $reason, 'amount' => (float) $topupRequest->amount],
+        ]);
+
+        try {
         if (!$topupRequest->isPending()) {
             throw new Exception('Only pending topup requests can be rejected');
         }
@@ -196,10 +276,18 @@ class TopupService
                 'rejection_reason' => $reason,
                 'security_flags' => [],
             ]);
-
-            // Send notification
-            $this->notificationService->notifyTopupRequestRejected($topupRequest, $rejector, $reason);
         });
+
+        SendTopupNotificationJob::dispatch('rejected', $topupRequest->id, $rejector->id, $reason);
+
+        $this->operationLogger->cancel($op, $reason, [
+            'topup_request_id' => $topupRequest->id,
+            'agency_id' => $topupRequest->agency_id,
+        ]);
+        } catch (\Throwable $e) {
+            $this->operationLogger->fail($op, $e, ['topup_request_id' => $topupRequest->id]);
+            throw $e;
+        }
     }
 
     /**
@@ -222,6 +310,22 @@ class TopupService
         }
 
         DB::transaction(function () use ($topupRequest) {
+            $topupRequest = \App\Models\TopupRequest::query()
+                ->whereKey($topupRequest->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $existingCredit = \App\Models\WalletTransaction::query()
+                ->where('agency_id', $topupRequest->agency_id)
+                ->where('type', 'credit')
+                ->where('status', 'completed')
+                ->where('metadata->topup_request_id', $topupRequest->id)
+                ->first();
+
+            if ($existingCredit) {
+                return;
+            }
+
             // Credit the wallet
             $transaction = $this->walletService->credit(
                 $topupRequest->agency,
@@ -230,6 +334,7 @@ class TopupService
                 [
                     'topup_request_id' => $topupRequest->id,
                     'approval_chain' => $topupRequest->approval_chain,
+                    'reference' => 'topup_credit:'.$topupRequest->id,
                 ]
             );
 
@@ -243,8 +348,14 @@ class TopupService
                 'security_flags' => [],
             ]);
 
-            // Send notification
-            $this->notificationService->notifyTopupProcessed($topupRequest, $transaction);
+            // Notify after commit (job has afterCommit=true)
+            SendTopupNotificationJob::dispatch(
+                'processed',
+                $topupRequest->id,
+                null,
+                null,
+                $transaction->id
+            );
         });
     }
 

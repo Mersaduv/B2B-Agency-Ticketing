@@ -1,4 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,11 +12,14 @@ import ListPageHeader from '@/Components/ListPageHeader';
 import StatsGrid from '@/Components/StatsGrid';
 import StatCard from '@/Components/StatCard';
 import PageActionButton from '@/Components/PageActionButton';
+import ModernPagination from '@/Components/ModernPagination';
+import { asList, paginationLinks, paginationMeta } from '@/Utils/pageList';
 
-export default function StaffIndex({ staff, company }) {
-    const [searchTerm, setSearchTerm] = useState('');
-    const [statusFilter, setStatusFilter] = useState('all');
-    const [roleFilter, setRoleFilter] = useState('all');
+export default function StaffIndex({ staff = { data: [] }, company, filters = {}, stats = {} }) {
+    const staffItems = asList(staff);
+    const [searchTerm, setSearchTerm] = useState(filters.search || '');
+    const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
+    const [roleFilter, setRoleFilter] = useState(filters.role || 'all');
     const [openDropdown, setOpenDropdown] = useState(null);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
     const [staffToDelete, setStaffToDelete] = useState(null);
@@ -29,8 +33,8 @@ export default function StaffIndex({ staff, company }) {
 
     const { delete: destroy, put } = useForm();
 
-    // Filter staff based on search and filters
-    const filteredStaff = staff.filter(member => {
+    // Filter current page (server paginated)
+    const filteredStaff = staffItems.filter(member => {
         const matchesSearch = member.fullname?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             member.username?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             member.email?.toLowerCase().includes(searchTerm.toLowerCase());
@@ -244,10 +248,10 @@ export default function StaffIndex({ staff, company }) {
                 />
 
                 <StatsGrid>
-                    <StatCard title="کل کارکنان" value={staff.length} icon={FaUserCheck} color="blue" />
-                    <StatCard title="کارکنان فعال" value={staff.filter(s => s.status === 'active').length} icon={FaUserCheck} color="green" />
-                    <StatCard title="مدیران عملیات" value={staff.filter(s => s.role === 'transport_manager').length} icon={FaUserCheck} color="purple" />
-                    <StatCard title="کارکنان غیرفعال" value={staff.filter(s => s.status !== 'active').length} icon={FaUserTimes} color="yellow" />
+                    <StatCard title="کل کارکنان" value={stats.total ?? staff?.total ?? staffItems.length} icon={FaUserCheck} color="blue" />
+                    <StatCard title="کارکنان فعال" value={stats.active ?? 0} icon={FaUserCheck} color="green" />
+                    <StatCard title="مدیران عملیات" value={stats.managers ?? 0} icon={FaUserCheck} color="purple" />
+                    <StatCard title="کارکنان غیرفعال" value={stats.inactive ?? 0} icon={FaUserTimes} color="yellow" />
                 </StatsGrid>
 
                     <AdvancedFilter
@@ -332,10 +336,10 @@ export default function StaffIndex({ staff, company }) {
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                                {member.last_login_at ? new Date(member.last_login_at).toLocaleDateString('fa-IR') : 'هرگز'}
+                                                {member.last_login_at ? formatDate(member.last_login_at) : 'هرگز'}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                                {new Date(member.created_at).toLocaleDateString('fa-IR')}
+                                                {formatDate(member.created_at)}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                                 <div className="flex items-center space-x-2 space-x-reverse">
@@ -386,6 +390,7 @@ export default function StaffIndex({ staff, company }) {
                             </div>
                         )}
                     </div>
+                    <ModernPagination links={paginationLinks(staff)} meta={paginationMeta(staff)} />
             </ListPage>
 
             {/* Portal Dropdown */}
@@ -507,19 +512,19 @@ export default function StaffIndex({ staff, company }) {
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">آخرین ورود</label>
                                 <p className="text-gray-900">
-                                    {selectedStaff.last_login_at ? new Date(selectedStaff.last_login_at).toLocaleDateString('fa-IR') : 'هرگز'}
+                                    {selectedStaff.last_login_at ? formatDate(selectedStaff.last_login_at) : 'هرگز'}
                                 </p>
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">تاریخ ایجاد</label>
                                 <p className="text-gray-900">
-                                    {new Date(selectedStaff.created_at).toLocaleDateString('fa-IR')}
+                                    {formatDate(selectedStaff.created_at)}
                                 </p>
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">تاریخ به‌روزرسانی</label>
                                 <p className="text-gray-900">
-                                    {new Date(selectedStaff.updated_at).toLocaleDateString('fa-IR')}
+                                    {formatDate(selectedStaff.updated_at)}
                                 </p>
                             </div>
                         </div>

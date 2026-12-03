@@ -7,6 +7,7 @@ import { SlSupport } from "react-icons/sl";
 import { FaMoneyBillTransfer } from "react-icons/fa6";
 import { HiOutlineClipboardDocumentList } from "react-icons/hi2";
 import AppTopBar, { APP_HEADER_HEIGHT_CLASS } from "@/Components/AppTopBar";
+import NavigatingContent from "@/Components/NavigatingContent";
 
 export default function AdminLayout({ children, title = "پنل مدیریت" }) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -137,6 +138,7 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
                 { name: "مدیریت کاربران", href: "/admin/users" },
                 { name: "نقش‌های سیستم", href: "/admin/roles" },
                 { name: "گزارش فعالیت‌ها", href: "/admin/audit-logs" },
+                { name: "گزارش سیستم", href: "/admin/system-reports" },
                 { name: "ورود به عنوان آژانس", href: "/admin/impersonation" },
             ],
         },
@@ -458,7 +460,9 @@ export default function AdminLayout({ children, title = "پنل مدیریت" })
 
                     {/* Page Content */}
                     <main className="flex-1 p-6 pt-20">
-                        <div className="max-w-7xl mx-auto">{children}</div>
+                        <div className="max-w-7xl mx-auto">
+                            <NavigatingContent variant="list">{children}</NavigatingContent>
+                        </div>
                     </main>
                 </div>
 

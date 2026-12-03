@@ -6,7 +6,10 @@ import { useAlert, AlertContainer } from '@/Components/Alert';
 import BackButton from '@/Components/BackButton';
 import MultiSelect from '@/Components/ui/multi-select';
 
-export default function CreateVehicle({ vehicleTypes = [], drivers = [] }) {
+import { asList } from '@/Utils/pageList';
+
+export default function CreateVehicle({ vehicleTypes = [], drivers: driversProp = [] }) {
+    const drivers = asList(driversProp);
     const [currentStep, setCurrentStep] = useState(1);
     const [isProcessing, setIsProcessing] = useState(false);
     const [validationErrors, setValidationErrors] = useState({});

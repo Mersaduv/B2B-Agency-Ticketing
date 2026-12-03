@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import MainLayout from '@/Layouts/MainLayout';
-import { formatPrice, convertPersianToEnglishNumerals } from '@/Utils/formatters';
+import { formatPrice, convertPersianToEnglishNumerals, formatDate, formatTime } from '@/Utils/formatters';
 
 export default function BusRoute({ route, trips, companies, date }) {
     const [selectedCompany, setSelectedCompany] = useState('');
@@ -39,7 +39,7 @@ export default function BusRoute({ route, trips, companies, date }) {
                                     {route.origin} ← {route.destination}
                                 </h1>
                                 <p className="text-gray-600">
-                                    تاریخ سفر: {new Date(date).toLocaleDateString('fa-IR')}
+                                    تاریخ سفر: {formatDate(date)}
                                 </p>
                                 {route.distance_km && (
                                     <p className="text-sm text-gray-500">

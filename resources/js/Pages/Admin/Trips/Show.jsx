@@ -232,7 +232,7 @@ export default function AdminTripShow({ trip, stats }) {
                                                         <td className="px-4 py-3 font-medium text-gray-900">{booking.passenger_name}</td>
                                                         <td className="px-4 py-3 text-gray-600">{booking.passenger_phone || '—'}</td>
                                                         <td className="px-4 py-3 text-gray-600">{getSeatNumber(booking)}</td>
-                                                        <td className="px-4 py-3 text-gray-600">{formatCurrency(booking.final_amount || booking.total_amount)}</td>
+                                                        <td dir="rtl" className="px-4 py-3 text-right tabular-nums text-gray-900">{formatCurrency(booking.final_amount || booking.total_amount)}</td>
                                                         <td className="px-4 py-3">
                                                             <Badge variant={booking.status === 'confirmed' ? 'success' : booking.status === 'cancelled' ? 'danger' : 'warning'}>
                                                                 {BOOKING_STATUS_LABELS[booking.status] || booking.status}

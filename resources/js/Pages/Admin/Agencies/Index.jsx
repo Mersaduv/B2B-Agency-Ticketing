@@ -1,4 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -362,7 +363,7 @@ export default function AgenciesIndex({ agencies, filters, statusOptions, kycSta
                                                     </td>
                                                     <td className="px-6 py-5 border-l border-gray-100">
                                                         <div className="text-sm text-gray-600">
-                                                        {new Date(agency.created_at).toLocaleDateString('fa-IR')}
+                                                        {formatDate(agency.created_at)}
                                                         </div>
                                                     </td>
                                                     <td className="px-6 py-5">
@@ -588,7 +589,7 @@ export default function AgenciesIndex({ agencies, filters, statusOptions, kycSta
                                                 <div className="flex items-center justify-between">
                                                     <span className="text-sm font-medium text-gray-700">تاریخ ثبت:</span>
                                                     <span className="text-sm text-gray-600">
-                                                        {new Date(agency.created_at).toLocaleDateString('fa-IR')}
+                                                        {formatDate(agency.created_at)}
                                                     </span>
                                                 </div>
                                             </div>

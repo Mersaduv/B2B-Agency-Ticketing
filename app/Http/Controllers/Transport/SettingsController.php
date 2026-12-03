@@ -41,11 +41,24 @@ class SettingsController extends Controller
 
     public function notifications()
     {
-        return Inertia::render('Shared/ComingSoon', [
-            'title' => 'اعلان‌ها',
-            'description' => 'تنظیمات اعلان در فاز ۳ اضافه می‌شود.',
-            'panel' => 'transport',
-            'backHref' => '/transport',
+        return $this->passengerNotifications();
+    }
+
+    public function passengerNotifications()
+    {
+        return Inertia::render('Transport/Communications/Passengers', [
+            'templates' => [
+                ['id' => 'confirm', 'title' => 'تأیید بلیت', 'channel' => 'SMS', 'enabled' => false],
+                ['id' => 'cancel', 'title' => 'لغو بلیت', 'channel' => 'SMS', 'enabled' => false],
+                ['id' => 'reminder', 'title' => 'یادآوری حرکت', 'channel' => 'SMS', 'enabled' => false],
+            ],
+        ]);
+    }
+
+    public function advertising()
+    {
+        return Inertia::render('Transport/Marketing/Ads', [
+            'campaigns' => [],
         ]);
     }
 

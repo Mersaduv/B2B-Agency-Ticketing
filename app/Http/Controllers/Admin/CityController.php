@@ -18,7 +18,9 @@ class CityController extends Controller
      */
     public function index(Request $request): Response
     {
-        $query = City::query()->with('province');
+        $query = City::query()
+            ->with('province')
+            ->withCount(['originRoutes', 'destinationRoutes']);
 
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
@@ -45,8 +47,8 @@ class CityController extends Controller
                 'province_id' => $city->province_id,
                 'country' => $city->country,
                 'is_active' => (bool) $city->is_active,
-                'origin_routes_count' => $city->originRoutes()->count(),
-                'destination_routes_count' => $city->destinationRoutes()->count(),
+                'origin_routes_count' => (int) $city->origin_routes_count,
+                'destination_routes_count' => (int) $city->destination_routes_count,
                 'created_at' => optional($city->created_at)->format('Y-m-d H:i'),
                 'updated_at' => optional($city->updated_at)->format('Y-m-d H:i'),
             ];

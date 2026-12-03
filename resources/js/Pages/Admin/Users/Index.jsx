@@ -1,4 +1,5 @@
 import { Head, Link, useForm, router } from '@inertiajs/react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -468,7 +469,7 @@ export default function UsersIndex({ users, stats, agencies, roles }) {
                                                     </td>
                                                     <td className="px-6 py-5 border-l border-gray-100">
                                                         <div className="text-sm text-gray-600">
-                                                            {new Date(user.created_at).toLocaleDateString('fa-IR')}
+                                                            {formatDate(user.created_at)}
                                                         </div>
                                                     </td>
                                                     <td className="px-6 py-5">
@@ -715,7 +716,7 @@ export default function UsersIndex({ users, stats, agencies, roles }) {
                                                 <div className="flex items-center justify-between">
                                                     <span className="text-sm font-medium text-gray-700">تاریخ عضویت:</span>
                                                     <span className="text-sm text-gray-600">
-                                                        {new Date(user.created_at).toLocaleDateString('fa-IR')}
+                                                        {formatDate(user.created_at)}
                                                     </span>
                                                 </div>
                                             </div>

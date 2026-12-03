@@ -326,16 +326,7 @@ export default function EditRole({ role, permissions, permissionGroups, isSuperA
                     {/* Node Name */}
                     <div className="flex-1 mr-2">
                         <span className="text-sm font-medium text-gray-900">
-                            {searchTerm ? (
-                                <span dangerouslySetInnerHTML={{
-                                    __html: node.displayName.replace(
-                                        new RegExp(`(${searchTerm})`, 'gi'),
-                                        '<mark class="bg-yellow-200">$1</mark>'
-                                    )
-                                }} />
-                            ) : (
-                                node.displayName
-                            )}
+                            {node.displayName}
                         </span>
                         {hasPermissions && (
                             <span className="text-xs text-gray-500 mr-2">
@@ -378,16 +369,7 @@ export default function EditRole({ role, permissions, permissionGroups, isSuperA
                                 <FaFile className="w-3 h-3 text-gray-400 ml-2 cursor-pointer" />
                                 <div className="flex-1 mr-2">
                                     <div className="text-sm font-medium text-gray-900">
-                                        {searchTerm ? (
-                                            <span dangerouslySetInnerHTML={{
-                                                __html: permission.display_name.replace(
-                                                    new RegExp(`(${searchTerm})`, 'gi'),
-                                                    '<mark class="bg-yellow-200">$1</mark>'
-                                                )
-                                            }} />
-                                        ) : (
-                                            permission.display_name
-                                        )}
+                                        {permission.display_name}
                                     </div>
                                     {permission.description && (
                                         <div className="text-xs text-gray-500 mt-1">

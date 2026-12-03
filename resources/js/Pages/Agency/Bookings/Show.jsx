@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AgencyLayout from '@/Layouts/AgencyLayout';
 import ReusableModal from '@/Components/ReusableModal';
@@ -63,6 +63,7 @@ import BackButton from '@/Components/BackButton';
 
 export default function BookingShow({ booking, groupBookings = [] }) {
     const [loading, setLoading] = useState(false);
+    const actionInFlightRef = useRef(false);
     const [showConfirmModal, setShowConfirmModal] = useState(false);
     const [showCancelModal, setShowCancelModal] = useState(false);
     const [cancelReason, setCancelReason] = useState('');
@@ -86,6 +87,10 @@ export default function BookingShow({ booking, groupBookings = [] }) {
     );
 
     const handleConfirm = async () => {
+        if (actionInFlightRef.current || loading) {
+            return;
+        }
+        actionInFlightRef.current = true;
         setLoading(true);
         setShowConfirmModal(false);
 
@@ -122,6 +127,7 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                 { duration: 0 }
             );
         } finally {
+            actionInFlightRef.current = false;
             setLoading(false);
         }
     };
@@ -136,6 +142,10 @@ export default function BookingShow({ booking, groupBookings = [] }) {
             return;
         }
 
+        if (actionInFlightRef.current || loading) {
+            return;
+        }
+        actionInFlightRef.current = true;
         setLoading(true);
         setShowCancelModal(false);
 
@@ -176,6 +186,7 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                 { duration: 0 }
             );
         } finally {
+            actionInFlightRef.current = false;
             setLoading(false);
             setCancelReason('');
         }

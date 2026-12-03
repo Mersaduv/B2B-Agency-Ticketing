@@ -47,6 +47,7 @@ class CheckTransportVerification
         }
 
         $user = Auth::user();
+        $user->loadMissing(['roles', 'company']);
 
         if (! $user->isTransportUser()) {
             return $next($request);

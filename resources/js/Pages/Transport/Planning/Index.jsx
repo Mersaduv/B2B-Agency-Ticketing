@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import { Head, Link } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
@@ -19,7 +20,12 @@ import {
     Activity
 } from 'lucide-react';
 
+import { asList } from '@/Utils/pageList';
+
 export default function PlanningIndex({ stats, upcomingTrips, routePerformance }) {
+    const upcomingItems = asList(upcomingTrips);
+    const performanceItems = asList(routePerformance);
+
     return (
         <TransportOperatorLayout title="برنامه‌ریزی و تحلیل">
             <Head title="برنامه‌ریزی و تحلیل" />
@@ -261,7 +267,7 @@ export default function PlanningIndex({ stats, upcomingTrips, routePerformance }
                 </div>
 
                 {/* Upcoming Trips */}
-                {upcomingTrips && upcomingTrips.length > 0 && (
+                {upcomingItems.length > 0 && (
                     <Card>
                         <CardHeader>
                             <div className="flex items-center justify-between">
@@ -278,7 +284,7 @@ export default function PlanningIndex({ stats, upcomingTrips, routePerformance }
                         </CardHeader>
                         <CardContent>
                             <div className="space-y-4">
-                                {upcomingTrips.slice(0, 5).map((trip) => (
+                                {upcomingItems.slice(0, 5).map((trip) => (
                                     <div key={trip.id} className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50">
                                         <div className="flex items-center space-x-4">
                                             <div className="flex items-center space-x-2">
@@ -288,7 +294,7 @@ export default function PlanningIndex({ stats, upcomingTrips, routePerformance }
                                                         {trip.route?.origin || trip.route?.origin_city?.name} ← {trip.route?.destination || trip.route?.destination_city?.name}
                                                     </p>
                                                     <p className="text-sm text-gray-600">
-                                                        {new Date(trip.departure_date).toLocaleDateString('fa-IR')} - {trip.departure_time}
+                                                        {formatDate(trip.departure_date)} - {formatTime(trip.departure_time)}
                                                     </p>
                                                 </div>
                                             </div>
@@ -324,7 +330,7 @@ export default function PlanningIndex({ stats, upcomingTrips, routePerformance }
                 )}
 
                 {/* Route Performance */}
-                {routePerformance && routePerformance.length > 0 && (
+                {performanceItems.length > 0 && (
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center">
@@ -334,7 +340,7 @@ export default function PlanningIndex({ stats, upcomingTrips, routePerformance }
                         </CardHeader>
                         <CardContent>
                             <div className="space-y-4">
-                                {routePerformance.map((route, index) => (
+                                {performanceItems.map((route, index) => (
                                     <div key={route.id} className="flex items-center justify-between p-4 border rounded-lg">
                                         <div className="flex items-center space-x-4">
                                             <div className="flex items-center justify-center w-8 h-8 bg-blue-100 text-blue-600 rounded-full font-bold">

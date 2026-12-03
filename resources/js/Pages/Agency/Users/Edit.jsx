@@ -1,4 +1,5 @@
 import { Head, useForm, Link } from '@inertiajs/react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import AgencyLayout from '@/Layouts/AgencyLayout';
 import BackButton from '@/Components/BackButton';
 import { useState } from 'react';
@@ -207,19 +208,19 @@ export default function EditUser({ user, agency }) {
                                     <div>
                                         <label className="block text-sm font-medium text-blue-700 mb-1">تاریخ ایجاد</label>
                                         <p className="text-blue-900">
-                                            {new Date(user.created_at).toLocaleDateString('fa-IR')}
+                                            {formatDate(user.created_at)}
                                         </p>
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-blue-700 mb-1">آخرین به‌روزرسانی</label>
                                         <p className="text-blue-900">
-                                            {new Date(user.updated_at).toLocaleDateString('fa-IR')}
+                                            {formatDate(user.updated_at)}
                                         </p>
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-blue-700 mb-1">آخرین ورود</label>
                                         <p className="text-blue-900">
-                                            {user.last_login_at ? new Date(user.last_login_at).toLocaleDateString('fa-IR') : 'هرگز'}
+                                            {user.last_login_at ? formatDate(user.last_login_at) : 'هرگز'}
                                         </p>
                                     </div>
                                     <div>

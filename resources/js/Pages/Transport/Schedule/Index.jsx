@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import { Head, Link, router } from '@inertiajs/react';
 import TransportOperatorLayout from '@/Layouts/TransportOperatorLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
@@ -28,6 +29,7 @@ import {
     Pause
 } from 'lucide-react';
 import { FaCog, FaCalendarAlt } from 'react-icons/fa';
+import JalaliDateInput from '@/Components/JalaliDateInput';
 
 export default function ScheduleIndex({ trips, stats, filters }) {
     const [searchTerm, setSearchTerm] = useState('');
@@ -105,10 +107,6 @@ export default function ScheduleIndex({ trips, stats, filters }) {
         }
     };
 
-    const formatDate = (dateString) => {
-        return new Date(dateString).toLocaleDateString('fa-IR');
-    };
-
     const formatTime = (timeString) => {
         return timeString;
     };
@@ -160,12 +158,7 @@ export default function ScheduleIndex({ trips, stats, filters }) {
                     <div className="space-y-1.5">
                         <label className="block text-xs font-medium text-gray-600">تاریخ</label>
                         <div className="relative">
-                            <input
-                                type="date"
-                                value={dateFilter}
-                                onChange={(e) => setDateFilter(e.target.value)}
-                                className="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400"
-                            />
+                            <JalaliDateInput value={dateFilter} onChange={setDateFilter} inputClass="w-full pr-4 pl-10 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-white hover:border-gray-400" />
                             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                 <FaCalendarAlt className="h-3.5 w-3.5 text-gray-400" />
                             </div>

@@ -89,15 +89,7 @@ class CleanupDuplicateTrips extends Command
                 } else {
                     try {
                         DB::transaction(function () use ($trip) {
-                            // Delete related records
-                            $trip->manifests()->delete();
-                            $trip->bookingHolds()->delete();
-                            $trip->bookings()->delete();
-                            $trip->tripSeats()->delete();
-                            $trip->seats()->delete();
-
-                            // Delete the trip
-                            $trip->delete();
+                            \App\Support\TripCascadeDeleter::delete($trip);
                         });
 
                         $this->info("   ✅ Deleted trip_id: {$trip->id}");

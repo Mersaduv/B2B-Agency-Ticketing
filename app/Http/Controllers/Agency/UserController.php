@@ -13,7 +13,7 @@ use Inertia\Inertia;
 
 class UserController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $user = Auth::user();
         $agency = $user->agency;
@@ -24,46 +24,68 @@ class UserController extends Controller
             ]);
         }
 
-        // Get all users belonging to this agency
-        $users = User::where('agency_id', $agency->id)
-            ->where('id', '!=', $user->id) // Exclude current user
-            ->with(['roles'])
-            ->orderBy('created_at', 'desc')
-            ->get()
-            ->map(function ($user) {
+        $query = User::where('agency_id', $agency->id)
+            ->where('id', '!=', $user->id)
+            ->with(['roles:id,display_name']);
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('fullname', 'like', "%{$search}%")
+                    ->orWhere('username', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
+            });
+        }
+
+        $users = $query
+            ->orderByDesc('created_at')
+            ->paginate(\App\Support\PageLoadPolicy::LIST_PAGE_SIZE)
+            ->withQueryString()
+            ->through(function ($member) {
                 return [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'fullname' => $user->fullname,
-                    'username' => $user->username,
-                    'email' => $user->email,
-                    'role' => $user->role, // Keep old role for backward compatibility
-                    'status' => $user->status,
-                    'last_login_at' => $user->last_login_at,
-                    'created_at' => $user->created_at,
-                    'updated_at' => $user->updated_at,
-                    'roles' => $user->roles->map(function ($role) {
-                        return [
-                            'id' => $role->id,
-                            'name' => $role->name,
-                            'display_name' => $role->display_name,
-                        ];
-                    }),
-                    'effective_role' => $user->getEffectiveRole(),
-                    'role_display_name' => $user->getRoleDisplayName(),
+                    'id' => $member->id,
+                    'name' => $member->name,
+                    'fullname' => $member->fullname,
+                    'username' => $member->username,
+                    'email' => $member->email,
+                    'role' => $member->role,
+                    'status' => $member->status,
+                    'last_login_at' => $member->last_login_at,
+                    'created_at' => $member->created_at,
+                    'updated_at' => $member->updated_at,
+                    'roles' => $member->roles->map(fn ($role) => [
+                        'id' => $role->id,
+                        'display_name' => $role->display_name,
+                    ]),
+                    'effective_role' => $member->getEffectiveRole(),
+                    'role_display_name' => $member->getRoleDisplayName(),
                 ];
             });
 
-        // Get available roles for the form
         $availableRoles = Role::active()
-            ->whereIn('name', ['agency_manager', 'agency_agent', 'agency_counter'])
+            ->where(function ($q) {
+                $q->whereIn('display_name', [
+                    'agency_manager',
+                    'agency_agent',
+                    'agency_counter',
+                    'مدیر آژانس',
+                    'کارمند آژانس',
+                    'صندوق‌دار',
+                    'ایجنت آژانس',
+                ]);
+            })
             ->orderBy('created_at', 'desc')
-            ->get();
+            ->get(['id', 'display_name']);
+
+        if ($availableRoles->isEmpty()) {
+            $availableRoles = Role::active()->orderBy('created_at', 'desc')->limit(20)->get(['id', 'display_name']);
+        }
 
         return Inertia::render('Agency/Users/Index', [
             'users' => $users,
-            'agency' => $agency,
+            'agency' => $agency->only(['id', 'name']),
             'availableRoles' => $availableRoles,
+            'filters' => $request->only(['search']),
         ]);
     }
 
@@ -107,7 +129,7 @@ class UserController extends Controller
             'email' => 'required|string|email|max:255|unique:users,email',
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             'role' => 'required|string|in:agency_manager,agency_agent,agency_counter',
-            'role_id' => 'nullable|exists:roles,id',
+            'role_id' => 'prohibited',
             'status' => 'required|string|in:active,inactive,suspended',
         ], [
             'fullname.required' => 'نام کامل الزامی است',
@@ -129,18 +151,21 @@ class UserController extends Controller
             'fullname' => $request->fullname,
             'username' => $request->username,
             'email' => $request->email,
-            'password' => Hash::make($request->password),
+            'password' => $request->password, // hashed cast on User model
             'agency_id' => $agency->id,
             'role' => $request->role,
             'status' => $request->status,
         ]);
 
-        // Assign role if provided
-        if ($request->has('role_id') && $request->role_id) {
-            $role = Role::find($request->role_id);
-            if ($role) {
-                $newUser->assignRole($role);
-            }
+        $agencyRole = Role::query()
+            ->where('name', $request->role)
+            ->where(function ($q) {
+                $q->where('scope', 'agency')->orWhereNull('scope');
+            })
+            ->first();
+
+        if ($agencyRole) {
+            $newUser->assignRole($agencyRole);
         }
 
         return redirect()->route('agency.users.index')
@@ -218,9 +243,9 @@ class UserController extends Controller
             'status' => $request->status,
         ];
 
-        // Only update password if provided
+        // Only update password if provided (User model hashed cast)
         if ($request->filled('password')) {
-            $updateData['password'] = Hash::make($request->password);
+            $updateData['password'] = $request->password;
         }
 
         $user->update($updateData);
@@ -252,7 +277,12 @@ class UserController extends Controller
                 ->withErrors(['message' => 'نمی‌توانید خودتان را حذف کنید']);
         }
 
-        $user->delete();
+        try {
+            $user->delete();
+        } catch (\Throwable $e) {
+            return redirect()->route('agency.users.index')
+                ->withErrors(['message' => 'حذف کاربر به دلیل وابستگی‌های دیتابیس امکان‌پذیر نیست.']);
+        }
 
         return redirect()->route('agency.users.index')
             ->with('success', 'کاربر با موفقیت حذف شد.');

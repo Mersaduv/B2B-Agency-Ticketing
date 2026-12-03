@@ -291,15 +291,29 @@ class AgencyManagementController extends Controller
 
     public function destroy(Agency $agency)
     {
-        // Check if agency has any users
         if ($agency->users()->count() > 0) {
             return redirect()->back()->withErrors([
-                'message' => 'نمی‌توان آژانسی که دارای کاربر است را حذف کرد. ابتدا کاربران آژانس را حذف کنید.'
+                'message' => 'نمی‌توان آژانسی که دارای کاربر است را حذف کرد. ابتدا کاربران آژانس را حذف کنید.',
             ]);
         }
 
-        // Check if agency has any bookings or transactions
-        // You can add more checks here based on your business logic
+        if ($agency->bookings()->exists()) {
+            return redirect()->back()->withErrors([
+                'message' => 'نمی‌توان آژانسی که بلیت دارد را حذف کرد (حفظ یکپارچگی مالی/فروش).',
+            ]);
+        }
+
+        if ($agency->walletTransactions()->exists()) {
+            return redirect()->back()->withErrors([
+                'message' => 'نمی‌توان آژانسی که تراکنش کیف‌پول دارد را حذف کرد.',
+            ]);
+        }
+
+        if ($agency->topupRequests()->exists()) {
+            return redirect()->back()->withErrors([
+                'message' => 'نمی‌توان آژانسی که درخواست شارژ دارد را حذف کرد.',
+            ]);
+        }
 
         $agencyName = $agency->name;
         $agency->delete();

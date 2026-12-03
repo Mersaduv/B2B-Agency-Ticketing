@@ -22,6 +22,8 @@ export const TICKET_CATEGORY_LABELS = {
     general: 'عمومی',
     booking: 'رزرو و بلیت',
     wallet: 'کیف پول',
+    settlement: 'تسویه',
+    inventory: 'موجودی',
     technical: 'فنی',
     other: 'سایر',
 };

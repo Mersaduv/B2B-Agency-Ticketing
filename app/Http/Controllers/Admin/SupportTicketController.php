@@ -20,7 +20,13 @@ class SupportTicketController extends Controller
         $search = trim($request->string('search')->toString());
 
         $query = SupportTicket::query()
-            ->with(['user:id,fullname,username,email,agency_id,company_id', 'user.agency:id,name'])
+            ->with([
+                'user:id,name,username,email,agency_id,company_id',
+                'user.agency:id,name',
+                'company:id,name',
+                'agency:id,name',
+                'booking:id,pnr_code',
+            ])
             ->withCount('messages')
             ->latest('updated_at');
 
@@ -41,7 +47,7 @@ class SupportTicketController extends Controller
                 $q->where('subject', 'like', "%{$search}%")
                     ->orWhere('ticket_number', 'like', "%{$search}%")
                     ->orWhereHas('user', function ($userQuery) use ($search) {
-                        $userQuery->where('fullname', 'like', "%{$search}%")
+                        $userQuery->where('name', 'like', "%{$search}%")
                             ->orWhere('username', 'like', "%{$search}%")
                             ->orWhere('email', 'like', "%{$search}%");
                     });
@@ -71,10 +77,13 @@ class SupportTicketController extends Controller
     public function show(SupportTicket $ticket)
     {
         $ticket->load([
-            'messages.user:id,fullname,username,role',
-            'user:id,fullname,username,email,phone_number,agency_id,company_id',
+            'messages.user:id,name,username,role',
+            'user:id,name,username,email,phone_number,agency_id,company_id',
             'user.agency:id,name,city',
             'user.company:id,name,city',
+            'company:id,name',
+            'agency:id,name',
+            'booking:id,pnr_code,passenger_name,status',
         ]);
 
         return Inertia::render('Admin/Support/Show', [

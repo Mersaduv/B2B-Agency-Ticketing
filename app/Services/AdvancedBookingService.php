@@ -16,6 +16,10 @@ use Illuminate\Support\Str;
 
 class AdvancedBookingService
 {
+    public function __construct(private OperationLogger $operationLogger)
+    {
+    }
+
     /**
      * Hold صندلی
      */
@@ -28,6 +32,7 @@ class AdvancedBookingService
             }
         }
 
+        return $this->operationLogger->run('AdvancedBookingService', 'holdSeat', function () use ($tripId, $seatNo, $agencyId, $ttlSeconds, $idempotencyKey) {
         return DB::transaction(function () use ($tripId, $seatNo, $agencyId, $ttlSeconds, $idempotencyKey) {
             $tripSeat = TripSeat::where('trip_id', $tripId)
                 ->where('seat_no', $seatNo)
@@ -63,6 +68,12 @@ class AdvancedBookingService
 
             return $result;
         });
+        }, [
+            'agency_id' => $agencyId,
+            'entity_type' => 'trip',
+            'entity_id' => $tripId,
+            'request_meta' => ['seat_no' => $seatNo, 'ttl' => $ttlSeconds],
+        ]);
     }
 
     /**
@@ -80,6 +91,7 @@ class AdvancedBookingService
             }
         }
 
+        return $this->operationLogger->run('AdvancedBookingService', 'createBooking', function () use ($data, $idempotencyKey) {
         return DB::transaction(function () use ($data, $idempotencyKey) {
             // Lock کردن آژانس برای بررسی موجودی
             $agency = Agency::lockForUpdate()->findOrFail($data['agency_id']);
@@ -152,6 +164,15 @@ class AdvancedBookingService
 
             return $booking->load(['passengers', 'trip', 'agency']);
         });
+        }, [
+            'agency_id' => $data['agency_id'] ?? null,
+            'entity_type' => 'booking',
+            'request_meta' => [
+                'trip_id' => $data['trip_id'] ?? null,
+                'payment_method' => $data['payment_method'] ?? null,
+                'passenger_count' => count($data['passengers'] ?? []),
+            ],
+        ]);
     }
 
     /**
@@ -259,27 +280,33 @@ class AdvancedBookingService
      */
     public function cancelBooking($bookingId, $reason = null)
     {
-        return DB::transaction(function () use ($bookingId, $reason) {
-            $booking = Booking::lockForUpdate()->findOrFail($bookingId);
+        return $this->operationLogger->run('AdvancedBookingService', 'cancelBooking', function () use ($bookingId, $reason) {
+            return DB::transaction(function () use ($bookingId, $reason) {
+                $booking = Booking::lockForUpdate()->findOrFail($bookingId);
 
-            if (!$booking->canBeCancelled()) {
-                throw new \Exception('رزرو قابل لغو نیست');
-            }
+                if (!$booking->canBeCancelled()) {
+                    throw new \Exception('رزرو قابل لغو نیست');
+                }
 
-            // آزاد کردن صندلی‌ها
-            $booking->tripSeats()->update([
-                'status' => 'free',
-                'booking_id' => null,
-                'hold_token' => null,
-                'hold_expires_at' => null,
-                'held_by_agency_id' => null
-            ]);
+                // آزاد کردن صندلی‌ها
+                $booking->tripSeats()->update([
+                    'status' => 'free',
+                    'booking_id' => null,
+                    'hold_token' => null,
+                    'hold_expires_at' => null,
+                    'held_by_agency_id' => null
+                ]);
 
-            // لغو رزرو
-            $booking->cancel($reason);
+                // لغو رزرو
+                $booking->cancel($reason);
 
-            return $booking;
-        });
+                return $booking;
+            });
+        }, [
+            'entity_type' => 'booking',
+            'entity_id' => $bookingId,
+            'request_meta' => ['reason' => $reason],
+        ]);
     }
 
     /**
@@ -287,6 +314,7 @@ class AdvancedBookingService
      */
     public function refundBooking($bookingId, $amount = null, $reason = null)
     {
+        return $this->operationLogger->run('AdvancedBookingService', 'refundBooking', function () use ($bookingId, $amount, $reason) {
         return DB::transaction(function () use ($bookingId, $amount, $reason) {
             $booking = Booking::lockForUpdate()->findOrFail($bookingId);
 
@@ -321,6 +349,12 @@ class AdvancedBookingService
 
             return $booking;
         });
+        }, [
+            'entity_type' => 'booking',
+            'entity_id' => $bookingId,
+            'request_meta' => ['amount' => $amount, 'reason' => $reason],
+            'side_effects' => ['refund_amount' => $amount],
+        ]);
     }
 
     /**

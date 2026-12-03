@@ -29,6 +29,7 @@ import {
     Inbox,
 } from 'lucide-react';
 import { useState } from 'react';
+import TableRowActions, { RowAction } from '@/Components/TableRowActions';
 
 const statusVariant = {
     open: 'warning',
@@ -140,14 +141,15 @@ export default function SupportIndex({ tickets, stats = {}, filters = {} }) {
                                             <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
                                                 {formatDateTime(ticket.updated_at)}
                                             </td>
-                                            <td className="px-4 py-3">
-                                                <Link
-                                                    href={route('agency.support.show', ticket.id)}
-                                                    className="inline-flex items-center gap-1 text-sky-600 hover:text-sky-700 font-medium"
-                                                >
-                                                    <Eye className="w-4 h-4" />
-                                                    مشاهده
-                                                </Link>
+                                            <td className="px-4 py-3 whitespace-nowrap">
+                                                <TableRowActions>
+                                                    <RowAction
+                                                        href={route('agency.support.show', ticket.id)}
+                                                        icon={Eye}
+                                                        label="مشاهده"
+                                                        variant="primary"
+                                                    />
+                                                </TableRowActions>
                                             </td>
                                         </tr>
                                     ))}

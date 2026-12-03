@@ -11,11 +11,14 @@ import ListPageHeader from '@/Components/ListPageHeader';
 import StatsGrid from '@/Components/StatsGrid';
 import StatCard from '@/Components/StatCard';
 import PageActionButton from '@/Components/PageActionButton';
-import { formatDate } from '@/Utils/formatters';
+import ModernPagination from '@/Components/ModernPagination';
+import { formatDate, formatTime } from '@/Utils/formatters';
+import { asList, paginationLinks, paginationMeta } from '@/Utils/pageList';
 
-export default function FleetDrivers({ drivers, flash }) {
-    const [searchTerm, setSearchTerm] = useState('');
-    const [statusFilter, setStatusFilter] = useState('all');
+export default function FleetDrivers({ drivers = { data: [] }, flash, filters = {}, stats = {} }) {
+    const driverItems = asList(drivers);
+    const [searchTerm, setSearchTerm] = useState(filters.search || '');
+    const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
     const [experienceFilter, setExperienceFilter] = useState('all');
     const [openDropdown, setOpenDropdown] = useState(null);
     const [dropdownDirection, setDropdownDirection] = useState('down');
@@ -27,8 +30,8 @@ export default function FleetDrivers({ drivers, flash }) {
 
     const { delete: destroy } = useForm();
 
-    // Filter drivers based on search and filters
-    const filteredDrivers = drivers.filter(driver => {
+    // Filter current page (server paginated)
+    const filteredDrivers = driverItems.filter(driver => {
         const matchesSearch = driver.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             driver.phone?.includes(searchTerm) ||
                             driver.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -205,10 +208,10 @@ export default function FleetDrivers({ drivers, flash }) {
                 />
 
                 <StatsGrid>
-                    <StatCard title="کل رانندگان" value={drivers?.length || 0} icon={FaUser} color="blue" />
-                    <StatCard title="رانندگان فعال" value={drivers?.filter(d => d.status === 'active').length || 0} icon={FaCheckCircle} color="green" />
-                    <StatCard title="رانندگان غیرفعال" value={drivers?.filter(d => d.status === 'inactive').length || 0} icon={FaExclamationTriangle} color="red" />
-                    <StatCard title="رانندگان با تجربه بالا" value={drivers?.filter(d => d.experience_years >= 5).length || 0} icon={FaGraduationCap} color="purple" />
+                    <StatCard title="کل رانندگان" value={stats.total ?? drivers?.total ?? driverItems.length} icon={FaUser} color="blue" />
+                    <StatCard title="رانندگان فعال" value={stats.active ?? 0} icon={FaCheckCircle} color="green" />
+                    <StatCard title="رانندگان غیرفعال" value={Math.max(0, (stats.total ?? 0) - (stats.active ?? 0))} icon={FaExclamationTriangle} color="red" />
+                    <StatCard title="رانندگان با تجربه بالا" value={driverItems.filter(d => d.experience_years >= 5).length || 0} icon={FaGraduationCap} color="purple" />
                 </StatsGrid>
 
                     <AdvancedFilter
@@ -447,6 +450,7 @@ export default function FleetDrivers({ drivers, flash }) {
                             </div>
                         )}
                     </div>
+                    <ModernPagination links={paginationLinks(drivers)} meta={paginationMeta(drivers)} />
             </ListPage>
 
             {/* Delete Confirmation Modal */}
@@ -557,7 +561,7 @@ export default function FleetDrivers({ drivers, flash }) {
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">تاریخ عضویت</label>
                                 <p className="text-gray-900">
-                                    {new Date(selectedDriver.created_at).toLocaleDateString('fa-IR')}
+                                    {formatDate(selectedDriver.created_at)}
                                 </p>
                             </div>
                         </div>

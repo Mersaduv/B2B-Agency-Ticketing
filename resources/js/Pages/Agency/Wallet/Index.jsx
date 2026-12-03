@@ -210,7 +210,7 @@ export default function WalletIndex({
                                                             </span>
                                                         </div>
                                                     </td>
-                                                    <td className="px-4 py-3 font-semibold text-gray-900 tabular-nums whitespace-nowrap">
+                                                    <td dir="rtl" className="px-4 py-3 font-semibold text-gray-900 tabular-nums whitespace-nowrap text-right">
                                                         {tx.type === 'credit' ? '+' : '−'}
                                                         {formatCurrency(tx.amount)}
                                                     </td>
@@ -267,7 +267,7 @@ export default function WalletIndex({
                                                             #{request.id}
                                                         </Link>
                                                     </td>
-                                                    <td className="px-4 py-3 font-semibold text-gray-900 tabular-nums whitespace-nowrap">
+                                                    <td dir="rtl" className="px-4 py-3 font-semibold text-gray-900 tabular-nums whitespace-nowrap text-right">
                                                         {formatCurrency(request.amount)}
                                                     </td>
                                                     <td className="px-4 py-3">

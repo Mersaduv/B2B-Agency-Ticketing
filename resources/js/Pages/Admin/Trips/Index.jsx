@@ -24,6 +24,7 @@ import {
     TrendingUp,
 } from 'lucide-react';
 import { formatCurrency, formatDate, formatNumber } from '@/Utils/formatters';
+import JalaliDateInput from '@/Components/JalaliDateInput';
 
 const STATUS_LABELS = {
     active: 'فعال',
@@ -168,21 +169,11 @@ export default function AdminTripsIndex({ trips, stats, companies, routes, filte
                     />
                     <div className="space-y-1.5">
                         <label className="block text-xs font-medium text-gray-600">از تاریخ</label>
-                        <input
-                            type="date"
-                            value={dateFrom}
-                            onChange={(e) => setDateFrom(e.target.value)}
-                            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        />
+                        <JalaliDateInput value={dateFrom} onChange={setDateFrom} inputClass="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
                     </div>
                     <div className="space-y-1.5">
                         <label className="block text-xs font-medium text-gray-600">تا تاریخ</label>
-                        <input
-                            type="date"
-                            value={dateTo}
-                            onChange={(e) => setDateTo(e.target.value)}
-                            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        />
+                        <JalaliDateInput value={dateTo} onChange={setDateTo} inputClass="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
                     </div>
                 </AdvancedFilter>
 

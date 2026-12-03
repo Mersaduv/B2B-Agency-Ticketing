@@ -124,6 +124,11 @@ class Booking extends Model
         return $this->belongsTo(Agency::class);
     }
 
+    public function settlementRun(): BelongsTo
+    {
+        return $this->belongsTo(SettlementRun::class);
+    }
+
     public function operator(): BelongsTo
     {
         return $this->belongsTo(Company::class, 'operator_id');
@@ -186,7 +191,26 @@ class Booking extends Model
 
     public function canBeCancelled(): bool
     {
-        return in_array($this->status, ['pending', 'confirmed']) && !$this->isExpired();
+        if (! in_array($this->status, ['pending', 'confirmed'], true)) {
+            return false;
+        }
+
+        $this->loadMissing('trip');
+        $trip = $this->trip;
+        if (! $trip) {
+            return true;
+        }
+
+        // Pending unpaid tickets can always be voided by the agency.
+        if ($this->status === 'pending' && $this->payment_status !== 'completed') {
+            return true;
+        }
+
+        if ($trip->allow_cancellation === false) {
+            return false;
+        }
+
+        return true;
     }
 
     public function canBeConfirmed(): bool
@@ -300,14 +324,23 @@ class Booking extends Model
         ]);
     }
 
+    public function isPaymentCompleted(): bool
+    {
+        return $this->payment_status === 'completed';
+    }
+
     public function cancel(string $reason = null, float $fee = 0): void
     {
+        $refundAmount = $this->isPaymentCompleted()
+            ? max(0, (float) $this->final_amount - $fee)
+            : 0;
+
         $this->update([
             'status' => 'cancelled',
             'cancelled_at' => now(),
             'cancellation_reason' => $reason,
-            'cancellation_fee' => $fee,
-            'refund_amount' => $this->final_amount - $fee,
+            'cancellation_fee' => $this->isPaymentCompleted() ? $fee : 0,
+            'refund_amount' => $refundAmount,
         ]);
     }
 

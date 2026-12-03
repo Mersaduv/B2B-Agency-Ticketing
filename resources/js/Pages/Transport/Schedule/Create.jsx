@@ -8,6 +8,7 @@ import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import BackButton from '@/Components/BackButton';
+import JalaliDateInput from '@/Components/JalaliDateInput';
 import {
     Route,
     Bus,
@@ -20,7 +21,12 @@ import {
     AlertCircle
 } from 'lucide-react';
 
-export default function CreateSchedule({ routes, vehicles, drivers }) {
+import { asList } from '@/Utils/pageList';
+
+export default function CreateSchedule({ routes: routesProp, vehicles: vehiclesProp, drivers: driversProp }) {
+    const routes = asList(routesProp);
+    const vehicles = asList(vehiclesProp);
+    const drivers = asList(driversProp);
     const { data, setData, post, processing, errors } = useForm({
         route_id: '',
         vehicle_id: '',
@@ -141,7 +147,7 @@ export default function CreateSchedule({ routes, vehicles, drivers }) {
                                         <SelectContent>
                                             {vehicles.map((vehicle) => (
                                                 <SelectItem key={vehicle.id} value={vehicle.id.toString()}>
-                                                    {vehicle.name} - {vehicle.plate_number}
+                                                    {vehicle.name || vehicle.bus_type} - {vehicle.bus_number || vehicle.plate_number}
                                                     {vehicle.capacity && ` (${vehicle.capacity} صندلی)`}
                                                 </SelectItem>
                                             ))}
@@ -156,7 +162,7 @@ export default function CreateSchedule({ routes, vehicles, drivers }) {
                                     <div className="p-3 bg-green-50 rounded-lg">
                                         <p className="font-medium text-green-900">{selectedVehicle.name}</p>
                                         <p className="text-sm text-green-700">
-                                            {selectedVehicle.plate_number} - {selectedVehicle.capacity} صندلی
+                                            {selectedVehicle.bus_number || selectedVehicle.plate_number} - {selectedVehicle.capacity || selectedVehicle.seat_capacity} صندلی
                                         </p>
                                     </div>
                                 )}
@@ -212,13 +218,13 @@ export default function CreateSchedule({ routes, vehicles, drivers }) {
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                 <div className="space-y-2">
                                     <Label htmlFor="departure_date">تاریخ حرکت *</Label>
-                                    <Input
+                                    <JalaliDateInput
                                         id="departure_date"
-                                        type="date"
                                         value={data.departure_date}
-                                        onChange={(e) => setData('departure_date', e.target.value)}
-                                        min={new Date().toISOString().split('T')[0]}
-                                        className={errors.departure_date ? 'border-red-500' : ''}
+                                        onChange={(v) => setData('departure_date', v)}
+                                        minDate={new Date().toISOString().split('T')[0]}
+                                        placeholder="تاریخ حرکت"
+                                        inputClass={`w-full h-10 rounded-lg border px-3 text-sm ${errors.departure_date ? 'border-red-500' : 'border-gray-300'}`}
                                     />
                                     {errors.departure_date && (
                                         <p className="text-sm text-red-600">{errors.departure_date}</p>

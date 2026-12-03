@@ -10,6 +10,7 @@ use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\Cache;
 
 class User extends Authenticatable
 {
@@ -78,9 +79,18 @@ class User extends Authenticatable
         return $this->status === 'active';
     }
 
+    /**
+     * Whether the user may enter the agency panel at all.
+     * Pending KYC is allowed (restricted by CheckAgencyVerification).
+     * Rejected/suspended agencies are blocked.
+     */
     public function canAccessAgency(): bool
     {
-        return $this->isAgencyUser() && $this->agency && $this->agency->isApproved();
+        if (! $this->isAgencyUser() || ! $this->agency) {
+            return false;
+        }
+
+        return ! in_array($this->agency->status, ['rejected', 'suspended'], true);
     }
 
     public function updateLastLogin(): void
@@ -119,6 +129,10 @@ class User extends Authenticatable
      */
     public function hasRole(string $roleDisplayName): bool
     {
+        if ($this->relationLoaded('roles')) {
+            return $this->roles->contains('display_name', $roleDisplayName);
+        }
+
         return $this->roles()->where('display_name', $roleDisplayName)->exists();
     }
 
@@ -127,6 +141,10 @@ class User extends Authenticatable
      */
     public function hasAnyRole(array $roleDisplayNames): bool
     {
+        if ($this->relationLoaded('roles')) {
+            return $this->roles->whereIn('display_name', $roleDisplayNames)->isNotEmpty();
+        }
+
         return $this->roles()->whereIn('display_name', $roleDisplayNames)->exists();
     }
 
@@ -137,6 +155,14 @@ class User extends Authenticatable
     {
         if ($this->isSuperAdmin()) {
             return true;
+        }
+
+        if ($this->relationLoaded('roles')) {
+            $this->ensureRolePermissionsLoaded();
+
+            return $this->roles->contains(
+                fn ($role) => $role->permissions->contains('name', $permissionName)
+            );
         }
 
         return $this->roles()->whereHas('permissions', fn ($query) => $query->where('name', $permissionName))->exists();
@@ -151,6 +177,14 @@ class User extends Authenticatable
             return true;
         }
 
+        if ($this->relationLoaded('roles')) {
+            $this->ensureRolePermissionsLoaded();
+
+            return $this->roles->contains(
+                fn ($role) => $role->permissions->whereIn('name', $permissionNames)->isNotEmpty()
+            );
+        }
+
         return $this->roles()->whereHas('permissions', fn ($query) => $query->whereIn('name', $permissionNames))->exists();
     }
 
@@ -161,6 +195,7 @@ class User extends Authenticatable
     {
         if (!$this->hasRole($role->display_name)) {
             $this->roles()->attach($role);
+            Cache::forget("inertia:auth:roles:{$this->id}");
         }
     }
 
@@ -170,6 +205,7 @@ class User extends Authenticatable
     public function removeRole(Role $role): void
     {
         $this->roles()->detach($role);
+        Cache::forget("inertia:auth:roles:{$this->id}");
     }
 
     /**
@@ -178,6 +214,7 @@ class User extends Authenticatable
     public function syncRoles(array $roleIds): void
     {
         $this->roles()->sync($roleIds);
+        Cache::forget("inertia:auth:roles:{$this->id}");
     }
 
     /**
@@ -193,6 +230,10 @@ class User extends Authenticatable
      */
     public function getRoleNames(): array
     {
+        if ($this->relationLoaded('roles')) {
+            return $this->roles->pluck('display_name')->values()->all();
+        }
+
         return $this->roles()->pluck('display_name')->toArray();
     }
 
@@ -202,7 +243,17 @@ class User extends Authenticatable
     public function getPermissionNames(): array
     {
         if ($this->isSuperAdmin()) {
-            return Permission::pluck('name')->all();
+            return Cache::remember('permissions:all_names', 3600, fn () => Permission::query()->pluck('name')->all());
+        }
+
+        if ($this->relationLoaded('roles')) {
+            $this->ensureRolePermissionsLoaded();
+
+            return $this->roles
+                ->flatMap(fn ($role) => $role->permissions->pluck('name'))
+                ->unique()
+                ->values()
+                ->all();
         }
 
         $roleIds = $this->roles()->pluck('roles.id');
@@ -217,6 +268,20 @@ class User extends Authenticatable
             ->unique()
             ->values()
             ->all();
+    }
+
+    /**
+     * Eager-load role permissions when roles are already loaded.
+     */
+    protected function ensureRolePermissionsLoaded(): void
+    {
+        if ($this->roles->isEmpty()) {
+            return;
+        }
+
+        if (! $this->roles->first()->relationLoaded('permissions')) {
+            $this->roles->load('permissions:id,name');
+        }
     }
 
     /**

@@ -1,4 +1,5 @@
 import { Head, Link, useForm, router } from '@inertiajs/react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -821,7 +822,7 @@ export default function RolesIndex({ roles, stats }) {
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">تاریخ ایجاد</label>
                                 <p className="text-gray-900">
-                                    {new Date(selectedRole.created_at).toLocaleDateString('fa-IR')}
+                                    {formatDate(selectedRole.created_at)}
                                 </p>
                             </div>
                         </div>

@@ -1,4 +1,5 @@
 import { Head, Link, useForm, router } from '@inertiajs/react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import AgencyLayout from '@/Layouts/AgencyLayout';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,9 +8,11 @@ import ReusableModal from '@/Components/ReusableModal';
 import { useAlert, AlertContainer } from '@/Components/Alert';
 import AdvancedFilter from '@/Components/AdvancedFilter';
 import FilterSelect from '@/Components/FilterSelect';
+import ModernPagination from '@/Components/ModernPagination';
 
-export default function UsersIndex({ users, agency }) {
-    const [searchTerm, setSearchTerm] = useState('');
+export default function UsersIndex({ users = { data: [] }, agency, filters = {} }) {
+    const userItems = Array.isArray(users) ? users : users?.data || [];
+    const [searchTerm, setSearchTerm] = useState(filters.search || '');
     const [statusFilter, setStatusFilter] = useState('');
     const [roleFilter, setRoleFilter] = useState('');
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -40,8 +43,8 @@ export default function UsersIndex({ users, agency }) {
 
     const activeFilterCount = [statusFilter, roleFilter].filter((v) => v && v !== 'all').length;
 
-    // Filter users based on search and filters
-    const filteredUsers = users.filter(user => {
+    // Filter current page (server paginated)
+    const filteredUsers = userItems.filter(user => {
         const matchesSearch = user.fullname?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             user.username?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             user.email?.toLowerCase().includes(searchTerm.toLowerCase());
@@ -345,12 +348,12 @@ export default function UsersIndex({ users, agency }) {
                                                     </td>
                                                     <td className="px-6 py-5 border-l border-gray-100">
                                                         <div className="text-sm text-gray-600">
-                                                            {user.last_login_at ? new Date(user.last_login_at).toLocaleDateString('fa-IR') : 'هرگز'}
+                                                            {user.last_login_at ? formatDate(user.last_login_at) : 'هرگز'}
                                                         </div>
                                                     </td>
                                                     <td className="px-6 py-5 border-l border-gray-100">
                                                         <div className="text-sm text-gray-600">
-                                                            {new Date(user.created_at).toLocaleDateString('fa-IR')}
+                                                            {formatDate(user.created_at)}
                                                         </div>
                                                     </td>
                                                     <td className="px-6 py-5">
@@ -544,13 +547,13 @@ export default function UsersIndex({ users, agency }) {
                                                 <div className="flex items-center justify-between">
                                                     <span className="text-sm font-medium text-gray-700">آخرین ورود:</span>
                                                     <span className="text-sm text-gray-600">
-                                                        {user.last_login_at ? new Date(user.last_login_at).toLocaleDateString('fa-IR') : 'هرگز'}
+                                                        {user.last_login_at ? formatDate(user.last_login_at) : 'هرگز'}
                                                     </span>
                                                 </div>
                                                 <div className="flex items-center justify-between">
                                                     <span className="text-sm font-medium text-gray-700">تاریخ ایجاد:</span>
                                                     <span className="text-sm text-gray-600">
-                                                        {new Date(user.created_at).toLocaleDateString('fa-IR')}
+                                                        {formatDate(user.created_at)}
                                                     </span>
                                                 </div>
                                             </div>
@@ -590,6 +593,7 @@ export default function UsersIndex({ users, agency }) {
                                 )}
                             </div>
                         )}
+                        <ModernPagination links={users?.links} meta={users?.meta || users} />
                     </div>
                 </div>
             </div>
@@ -725,19 +729,19 @@ export default function UsersIndex({ users, agency }) {
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">آخرین ورود</label>
                                 <p className="text-gray-900">
-                                    {selectedUser.last_login_at ? new Date(selectedUser.last_login_at).toLocaleDateString('fa-IR') : 'هرگز'}
+                                    {selectedUser.last_login_at ? formatDate(selectedUser.last_login_at) : 'هرگز'}
                                 </p>
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">تاریخ ایجاد</label>
                                 <p className="text-gray-900">
-                                    {new Date(selectedUser.created_at).toLocaleDateString('fa-IR')}
+                                    {formatDate(selectedUser.created_at)}
                                 </p>
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">تاریخ به‌روزرسانی</label>
                                 <p className="text-gray-900">
-                                    {new Date(selectedUser.updated_at).toLocaleDateString('fa-IR')}
+                                    {formatDate(selectedUser.updated_at)}
                                 </p>
                             </div>
                         </div>

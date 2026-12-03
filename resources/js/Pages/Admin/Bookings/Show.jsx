@@ -425,18 +425,18 @@ export default function BookingShow({ booking, groupBookings = [] }) {
                                             <th className="px-4 py-3 text-right font-semibold text-gray-700">صندلی</th>
                                             <th className="px-4 py-3 text-right font-semibold text-gray-700">مسافر</th>
                                             <th className="px-4 py-3 text-right font-semibold text-gray-700">نوع</th>
-                                            <th className="px-4 py-3 text-left font-semibold text-gray-700">قیمت</th>
+                                            <th className="px-4 py-3 text-right font-semibold text-gray-700">قیمت</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-100">
                                         {seatPriceRows.map((row, index) => (
                                             <tr key={`${row.seat}-${index}`} className="bg-white">
-                                                <td className="px-4 py-3 font-semibold text-gray-900 tabular-nums">
+                                                <td className="px-4 py-3 font-semibold text-gray-900">
                                                     {row.seat}
                                                 </td>
                                                 <td className="px-4 py-3 text-gray-800">{row.passenger}</td>
                                                 <td className="px-4 py-3 text-gray-600">{row.type}</td>
-                                                <td className="px-4 py-3 text-left font-semibold text-gray-900 tabular-nums">
+                                                <td dir="rtl" className="px-4 py-3 text-right font-semibold text-gray-900 tabular-nums">
                                                     {formatCurrency(row.price)}
                                                 </td>
                                             </tr>

@@ -88,13 +88,7 @@ class CleanupGeneratedTrips extends Command
 
                 foreach ($trips as $trip) {
                     DB::transaction(function () use ($trip, &$deletedCount) {
-                        $trip->manifests()->delete();
-                        $trip->bookingHolds()->delete();
-                        $trip->bookings()->delete();
-                        $trip->tripSeats()->delete();
-                        $trip->seats()->delete();
-
-                        $trip->delete();
+                        \App\Support\TripCascadeDeleter::delete($trip);
                         $deletedCount++;
                     });
                 }

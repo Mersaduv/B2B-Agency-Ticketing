@@ -7,7 +7,10 @@ import StatCard from '@/Components/StatCard';
 import InfoCard from '@/Components/InfoCard';
 import { FaBus, FaLock } from 'react-icons/fa';
 import { formatDate, formatTime, formatNumber } from '@/Utils/formatters';
+import ModernPagination from '@/Components/ModernPagination';
+import JalaliDateInput from '@/Components/JalaliDateInput';
 import { useState } from 'react';
+import { asList, paginationLinks, paginationMeta } from '@/Utils/pageList';
 
 const SEAT_TYPE_LABELS = {
     standard: 'عادی',
@@ -23,7 +26,8 @@ const TRIP_STATUS = {
     delayed: 'تأخیر',
 };
 
-export default function BlockedSeats({ blockedSeats = [], stats = {}, filters = {} }) {
+export default function BlockedSeats({ blockedSeats = { data: [] }, stats = {}, filters = {} }) {
+    const seatItems = asList(blockedSeats);
     const [dateFrom, setDateFrom] = useState(filters.date_from || '');
     const [showPast, setShowPast] = useState(filters.show_past || false);
 
@@ -48,12 +52,12 @@ export default function BlockedSeats({ blockedSeats = [], stats = {}, filters = 
                     <div className="flex flex-wrap items-end gap-4">
                         <div>
                             <label className="block text-sm font-medium text-gray-600 mb-1">از تاریخ سفر</label>
-                            <input
-                                type="date"
+                            <JalaliDateInput
                                 value={dateFrom}
-                                onChange={(e) => setDateFrom(e.target.value)}
+                                onChange={setDateFrom}
                                 disabled={showPast}
-                                className="rounded-lg border-gray-300 text-sm focus:border-sky-500 focus:ring-sky-500 disabled:bg-gray-100"
+                                placeholder="از تاریخ سفر"
+                                inputClass="rounded-lg border-gray-300 text-sm focus:border-sky-500 focus:ring-sky-500 disabled:bg-gray-100 h-10 px-3"
                             />
                         </div>
                         <label className="flex items-center gap-2 text-sm text-gray-700 pb-2">
@@ -91,7 +95,7 @@ export default function BlockedSeats({ blockedSeats = [], stats = {}, filters = 
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
-                                {blockedSeats.map((seat) => (
+                                {seatItems.map((seat) => (
                                     <tr key={seat.id} className="hover:bg-gray-50">
                                         <td className="px-3 py-2 font-bold tabular-nums">{seat.seat_no}</td>
                                         <td className="px-3 py-2">{SEAT_TYPE_LABELS[seat.seat_type] || seat.seat_type}</td>
@@ -109,20 +113,22 @@ export default function BlockedSeats({ blockedSeats = [], stats = {}, filters = 
                                             {TRIP_STATUS[seat.trip_status] || seat.trip_status || '—'}
                                         </td>
                                         <td className="px-3 py-2">
-                                            <Link
-                                                href={`/transport/trips/${seat.trip_id}/seat-map`}
-                                                className="text-sky-700 hover:underline text-sm font-medium"
+                                            <button
+                                                type="button"
+                                                className="text-red-600 hover:underline text-sm font-medium"
+                                                onClick={() => router.post(route('transport.inventory.toggle-block', seat.id))}
                                             >
-                                                مشاهده seat-map
-                                            </Link>
+                                                رفع انسداد
+                                            </button>
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
-                        {blockedSeats.length === 0 && (
+                        {seatItems.length === 0 && (
                             <p className="p-8 text-center text-gray-500">صندلی مسدودی یافت نشد.</p>
                         )}
+                        <ModernPagination links={paginationLinks(blockedSeats)} meta={paginationMeta(blockedSeats)} />
                     </div>
                 </InfoCard>
             </ListPage>

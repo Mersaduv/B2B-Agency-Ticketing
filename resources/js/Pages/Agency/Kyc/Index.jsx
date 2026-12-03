@@ -1,8 +1,10 @@
 import { Head, useForm, router } from '@inertiajs/react';
+import { formatDate, formatTime, formatDateTime } from '@/Utils/formatters';
 import AgencyLayout from '@/Layouts/AgencyLayout';
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import ReusableModal from '@/Components/ReusableModal';
+import JalaliDateInput from '@/Components/JalaliDateInput';
 
 export default function KycIndex({ agency }) {
     const [selectedFiles, setSelectedFiles] = useState({});
@@ -565,7 +567,7 @@ export default function KycIndex({ agency }) {
                                 <p className="text-blue-800">{getStatusMessage()}</p>
                                 {agency.kyc_submitted_at && (
                                     <p className="text-blue-600 text-sm mt-2">
-                                        تاریخ ارسال: {new Date(agency.kyc_submitted_at).toLocaleDateString('fa-IR')}
+                                        تاریخ ارسال: {formatDate(agency.kyc_submitted_at)}
                                     </p>
                                 )}
                             </div>
@@ -674,13 +676,12 @@ export default function KycIndex({ agency }) {
                                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                                 تاریخ تولد *
                                             </label>
-                                            <input
-                                                type="date"
+                                            <JalaliDateInput
                                                 value={data.birth_date}
-                                                onChange={(e) => setData('birth_date', e.target.value)}
-                                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                                max={new Date().toISOString().split('T')[0]}
-                                                required
+                                                onChange={(v) => setData('birth_date', v)}
+                                                maxDate={new Date().toISOString().split('T')[0]}
+                                                placeholder="تاریخ تولد"
+                                                inputClass="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                                             />
                                             {errors.birth_date && <p className="text-red-500 text-sm mt-1">{errors.birth_date}</p>}
                                         </div>
@@ -706,13 +707,12 @@ export default function KycIndex({ agency }) {
                                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                                 تاریخ تاسیس آژانس *
                                             </label>
-                                            <input
-                                                type="date"
+                                            <JalaliDateInput
                                                 value={data.establishment_date}
-                                                onChange={(e) => setData('establishment_date', e.target.value)}
-                                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                                max={new Date().toISOString().split('T')[0]}
-                                                required
+                                                onChange={(v) => setData('establishment_date', v)}
+                                                maxDate={new Date().toISOString().split('T')[0]}
+                                                placeholder="تاریخ تاسیس آژانس"
+                                                inputClass="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                                             />
                                             {errors.establishment_date && <p className="text-red-500 text-sm mt-1">{errors.establishment_date}</p>}
                                         </div>

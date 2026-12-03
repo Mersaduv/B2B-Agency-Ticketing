@@ -8,6 +8,4 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('trips:generate --days=14')
-    ->dailyAt('00:10')
-    ->description('Generate recurring trips two weeks ahead to keep schedules populated');
+// Recurring trip generation is queued via App\Jobs\GenerateTripsJob in bootstrap/app.php

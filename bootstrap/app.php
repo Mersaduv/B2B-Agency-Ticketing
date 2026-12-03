@@ -12,13 +12,18 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withSchedule(function (Schedule $schedule): void {
-        $schedule->command('trips:generate --days=14')->dailyAt('00:10');
+        // Side-effects via database queue workers (not inline HTTP/cron heavy work).
+        $schedule->job(new \App\Jobs\GenerateTripsJob(14))->dailyAt('00:10');
         $schedule->command('trips:cleanup-generated')->dailyAt('02:00');
+        $schedule->job(new \App\Jobs\ReleaseExpiredHoldsJob)->everyMinute();
+        $schedule->job(new \App\Jobs\ExpirePendingBookingsJob)->everyMinute();
+        $schedule->job(new \App\Jobs\MarkStaleOperationLogsJob(5))->everyFiveMinutes();
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
+            \App\Http\Middleware\SecurityHeaders::class,
         ]);
 
         $middleware->alias([

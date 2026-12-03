@@ -21,12 +21,11 @@ class DemoDatabaseSeeder extends Seeder
             AgencyTransportTestSeeder::class,
             SuperAdminSeeder::class,
             WalletSystemSeeder::class,
-            TransportFleetSeeder::class,
-            DemoDataSeeder::class,
+            CoordinatedDemoSeeder::class,
         ]);
 
         $this->command->newLine();
-        $this->command->info('=== داده‌های دمو آماده است ===');
+        $this->command->info('=== داده‌های هماهنگ ۲۸روزه آماده است ===');
         $this->command->table(
             ['پنل', 'ایمیل', 'رمز'],
             [

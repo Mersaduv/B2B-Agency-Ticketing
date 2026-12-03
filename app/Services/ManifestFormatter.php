@@ -355,7 +355,7 @@ class ManifestFormatter
             ?? ($trip->bus_type ?? 'نامشخص');
         $vehicleNumber = $trip->bus_number
             ?? optional($vehicle)->bus_number
-            ?? optional($vehicle)->plate_number
+            ?? optional($vehicle)->bus_type
             ?? 'نامشخص';
         $driverName = static::resolveDriverName($trip);
         $generatedAt = Carbon::now();
