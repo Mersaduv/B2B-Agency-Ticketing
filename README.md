@@ -63,6 +63,7 @@ php artisan config:clear ; php artisan cache:clear ; php artisan route:clear
 
 - **[راهنمای کامل پروژه — فارسی](docs/PROJECT_GUIDE.md)**
 - **[Complete Project Guide — English](docs/PROJECT_GUIDE.en.md)**
+- **[Production Deploy Guide — English](docs/deploy.md)**
 
 ## حساب‌های تست
 
