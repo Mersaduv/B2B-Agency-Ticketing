@@ -7,11 +7,13 @@ use App\Services\BookingService;
 use App\Services\OperationLogger;
 use App\Services\TicketPdfService;
 use App\Services\WalletService;
+use App\Models\Agency;
 use App\Models\Booking;
 use App\Models\Trip;
 use App\Models\Route;
 use App\Models\Company;
 use App\Models\TripSeat;
+use App\Support\SeatMapPresenter;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
@@ -313,8 +315,10 @@ class BookingController extends Controller
                 }
             }
 
-            $seats = $query->orderBy('seat_no')->get()->map(function ($tripSeat) use ($trip) {
-                $metadata = $tripSeat->seat_metadata ?? [];
+            $viewerAgencyId = Auth::user()?->agency_id ? (int) Auth::user()->agency_id : null;
+
+            $seats = $query->orderBy('seat_no')->get()->map(function ($tripSeat) use ($trip, $viewerAgencyId) {
+                $payload = SeatMapPresenter::forAgency($tripSeat, $viewerAgencyId, $trip);
 
                 $passengerGender = null;
                 $booking = $tripSeat->booking;
@@ -325,34 +329,20 @@ class BookingController extends Controller
                             $passengerGender = $seatDetail['passenger_gender'];
                         }
                     }
-                    if (!$passengerGender && $booking->booking_metadata && isset($booking->booking_metadata['companion_passengers'])) {
+                    if (! $passengerGender && $booking->booking_metadata && isset($booking->booking_metadata['companion_passengers'])) {
                         $companionPassenger = collect($booking->booking_metadata['companion_passengers'])->firstWhere('seat_id', $tripSeat->id);
                         if ($companionPassenger && isset($companionPassenger['gender'])) {
                             $passengerGender = $companionPassenger['gender'];
                         }
                     }
-                    if (!$passengerGender && $booking->passenger_gender) {
+                    if (! $passengerGender && $booking->passenger_gender) {
                         $passengerGender = $booking->passenger_gender;
                     }
                 }
 
-                return [
-                    'id' => $tripSeat->id,
-                    'seat_number' => $tripSeat->seat_no,
-                    'status' => $tripSeat->status,
-                    'seat_type' => $metadata['type'] ?? 'standard',
-                    'seat_position' => $metadata['position'] ?? 'middle',
-                    'price' => $metadata['price'] ?? $trip->base_price ?? 0,
-                    'is_accessible' => $metadata['accessible'] ?? false,
-                    'amenities' => $metadata['amenities'] ?? [],
-                    'has_power_outlet' => $metadata['power_outlet'] ?? false,
-                    'has_wifi' => $metadata['wifi'] ?? false,
-                    'hold_token' => $tripSeat->hold_token,
-                    'hold_expires_at' => $tripSeat->hold_expires_at,
-                    'held_by_agency_id' => $tripSeat->held_by_agency_id,
-                    'booking_id' => $tripSeat->booking_id,
-                    'passenger_gender' => $passengerGender,
-                ];
+                $payload['passenger_gender'] = $passengerGender;
+
+                return $payload;
             });
 
             // Add trip information
@@ -386,7 +376,7 @@ class BookingController extends Controller
         ]);
 
         try {
-            $agency = Auth::user()->agency;
+            $agency = $this->resolveAgency();
             $released = app(\App\Services\SeatInventoryService::class)
                 ->releaseHoldForAgency((int) $request->seat_id, (int) $agency->id, $request->hold_token);
 
@@ -422,7 +412,7 @@ class BookingController extends Controller
         ]);
 
         try {
-            $agency = Auth::user()->agency;
+            $agency = $this->resolveAgency();
             $tripSeat = TripSeat::findOrFail($request->seat_id);
 
             if ((int) $tripSeat->trip_id !== (int) $request->trip_id) {
@@ -510,7 +500,7 @@ public function store(Request $request): JsonResponse
         ]);
 
         try {
-            $agency = Auth::user()->agency;
+            $agency = $this->resolveAgency();
             $tripSeat = TripSeat::findOrFail($request->seat_id);
             $trip = Trip::with(['route', 'company'])->findOrFail($request->trip_id);
 
@@ -806,7 +796,7 @@ public function store(Request $request): JsonResponse
         ]);
 
         try {
-            $agency = Auth::user()->agency;
+            $agency = $this->resolveAgency();
             $trip = Trip::with(['route', 'company'])->findOrFail($request->trip_id);
             $selectedSeats = $request->selected_seats;
             $companionPassengers = collect($request->input('companion_passengers', []));
@@ -1430,7 +1420,7 @@ public function store(Request $request): JsonResponse
             'per_page' => 'integer|min:1|max:100',
         ]);
 
-        $agency = Auth::user()->agency;
+        $agency = $this->resolveAgency();
 
         $query = Booking::with(['trip.route', 'seat'])
             ->where('agency_id', $agency->id);
@@ -1518,25 +1508,10 @@ public function create(Request $request)
             $trip = Trip::with(['route.originCity', 'route.destinationCity', 'company', 'tripSeats'])->find($tripId);
 
             if ($trip) {
-                $seats = $trip->tripSeats->sortBy('seat_no')->values()->map(function ($tripSeat) use ($trip) {
-                    $metadata = $tripSeat->seat_metadata ?? [];
-                    return [
-                        'id' => $tripSeat->id,
-                        'seat_number' => $tripSeat->seat_no,
-                        'status' => $tripSeat->status,
-                        'seat_type' => $metadata['type'] ?? 'standard',
-                        'seat_position' => $metadata['position'] ?? 'middle',
-                        'price' => $metadata['price'] ?? $trip->base_price,
-                        'is_accessible' => $metadata['accessible'] ?? false,
-                        'amenities' => $metadata['amenities'] ?? [],
-                        'has_power_outlet' => $metadata['power_outlet'] ?? false,
-                        'has_wifi' => $metadata['wifi'] ?? false,
-                        'hold_token' => $tripSeat->hold_token,
-                        'hold_expires_at' => $tripSeat->hold_expires_at,
-                        'held_by_agency_id' => $tripSeat->held_by_agency_id,
-                        'booking_id' => $tripSeat->booking_id,
-                    ];
-                });
+                $viewerAgencyId = Auth::user()?->agency_id ? (int) Auth::user()->agency_id : null;
+                $seats = $trip->tripSeats->sortBy('seat_no')->values()->map(
+                    fn ($tripSeat) => SeatMapPresenter::forAgency($tripSeat, $viewerAgencyId, $trip)
+                );
             }
         }
 
@@ -1591,10 +1566,24 @@ public function create(Request $request)
         ]);
     }
 
+    /**
+     * Fresh agency row for money/seat ops — never trust a partial relation
+     * that may have been attached earlier in the request without wallet_balance.
+     */
+    private function resolveAgency(): Agency
+    {
+        $agencyId = Auth::user()?->agency_id;
+        abort_unless($agencyId, 403, 'آژانس معتبری برای کاربر یافت نشد.');
+
+        return Agency::query()->findOrFail($agencyId);
+    }
+
     private function ensureWalletCanCover($agency, ?string $paymentMethod, float $amount)
     {
         // Agency sales are wallet-only; never skip balance check.
-        if ((float) $agency->wallet_balance < $amount) {
+        // Always re-read balance from DB in case the in-memory model is stale/partial.
+        $balance = (float) Agency::query()->whereKey($agency->id)->value('wallet_balance');
+        if ($balance < $amount) {
             return response()->json([
                 'success' => false,
                 'message' => 'موجودی کیف پول برای صدور این بلیت کافی نیست',

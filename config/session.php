@@ -47,7 +47,11 @@ return [
     |
     */
 
-    'encrypt' => env('SESSION_ENCRYPT', false),
+    // Production defaults to encrypted sessions; local may set SESSION_ENCRYPT=false
+    'encrypt' => filter_var(
+        env('SESSION_ENCRYPT', env('APP_ENV') === 'production' ? 'true' : 'false'),
+        FILTER_VALIDATE_BOOLEAN
+    ),
 
     /*
     |--------------------------------------------------------------------------

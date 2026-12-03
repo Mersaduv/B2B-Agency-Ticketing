@@ -60,13 +60,8 @@ class CheckUserRole
             }
         }
 
-        // Special case: super_admin has access to admin routes
-        if ($user->hasRole('مدیر کل سیستم') && in_array('admin', $roles)) {
-            $hasRole = true;
-        }
-
-        // Special case: super_admin has access to all routes
-        if ($user->hasRole('مدیر کل سیستم')) {
+        // super_admin may enter Admin panel only (not Agency/Transport panels)
+        if ($user->isSuperAdmin() && (in_array('admin', $roles, true) || in_array('super_admin', $roles, true))) {
             $hasRole = true;
         }
 

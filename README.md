@@ -59,11 +59,10 @@ php artisan config:clear ; php artisan cache:clear ; php artisan route:clear
 
 ## مستندات پروژه
 
-- **[راهنمای کامل معرفی پروژه (انسانی + تخصصی + نمودار)](docs/PROJECT_GUIDE.md)**
-- [بررسی کامل سه پنل + فازبندی تکمیل](docs/PROJECT_AUDIT.md)
-- [بررسی سلامت بعد از FK](docs/FK_OPS_HEALTH_CHECK.md)
-- [گزارش پوشش عملیات سیستم](docs/SYSTEM_OPERATION_REPORT.md)
-- [شهرها و مسیرها](docs/CITIES_AND_ROUTES.md)
+تنها منبع مستند رسمی:
+
+- **[راهنمای کامل پروژه — فارسی](docs/PROJECT_GUIDE.md)**
+- **[Complete Project Guide — English](docs/PROJECT_GUIDE.en.md)**
 
 ## حساب‌های تست
 

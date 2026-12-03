@@ -5,7 +5,7 @@ alwaysApply: true
 
 # B2B Agency Ticketing — معماری و وضعیت پروژه
 
-منبع کامل: `docs/PROJECT_AUDIT.md` و `docs/CITIES_AND_ROUTES.md`
+منبع کامل: `docs/PROJECT_GUIDE.md` (نسخه انگلیسی: `docs/PROJECT_GUIDE.en.md`)
 
 ## سه پنل و مرز مسئولیت
 
@@ -37,9 +37,9 @@ alwaysApply: true
 ### مشکلات شناخته‌شده — قبل از فیچر جدید در نظر بگیر
 - CSRF دوباره فعال شد؛ آپلود تصویر هنوز بدون CSRF است
 - فیچرهای عمیق P4 مثل surge/integration هنوز کامل محصولی نیستند (صفحات پایه دارند)
-- شهرها با `city_id` کار می‌کنند نه string؛ جزئیات در `docs/CITIES_AND_ROUTES.md`
+- شهرها با `city_id` کار می‌کنند نه string؛ جزئیات در `docs/PROJECT_GUIDE.md` بخش ۸
 
-فازهای ۰ تا ۴ برای MVP تکمیل شدند. جزئیات: `docs/PROJECT_AUDIT.md`.
+فازهای ۰ تا ۴ برای MVP تکمیل شدند. جزئیات: `docs/PROJECT_GUIDE.md` بخش ۱۳.
 
 ## قوانین توسعه
 

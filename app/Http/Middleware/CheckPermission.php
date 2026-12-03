@@ -21,9 +21,8 @@ class CheckPermission
             return redirect()->route('login');
         }
 
-        // Check if user has the required permission
-        if (!$user->hasPermission($permission)) {
-            abort(403, 'Access denied. You do not have the required permission: ' . $permission);
+        if (! $user->hasPermission($permission)) {
+            abort(403, 'شما اجازه انجام این عملیات را ندارید ('.$permission.').');
         }
 
         return $next($request);

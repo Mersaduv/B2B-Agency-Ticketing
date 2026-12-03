@@ -1,27 +1,31 @@
 # راهنمای کامل پروژه — سامانه فروش بلیت B2B
 
-> نسخه هم‌تراز با وضعیت زنده: **۳ دسامبر ۲۰۲۶**  
-> مخاطب: مدیر محصول، پشتیبانی، توسعه‌دهنده، و هر کسی که می‌خواهد بفهمد سیستم چطور کار می‌کند.  
-> نمای تعاملی کنار چت Cursor: canvas `project-guide.canvas.tsx`
+> **تنها مستند رسمی پروژه.** نسخه انگلیسی: [`PROJECT_GUIDE.en.md`](PROJECT_GUIDE.en.md)  
+> هم‌تراز با وضعیت زنده: **۳ دسامبر ۲۰۲۶**  
+> مخاطب: مدیر محصول، پشتیبانی، توسعه‌دهنده، و هر کسی که می‌خواهد بفهمد سیستم چطور کار می‌کند.
 
 ---
 
-## ۰) این سند چیست؟
+## ۰) فهرست مطالب
 
-این فایل **معرفی کامل سامانه** است: از زبان ساده تا جزئیات فنی، با مثال عددی، نمودار لایه‌ای، قابلیت‌ها، امنیت، دیتابیس، صف کارها، و جریان فروش.
-
-| اگر می‌خواهید… | بروید به بخش… |
-|----------------|---------------|
-| بفهمید سیستم اصلاً چیست | ۱ |
-| ببینید سه پنل چه کاری می‌کنند | ۲ |
-| جریان فروش را با مثال پول دنبال کنید | ۳ |
-| معماری لایه‌لایه و چارت‌ها | ۴ |
-| فرانت‌اند و فرم‌ها | ۵ |
-| بک‌اند، سرویس‌ها، صف | ۶ |
-| دیتابیس و قفل‌های رابطه‌ای (FK) | ۷ |
-| امنیت به‌کاررفته و ریسک‌ها | ۸ |
-| گزارش سیستم و ردیابی عملیات | ۹ |
-| حساب تست و راه‌اندازی | ۱۰ |
+| اگر می‌خواهید… | بخش |
+|----------------|-----|
+| بفهمید سیستم چیست | ۱ |
+| ببینید با چه تکنولوژی‌هایی ساخته شده | ۲ |
+| سه پنل و مرز مسئولیت | ۳ |
+| جریان فروش با مثال پول | ۴ |
+| معماری لایه‌لایه و نمودارها | ۵ |
+| فرانت‌اند و فرم‌ها | ۶ |
+| بک‌اند، سرویس‌ها، کنترلرها، صف | ۷ |
+| شهرها، مسیرها و sync داده | ۸ |
+| دیتابیس و Foreign Key | ۹ |
+| سلامت عملیات بعد از FK | ۱۰ |
+| امنیت | ۱۱ |
+| گزارش سیستم و ردیابی عملیات | ۱۲ |
+| وضعیت فازها و MVP | ۱۳ |
+| راه‌اندازی و حساب تست | ۱۴ |
+| فایل‌های کلیدی کد | ۱۵ |
+| جمع‌بندی | ۱۶ |
 
 **واژه‌های سخت را عمداً ساده نوشته‌ایم.** مثلاً به‌جای «ممیزی» می‌گوییم **بررسی کامل سیستم**.
 
@@ -61,7 +65,68 @@
 
 ---
 
-## ۲) سه پنل — مرز مسئولیت (خیلی مهم)
+## ۲) تکنولوژی‌ها و استک ساخت پروژه
+
+### ۲.۱ بک‌اند
+
+| جزء | نسخه / ابزار | نقش |
+|-----|--------------|-----|
+| زبان | PHP **^8.2** | اجرای سرور |
+| فریم‌ورک | **Laravel 12** | روت، Eloquent، صف، زمان‌بندی، Auth |
+| SPA bridge | **Inertia Laravel ^2** | اتصال کنترلر به صفحات React بدون API جدا برای UI |
+| Auth API | Laravel Sanctum ^4 | توکن/نشست API در صورت نیاز |
+| PDF بلیت | mPDF ^8 | تولید فایل بلیت |
+| تصویر | Intervention Image ^3 | پردازش آپلود |
+| اکسل | PhpSpreadsheet | گزارش/خروجی |
+| مسیر نام‌دار JS | Ziggy ^2 | دسترسی به نام روت‌های Laravel از فرانت |
+| تست | PHPUnit ^11 | تست واحد/ویژگی |
+| توسعه | Breeze, Pint, Sail, Pail | اسکلت Auth، فرمت کد، Docker اختیاری |
+
+### ۲.۲ فرانت‌اند
+
+| جزء | نسخه / ابزار | نقش |
+|-----|--------------|-----|
+| UI runtime | **React 18** + React DOM | صفحات پنل‌ها |
+| Inertia client | **@inertiajs/react ^2** | ناوبری و props از سرور |
+| باندلر | **Vite 7** + laravel-vite-plugin | build/dev |
+| استایل | **Tailwind CSS 3** + forms plugin | RTL و UI |
+| آیکون | lucide-react, react-icons | آیکون‌ها |
+| نقشه | Leaflet + react-leaflet | نمایش جغرافیایی در صورت نیاز |
+| تاریخ | react-multi-date-picker | انتخاب تاریخ (جلالی در UX عملیاتی) |
+| چاپ | react-to-print | چاپ از مرورگر |
+| چارت | recharts | داشبورد/گزارش |
+| HTTP | axios | درخواست‌های کمکی + CSRF |
+
+### ۲.۳ داده و زیرساخت زمان اجرا
+
+| جزء | انتخاب پروژه |
+|-----|----------------|
+| دیتابیس | **MySQL / MariaDB · InnoDB** (۴۷ جدول، ۸۶ FK) |
+| صف | `QUEUE_CONNECTION=database` + `after_commit=true` |
+| نشست | درایور دیتابیس/فایل طبق `.env`؛ در production پیشنهاد `SESSION_ENCRYPT=true` |
+| زمان‌بندی | `php artisan schedule:work` (hold منقضی، بلیت pending، سفر روزانه، …) |
+| لوکالیزه UI | فارسی / RTL |
+
+### ۲.۴ ساختار پوشه‌های مهم
+
+```
+app/Http/Controllers/{Admin,Agency,Transport}/
+app/Services/          ← منطق دامنه (Wallet, Booking, Seat, …)
+app/Jobs/              ← کار پس‌زمینه
+app/Support/           ← TripCascadeDeleter, ForeignKeyMigrator, CityDisplay, …
+app/Models/
+resources/js/Pages/{Admin,Agency,Transport}/
+resources/js/Layouts/
+routes/web.php
+database/migrations/
+database/seeders/
+database/data/afghanistan_cities.php
+docs/PROJECT_GUIDE.md  ← همین سند (و نسخه انگلیسی)
+```
+
+---
+
+## ۳) سه پنل — مرز مسئولیت (خیلی مهم)
 
 **قاعده طلایی:** Admin نباید CRUD ناوگان/مسیر/ترمینال بسازد؛ آن‌ها مال Transport هستند. Admin فقط **تأیید، نظارت، شهر مرجع، نقش، پول**.
 
@@ -104,13 +169,23 @@ flowchart LR
 | Transport | `transport_admin`, `transport_manager` |
 | Agency | `agency_manager`, `agency_agent`, `agency_counter` |
 
-**مثال انسانی:** مثل کلید اتاق‌ها — هر نقش فقط درهای مربوط به خودش را باز می‌کند. Middleware `role` جلوی ورود به پنل اشتباه را می‌گیرد.
+**مثال انسانی:** مثل کلید اتاق‌ها — هر نقش فقط درهای مربوط به خودش را باز می‌کند. Middleware `role` جلوی ورود به پنل اشتباه را می‌گیرد. نقش `super_admin` فقط پنل Admin را باز می‌کند (نه Agency/Transport).
+
+### جریان اصلی کسب‌وکار (MVP)
+
+1. Transport register → مدارک verification → Admin approve  
+2. Transport: ناوگان + مسیر + ترمینال + سفر  
+3. Agency register → KYC → Admin approve  
+4. Agency wallet topup → Admin approve  
+5. Agency: search → seats → batch book → PDF  
+6. Transport: manifest / trip status  
+7. Admin: oversight / تسویه / گزارش سیستم  
 
 ---
 
-## ۳) جریان کسب‌وکار از صفر تا بلیت (با مثال پول)
+## ۴) جریان کسب‌وکار از صفر تا بلیت (با مثال پول)
 
-### ۳.۱ مسیر شاد (Happy Path)
+### ۴.۱ مسیر شاد (Happy Path)
 
 ```mermaid
 sequenceDiagram
@@ -133,33 +208,43 @@ sequenceDiagram
   AD->>AD: تسویه و گزارش
 ```
 
-### ۳.۲ مثال عددی (قابل فهم)
+### ۴.۲ مثال عددی
 
 1. آژانس «آریا» کیف‌پولش **۰** است.
 2. درخواست شارژ **۵٬۰۰۰** می‌دهد → Admin تأیید می‌کند.
 3. سیستم یک ردیف `wallet_transactions` با نوع **credit** و مرجع مثل `topup_credit:17` می‌سازد. موجودی = ۵٬۰۰۰.
 4. آژانس برای سفر کابل→هرات ۲ صندلی می‌گیرد؛ قیمت هر کدام ۱٬۲۰۰.
-5. با تأیید بلیت، دو بار **debit** (یا یک batch مرتبط) زده می‌شود؛ موجودی ≈ ۲٬۶۰۰.
+5. با تأیید بلیت، **debit** زده می‌شود؛ موجودی ≈ ۲٬۶۰۰.
 6. اگر بلیت لغو شود، پول برمی‌گردد (reverse/refund طبق سرویس).
 
-### ۳.۳ چه چیزی هم‌زمان و چه چیزی بعداً؟
+### ۴.۳ چه چیزی هم‌زمان و چه چیزی بعداً؟
 
-| کار                  | زمان اجرا                    | چرا                     |
-| -------------------- | ---------------------------- | ----------------------- |
-| کم/زیاد کردن کیف‌پول | **فوری داخل تراکنش DB**      | پول نباید بعداً گم شود  |
-| قفل/claim صندلی      | **فوری**                     | صندلی دوبار فروخته نشود |
-| تأیید/لغو بلیت مالی  | **فوری**                     | یکپارچگی فروش           |
-| پیامک/ایمیل اعلان    | **صف پس‌زمینه**              | کاربر معطل نشود         |
-| ساخت PDF بلیت        | **صف** `pdf`                 | سنگین است               |
-| آزادسازی hold منقضی  | **هر دقیقه در صف inventory** | تمیزکاری دوره‌ای        |
+| کار | زمان اجرا | چرا |
+|-----|-----------|-----|
+| کم/زیاد کردن کیف‌پول | **فوری داخل تراکنش DB** | پول نباید بعداً گم شود |
+| قفل/claim صندلی | **فوری** | صندلی دوبار فروخته نشود |
+| تأیید/لغو بلیت مالی | **فوری** | یکپارچگی فروش |
+| پیامک/ایمیل اعلان | **صف پس‌زمینه** | کاربر معطل نشود |
+| ساخت PDF بلیت | **صف** `pdf` | سنگین است |
+| آزادسازی hold منقضی | **هر دقیقه در صف inventory** | تمیزکاری دوره‌ای |
 
-**مثال انسانی:** وقتی پول از جیب آژانس کم می‌شود، مثل پرداخت با کارت در باجه است — همان لحظه قطعی می‌شود. چاپ بلیت و پیامک را می‌توانید به اتاق پشتی بسپارید.
+**مثال انسانی:** وقتی پول از جیب آژانس کم می‌شود مثل پرداخت با کارت در باجه است — همان لحظه قطعی. چاپ بلیت و پیامک را می‌توان به اتاق پشتی سپرد.
+
+### ۴.۴ جریان فرانت ↔ بک (عملیات مالی کلیدی)
+
+1. آژانس: Hold صندلی → `SeatInventoryService` → ایجاد بلیت (`BookingController@store/storeBatch`) → تأیید (`BookingService@confirmBooking` + `WalletService@debit`)
+2. آژانس: درخواست شارژ → `TopupService@create` → Admin تأیید → `approve` → `WalletService@credit`
+3. آژانس/Transport: لغو بلیت → `BookingService@cancelBooking` (+ refund)
+4. Transport: لغو سفر → `TripController@cancel` (+ لغو بلیت‌های فعال از مسیر رسمی)
+5. Admin: تسویه → `SettlementService` · تطبیق → `ReconciliationService`
+
+همه این مسیرها با `correlation_id` در گزارش سیستم قابل پیگیری‌اند.
 
 ---
 
-## ۴) معماری لایه‌لایه (چارت‌های اصولی)
+## ۵) معماری لایه‌لایه
 
-### ۴.۱ نمای کلی سیستم (بدون مسیر عمومی /bus)
+### ۵.۱ نمای کلی سیستم (بدون مسیر عمومی فروش /bus)
 
 ```mermaid
 flowchart TB
@@ -199,7 +284,7 @@ flowchart TB
   MW --> SESS
 ```
 
-### ۴.۲ لایه‌های درخواست HTTP (از ورود تا ذخیره)
+### ۵.۲ لایه‌های درخواست HTTP
 
 ```mermaid
 flowchart LR
@@ -217,7 +302,7 @@ flowchart LR
   SVC2 --> QUEUE[صف side-effect]
 ```
 
-### ۴.۳ لایه‌های دامنه داده (از مرجع تا فروش)
+### ۵.۳ لایه‌های دامنه داده
 
 ```mermaid
 flowchart TB
@@ -262,7 +347,7 @@ flowchart TB
   L2 --> L5
 ```
 
-### ۴.۴ چرخه پول و بلیت (منطقی)
+### ۵.۴ چرخه پول و بلیت
 
 ```mermaid
 erDiagram
@@ -281,32 +366,39 @@ erDiagram
 
 ---
 
-## ۵) فرانت‌اند — صفحات، فرم‌ها، تجربه کاربری
+## ۶) فرانت‌اند — صفحات، فرم‌ها، تجربه کاربری
 
-### ۵.۱ الگوی کلی
+### ۶.۱ الگوی کلی
 
 - **Inertia + React 18 + Vite + Tailwind**
 - Layout جدا: `AdminLayout` / `TransportLayout` / `AgencyLayout`
 - RTL و تاریخ جلالی در فرم‌های عملیاتی
 - ارسال حساس با `csrfFetch` / هدر XSRF
+- قانون توسعه: قبل از لینک منو، **route + controller + صفحه Inertia** با هم بیایند؛ لینک خالی نگذارید
 
-### ۵.۲ پنل Admin — قابلیت‌ها
+### ۶.۲ پنل Admin
 
 داشبورد، آژانس‌ها (تأیید/رد/تعلیق/KYC)، شرکت‌های حمل + verification، کاربران، نقش‌ها، لاگ فعالیت، **گزارش سیستم**، ورود به‌جای آژانس (impersonation محدود)، کیف‌پول و topup، گردش تأیید مبلغ، سفرها/بلیت‌ها/مانیفست (عمدتاً خواندنی)، شهرها، مالی تسویه/تطبیق، پشتیبانی.
 
-### ۵.۳ پنل Transport — قابلیت‌ها
+**کنترلرهای نمونه:** Dashboard, AgencyManagement, User, Role, WalletManagement, ApprovalWorkflow, Finance, Booking, Trip, City, Manifest, TransportCompany, AuditLog, SystemReport, Impersonation, Report, SupportTicket.
+
+### ۶.۳ پنل Transport
 
 ثبت‌نام و مدارک، ناوگان (اتوبوس/راننده/تعمیرات)، مسیر و توقف، ترمینال، برنامه زمانی، سفر (ساخت/ویرایش/نقشه صندلی/مانیفست/لغو)، موجودی، قیمت/کمیسیون پایه، کارکنان، گزارش، برنامه‌ریزی، پشتیبانی.
 
-### ۵.۴ پنل Agency — قابلیت‌ها
+**کنترلرهای نمونه:** Dashboard, Trip, TripSchedule, Schedule, Fleet, Route, Terminal, Inventory, Booking, Finance, Staff, Verification, Operations, Planning, Pricing, Report, Settings, Support, TransportRegistration.
+
+### ۶.۴ پنل Agency
 
 داشبورد، **ویزارد صدور بلیت** (جستجو → صندلی → مسافر → ثبت با `idempotency_key`)، لیست/جزئیات/PDF بلیت، hold، کیف‌پول و درخواست شارژ + آپلود فیش، کارکنان، KYC چندتصویری، گزارش، پشتیبانی.
 
-### ۵.۵ فرم‌های حساس (نمونه)
+**کنترلرهای نمونه:** Dashboard, Booking, Hold, Wallet, Staff, UserManagement, Kyc, Report, Support, Profile, AgencyRegistration.
+
+### ۶.۵ فرم‌های حساس
 
 **صدور گروهی بلیت**
 
-- ورودی: سفر، صندلی‌ها، مشخصات مسافر، `idempotency_key` اجباری، پرداخت فقط کیف‌پول  
+- ورودی: سفر، صندلی‌ها، مسافر، `idempotency_key` اجباری، پرداخت فقط کیف‌پول  
 - ممنوع از سمت کلاینت: دستکاری تخفیف/مالیات/قیمت  
 - سرور قیمت را از صندلی/سفر می‌گیرد و مالکیت آژانس را چک می‌کند
 
@@ -322,9 +414,9 @@ erDiagram
 
 ---
 
-## ۶) بک‌اند — سرویس‌ها، کنترلرها، صف کار
+## ۷) بک‌اند — سرویس‌ها، صف، کانال ورودی
 
-### ۶.۱ سرویس‌های قلب سیستم
+### ۷.۱ سرویس‌های قلب سیستم
 
 | سرویس | کار به زبان ساده | فنی |
 |--------|------------------|-----|
@@ -340,10 +432,12 @@ erDiagram
 | `OperationLogger` | دفترچه ردیابی عملیات | برای گزارش سیستم Admin |
 | `TripCascadeDeleter` | حذف سفر بدون شکستن FK | ترتیب وابسته‌ها |
 
-### ۶.۲ صف Laravel (database broker)
+سرویس‌های کمکی بدون اثر مالی مستقیم (فعلاً خارج از لاگ عملیاتی اجباری): SecurityService, FraudDetectionService, ManifestFormatter, LicenseNumberGenerator, و مشابه.
+
+### ۷.۲ صف Laravel (database broker)
 
 `QUEUE_CONNECTION=database` و `after_commit=true`  
-یعنی Job فقط وقتی به صف می‌رود که تراکنش پول/فروش **واقعاً commit** شده باشد.
+یعنی Job فقط وقتی به صف می‌رود که تراکنش پول/فروش **واقعاً commit** شده باشد. هسته مالی عمداً **sync** می‌ماند.
 
 | Job | صف | محرک |
 |-----|-----|------|
@@ -361,7 +455,7 @@ php artisan queue:work database --queue=notifications,pdf,inventory,ops,reports,
 php artisan schedule:work
 ```
 
-### ۶.۳ کانال‌های ورودی
+### ۷.۳ کانال‌های ورودی
 
 | کانال | مسیر | کنترل |
 |-------|------|--------|
@@ -371,13 +465,66 @@ php artisan schedule:work
 | ثبت‌نام | `/agency/register`, `/transport/register` | مهمان + محدودیت نرخ |
 | ورود | `/login` … | مهمان + throttle |
 | آپلود تصویر | `/api/upload-image` | auth + CSRF + throttle |
+| شهرها | `/api/cities`, `/api/cities/search` | جستجو/لیست فعال |
 | ورود به‌جای کاربر | `/admin/impersonation` | فقط admin → فقط کاربر آژانس |
 
 ---
 
-## ۷) دیتابیس — یکپارچگی بعد از FK
+## ۸) شهرها، مسیرها و sync داده
 
-### ۷.۱ خلاصه
+سیستم مسیرها از **شناسه شهر (`city_id`)** استفاده می‌کند، نه نام رشته‌ای خام.
+
+```
+provinces (ولایت‌ها)
+    └── cities (شهرها) ← province_id + province (legacy string)
+            └── routes.origin_city_id / routes.destination_city_id
+```
+
+### ۸.۱ منبع داده
+
+| فایل | نقش |
+|------|-----|
+| `database/data/afghanistan_cities.php` | منبع اصلی شهرهای افغانستان |
+| `database/seeders/ProvinceSeeder.php` | ۳۴ ولایت — `updateOrCreate` روی `code` |
+| `database/seeders/CitySeeder.php` | شهرها — `updateOrCreate` روی `code` |
+| `database/seeders/TransportFleetSeeder.php` | ناوگان/مسیر دمو برای `transport@test.com` |
+
+### ۸.۲ فیلدهای مهم
+
+**cities:** `id`, `code` (کلید sync مثلاً `KBL`), `name`, `name_en`, `province_id`, `province` (legacy), مختصات، `is_active`
+
+**routes:** `origin_city_id`, `destination_city_id`, `company_id`, `distance_km`, `estimated_duration_min`
+
+### ۸.۳ نمایش برچسب شهر
+
+کلاس `App\Support\CityDisplay`:
+
+- اگر `name === province` (مرکز ولایت) → فقط نام شهر (مثلاً «هرات»)
+- وگرنه → «نام شهر (ولایت)» (مثلاً «غوریان (هرات)»)
+
+فرانت: `resources/js/Components/CityAutocomplete.jsx` — مقدار ارسالی همیشه `origin_city_id` / `destination_city_id`.
+
+### ۸.۴ افزودن شهر جدید
+
+1. رکورد در `database/data/afghanistan_cities.php`
+2. `php artisan db:seed --class=CitySeeder --force`
+3. شهر در autocomplete ظاهر می‌شود (نیازی به rebuild فرانت نیست)
+
+### ۸.۵ Seed پیشنهادی جغرافیا/ناوگان
+
+```bash
+php artisan db:seed --class=ProvinceSeeder --force
+php artisan db:seed --class=CitySeeder --force
+php artisan db:seed --class=TransportFleetSeeder --force
+```
+
+`TransportFleetSeeder` (وابسته به `transport@test.com`): حدود ۵ راننده، ۴ اتوبوس، ۸ مسیر با `city_id`.
+
+---
+
+## ۹) دیتابیس — یکپارچگی و Foreign Key
+
+### ۹.۱ خلاصه
 
 | متریک | مقدار |
 |--------|--------|
@@ -385,51 +532,83 @@ php artisan schedule:work
 | FK | **۸۶** → SET NULL ≈۴۵ · RESTRICT ≈۲۹ · CASCADE ≈۱۲ |
 | رکورد یتیم روی FKها | **۰** (آخرین بررسی) |
 
-### ۷.۲ قواعد انسانی قفل‌های رابطه
+### ۹.۲ قواعد انسانی قفل‌های رابطه
 
 | نوع FK | یعنی چه؟ | مثال |
 |--------|----------|------|
 | **RESTRICT** | تا بچه هست، پدر را حذف نکن | نمی‌توان آژانسی که بلیت دارد را پاک کرد |
-| **SET NULL** | اگر پدر رفت، ارجاع فرزند خالی شود | حذف کاربر → فیلد «تأییدکننده» در لاگ null می‌شود |
+| **SET NULL** | اگر پدر رفت، ارجاع فرزند خالی شود | حذف کاربر → فیلد «تأییدکننده» null |
 | **CASCADE** | با پدر، بچه‌های وابسته هم بروند | با حذف بلیت، مسافرهای همان بلیت پاک می‌شوند |
 
-### ۷.۳ حذف سفر به‌صورت اصولی
+### ۹.۳ حذف سفر به‌صورت اصولی
 
 ابزار `TripCascadeDeleter` ترتیب را رعایت می‌کند:
 
-1. پاک کردن `scan_logs` وابسته به بلیت‌ها
-2. آزاد کردن ارجاع تیکت پشتیبانی
-3. حذف مانیفست‌ها / holdها
-4. حذف بلیت‌ها (مسافر و رویداد با CASCADE)
-5. حذف `trip_seats` و seats قدیمی
-6. حذف خود سفر
+1. پاک کردن `scan_logs` وابسته به بلیت‌ها  
+2. آزاد کردن ارجاع تیکت پشتیبانی  
+3. حذف مانیفست‌ها / holdها  
+4. حذف بلیت‌ها (مسافر و رویداد با CASCADE)  
+5. حذف `trip_seats` و seats قدیمی  
+6. حذف خود سفر  
 
-**دیگر از خاموش‌کردن FK (**`FOREIGN_KEY_CHECKS=0`**) در حذف سفر استفاده نمی‌شود.**
+**دیگر از خاموش‌کردن FK (`FOREIGN_KEY_CHECKS=0`) در حذف سفر استفاده نمی‌شود.**
 
-### ۷.۴ گروه جداول
+نکته مدل: `Booking::seat()` هنوز به جدول legacy `seats` می‌رود؛ FK واقعی روی `trip_seats` است — در کد عملیاتی از `tripSeat()` استفاده کنید.
+
+### ۹.۴ گروه جداول
 
 - هویت: users, roles, permissions, sessions  
 - جغرافیا: provinces, cities  
 - حمل: companies, routes, terminals, vehicles, drivers, trip_schedules, trips, trip_seats  
 - فروش: bookings, booking_passengers, booking_events, booking_holds, manifests  
 - پول: wallet_transactions, topup_requests, wallet_limits, settlement_runs, reconciliation_*  
-- سیستم: operation_logs, audit_logs, jobs, support_tickets
+- سیستم: operation_logs, audit_logs, jobs, support_tickets  
 
 عمداً بدون FK: فیلدهای polymorphic مثل `entity_id` و بعضی varcharها مثل `parent_transaction_id`.
 
 ---
 
-## ۸) امنیت — چه چیزی به‌کار گرفته شده؟
+## ۱۰) سلامت عملیات بعد از FK
 
-### ۸.۱ دفاع‌های فعال (خوب است بدانید)
+حکم آخرین پروب زنده (همه rollback): **`healthy: true`**.
+
+جریان فروش / کیف‌پول / لغو بلیت / hold صندلی / شارژ / حذف سفر **FK-safe** کار می‌کند. حذف‌های خطرناک یا گارد شده‌اند یا از `TripCascadeDeleter` استفاده می‌کنند.
+
+| تست | انتظار | نتیجه نمونه |
+|-----|--------|-------------|
+| TripCascadeDeleter با/بدون بلیت | OK | OK |
+| Wallet credit/debit | OK | OK |
+| Seat hold/release | OK | OK |
+| Booking cancel | OK | OK |
+| Topup create | OK | OK |
+| Insert booking معتبر + delete | OK | OK |
+| Insert seat یتیم | FK_BLOCKED | FK_BLOCKED |
+| حذف route در حال استفاده | FK_BLOCKED | FK_BLOCKED |
+
+رفع‌های مهم این دوره:
+
+1. `TripCascadeDeleter` و حذف `FOREIGN_KEY_CHECKS=0` از `TripController::destroy`  
+2. دستورات cleanup سفر + `ScheduleService::cleanupTemporaryTrips` → CascadeDeleter  
+3. گارد کاهش `total_seats` وقتی هر بلیتی وجود دارد  
+4. گارد/catch روی حذف Staff/Profile/User/Agency/Route/Vehicle برای RESTRICT  
+5. Jobهای `afterCommit` سازگار با Laravel 12  
+
+---
+
+## ۱۱) امنیت — چه چیزی به‌کار گرفته شده؟
+
+### ۱۱.۱ دفاع‌های فعال
 
 | لایه | چه می‌کند | مثال انسانی |
 |------|-----------|-------------|
-| Session login | ورود با کوکی امن نشست | مثل کارت پرسنلی برای ورود به اتاق |
-| CSRF | فرم جعلی از سایت دیگر رد می‌شود | کسی از بیرون نمی‌تواند به نام شما شارژ را تأیید کند |
+| Session login | ورود با کوکی امن نشست | کارت پرسنلی ورود به اتاق |
+| CSRF | فرم جعلی از سایت دیگر رد می‌شود | کسی از بیرون شارژ را به نام شما تأیید نمی‌کند |
 | Role middleware | پنل اشتباه قفل است | اپراتور آژانس وارد Admin نمی‌شود |
 | Verification / KYC lock | تا تأیید Admin، عملیات محدود | مغازه تا مجوز نگیرد فروش کامل ندارد |
-| Security headers | X-Frame-Options، nosniff، Referrer، HSTS در prod | صفحه داخل iframe دشمن جاسازی نشود |
+| Security headers + CSP | XFO، nosniff، Referrer، HSTS، CSP | iframe/اسکریپت بیگانه سخت‌تر می‌شود |
+| Permission روی route حساس | wallet / booking / KYC / impersonation | صندوق‌دار مثلاً نمی‌تواند بلیت را لغو کند |
+| hold_token فقط برای مالک | `SeatMapPresenter` | آژانس دیگر توکن hold را نمی‌بیند |
+| super_admin فقط Admin | بدون bypass به Agency/Transport | کلید اصلی فقط اتاق نظارت |
 | Login/Register throttle | محدودیت تلاش | جلوگیری از حدس رمز |
 | Wallet lockForUpdate | قفل ردیف هنگام تغییر موجودی | دو نفر همزمان موجودی را خراب نکنند |
 | Unique reference کیف‌پول | دوبار شارژ/کسر با یک کد مرجع نزن | کلیک دوبار = یک تراکنش |
@@ -440,7 +619,7 @@ php artisan schedule:work
 | Impersonation محدود | فقط به کاربران آژانس | Admin نمی‌تواند هر حسابی را بدزدد |
 | FK دیتابیس | جلوگیری از داده یتیم/حذف خطرناک | لایه آخر دفاع یکپارچگی |
 
-### ۸.۲ نقشه دفاع درخواست
+### ۱۱.۲ نقشه دفاع درخواست
 
 ```mermaid
 flowchart LR
@@ -454,40 +633,81 @@ flowchart LR
   S --> Q[صف after_commit]
 ```
 
-### ۸.۳ ریسک‌های باز (صادقانه)
+### ۱۱.۳ ریسک‌های باز / بسته‌شده
 
-| شدت | موضوع | توضیح ساده |
-|-----|--------|------------|
-| بالا | ممکن است `hold_token` در نقشه صندلی دیده شود | توکن رزرو موقت مثل شماره قفل موقت است؛ نباید دست دیگران بیفتد |
-| بالا | حذف فایل آپلود مالک دقیق ندارد | هر کاربر لاگین روی بعضی پوشه‌ها می‌تواند فایل پاک کند |
-| بالا | middleware ریزدانه `permission` روی routeها وصل نیست | نقش پنل هست، ولی اجازه دکمه به دکمه کامل enforce نشده |
-| متوسط | `super_admin` خیلی قدرتمند است | کلید اصلی همه اتاق‌ها |
-| متوسط | مدارک KYC/فیش روی دیسک عمومی | اگر لینک لو برود قابل حدس است |
-| متوسط | `APP_DEBUG` در local | در سرور واقعی باید خاموش باشد |
-| پایین | CSP سخت نداریم | دفاع مرورگر در برابر XSS کمتر |
+| شدت | موضوع | وضعیت |
+|-----|--------|--------|
+| — | افشای `hold_token` در نقشه صندلی | **رفع شد** |
+| — | `permission` روی routeهای مالی/حساس | **رفع شد** |
+| — | `super_admin` همه پنل‌ها | **رفع شد** (فقط Admin) |
+| — | CSP / رمزنگاری نشست در production | **رفع شد** |
+| بالا | حذف فایل آپلود بدون مالکیت | باز (عمداً خارج از این دور) |
+| متوسط | KYC/فیش روی دیسک عمومی | باز (عمداً خارج از این دور) |
+| متوسط | `APP_DEBUG` در local | باز (عمداً)؛ در سرور واقعی `false` |
+
+نکته شناخته‌شده قدیمی: CSRF دوباره فعال است؛ آپلود تصویر مسیر اختصاصی دارد و باید همیشه با CSRF+auth بماند.
 
 ---
 
-## ۹) گزارش سیستم و ردیابی عملیات
+## ۱۲) گزارش سیستم و ردیابی عملیات
 
 هدف: بفهمیم آیا «فروش ثبت شد ولی پول کم نشد» یا برعکس.
 
 | جزء | مسیر |
 |-----|------|
 | جدول | `operation_logs` |
+| مدل | `app/Models/OperationLog.php` |
 | سرویس | `OperationLogger` |
 | صفحه Admin | `/admin/system-reports` |
+| کنترلر | `Admin\SystemReportController` |
 
-وضعیت‌ها: شروع → موفق / شکست / لغو / ناقص  
-عملیات نیمه‌تمام قدیمی خودکار به شکست نزدیک می‌شوند.
+وضعیت‌ها: `started` → `success` | `failed` | `cancelled` | `partial`  
+عملیات نیمه‌تمام قدیمی‌تر از حدود ۵ دقیقه هنگام باز شدن گزارش (و با Job دوره‌ای) به سمت شکست نزدیک می‌شوند.
 
-عملیات پوشش‌داده‌شده (نمونه): wallet credit/debit، topup، confirm/cancel بلیت، hold/claim صندلی، تسویه، تطبیق، صدور batch آژانس، لغو سفر.
+### پوشش لاگ عملیاتی
+
+| سرویس / کنترلر | عملیات لاگ‌شده | پنل |
+|----------------|----------------|-----|
+| WalletService | credit/debit, reverse | agency / admin |
+| TopupService | create / approve / reject | agency / admin |
+| BookingService | confirm / cancel | agency / transport / admin |
+| SeatInventoryService | hold / release / claim | agency |
+| SettlementService | close / approve / markPaid | admin |
+| ReconciliationService | rebuild / adjust / writeOff | admin |
+| Agency BookingController | store / storeBatch | agency |
+| Transport TripController | cancel | transport |
 
 ---
 
-## ۱۰) راه‌اندازی، تست دستی، ارجاع فایل‌ها
+## ۱۳) وضعیت فازها و MVP
 
-### حساب‌های تست (بعد از seed)
+فازهای ۰ تا ۴ برای MVP تکمیل شده‌اند:
+
+| فاز | تمرکز | وضعیت |
+|-----|--------|--------|
+| ۰ | پاکسازی و هم‌راستا کردن پایه | انجام شده |
+| ۱ | MVP فروش آژانس (جستجو، صندلی، بلیت، PDF، کیف‌پول) | انجام شده |
+| ۲ | عملیات Transport (ناوگان، مسیر، ترمینال، سفر، مانیفست) | انجام شده |
+| ۳ | مالی / گزارش / تسویه / گزارش سیستم | انجام شده |
+| ۴ | پیشرفته (صفحات پایه surge/integration و مشابه) | صفحات پایه؛ محصول عمیق کامل نیست |
+
+### آماده / نزدیک به آماده
+
+- **Admin:** Agencies, Users, Roles (جز Show کامل)، Wallet, Cities, Bookings R/O, Trips R/O, Manifests, Audit, Impersonation, Transport companies, System reports  
+- **Transport:** Register, Verification, Fleet, Routes, Terminals, Trips lifecycle, Staff  
+- **Agency:** Bookings create/list/show/PDF, Wallet, Staff/Permissions, KYC, Register  
+
+**قوانین توسعه:**
+
+1. قبل از منوی جدید: route + controller + Inertia page با هم.  
+2. فیچر خیلی پیشرفته (API channels، surge عمیق) بدون تصمیم محصول عمیق نشود.  
+3. تکرار را ادغام کن: یک جریان KYC، یک سیستم schedule، یک مانیفست canonical.  
+
+---
+
+## ۱۴) راه‌اندازی، تست دستی، دستورات
+
+### حساب‌های تست (بعد از `migrate:fresh --seed`)
 
 | پنل | ایمیل | رمز |
 |-----|--------|-----|
@@ -495,46 +715,58 @@ flowchart LR
 | Agency | agency@test.com | password |
 | Transport | transport@test.com | password |
 
+داده‌های دمو هماهنگ (`CoordinatedDemoSeeder`): شهرهای افغانستان، ناوگان/مسیر/ترمینال واقعی، **۱۴ روز گذشته + امروز + ۱۴ روز آینده** با بلیت/کیف‌پول/تسویه/مانیفست هم‌تراز بین سه پنل.
+
 ### تست سریع صدور بلیت
 
-1. ورود آژانس
-2. صدور بلیت → مثلاً کابل به هرات
-3. تاریخ امروز یا روزهای آینده
-4. صندلی + صدور (موجودی در دمو کافی است)
+1. ورود با `agency@test.com` / `password`  
+2. صدور بلیت → مثلاً مبدا **کابل** مقصد **هرات**  
+3. تاریخ امروز یا تا ۳۰ روز آینده  
+4. صندلی + صدور (موجودی کیف در دمو کافی است)
 
-### دستورات حیاتی محیط واقعی
+### دستورات حیاتی
 
 ```bash
 php artisan migrate
+php artisan db:seed
 php artisan queue:work database --queue=notifications,pdf,inventory,ops,reports,default
 php artisan schedule:work
+php artisan config:clear
+php artisan cache:clear
+php artisan route:clear
 ```
 
-### اسناد مرتبط
-
-- این راهنما: `docs/PROJECT_GUIDE.md`  
-- بررسی سلامت بعد از FK: `docs/FK_OPS_HEALTH_CHECK.md`  
-- گزارش پوشش عملیات: `docs/SYSTEM_OPERATION_REPORT.md`  
-- معماری پنل‌ها (قانون پروژه): `.cursor/rules/project-architecture.mdc`  
-- شهرها و مسیرها: `docs/CITIES_AND_ROUTES.md`
-
-### فایل‌های کد کلیدی
-
-- روت: `routes/web.php`  
-- پول: `app/Services/WalletService.php`, `TopupService.php`, `BookingService.php`  
-- صندلی: `app/Services/SeatInventoryService.php`  
-- حذف سفر امن: `app/Support/TripCascadeDeleter.php`  
-- FK helper: `app/Support/ForeignKeyMigrator.php`  
-- صف: `app/Jobs/*`, `config/queue.php`
+بدون worker، جاب‌ها در جدول `jobs` می‌مانند و اعلان/PDF ساخته نمی‌شوند.
 
 ---
 
-## ۱۱) جمع‌بندی یک‌صفحه‌ای
+## ۱۵) فایل‌های کلیدی کد
 
-1. سه پنل با مرز روشن: نظارت / حمل / فروش.
-2. پول و صندلی **هم‌زمان و قطعی**؛ اعلان و PDF **بعداً در صف**.
-3. دیتابیس InnoDB + FK واقعی؛ حذف‌ها گارد یا CascadeDeleter دارند.
-4. امنیت چندلایه (ورود، CSRF، نقش، قفل تأیید، قفل ردیف کیف، یکتایی مرجع، FK).
-5. گزارش سیستم برای پیدا کردن مغایرت عملیات.
+| موضوع | مسیر |
+|--------|------|
+| روت‌ها | `routes/web.php` |
+| پول | `app/Services/WalletService.php`, `TopupService.php`, `BookingService.php` |
+| صندلی | `app/Services/SeatInventoryService.php` |
+| حذف سفر امن | `app/Support/TripCascadeDeleter.php` |
+| FK helper | `app/Support/ForeignKeyMigrator.php` |
+| نمایش شهر | `app/Support/CityDisplay.php` |
+| نقشه صندلی امن | `app/Support/SeatMapPresenter.php` (یا مسیر معادل پروژه) |
+| صف | `app/Jobs/*`, `config/queue.php` |
+| داده شهر | `database/data/afghanistan_cities.php` |
+| قانون معماری Cursor | `.cursor/rules/project-architecture.mdc` |
+| مستند رسمی | `docs/PROJECT_GUIDE.md` · `docs/PROJECT_GUIDE.en.md` |
 
-*این سند برای معرفی پروژه نوشته شده و با وضعیت دیتابیس/کد در دسامبر ۲۰۲۶ هم‌تراز است.*
+---
+
+## ۱۶) جمع‌بندی یک‌صفحه‌ای
+
+1. سه پنل با مرز روشن: نظارت / حمل / فروش.  
+2. استک: Laravel 12 + Inertia/React 18 + Vite + Tailwind + MySQL InnoDB.  
+3. پول و صندلی **هم‌زمان و قطعی**؛ اعلان و PDF **بعداً در صف**.  
+4. دیتابیس InnoDB + ۸۶ FK واقعی؛ حذف سفر با CascadeDeleter.  
+5. شهرها با `city_id`؛ مسیرها به cities وصل‌اند.  
+6. امنیت چندلایه (ورود، CSRF، نقش، قفل تأیید، permission، قفل ردیف کیف، یکتایی مرجع، CSP، FK).  
+7. گزارش سیستم برای پیدا کردن مغایرت عملیات.  
+8. **همین فایل تنها منبع مستند پروژه است** (به‌همراه نسخه انگلیسی هم‌تراز).
+
+*آخرین هم‌ترازی با کد/دیتابیس: دسامبر ۲۰۲۶.*

@@ -6,7 +6,7 @@
  * province_code → کد ولایت در جدول provinces
  * code          → کد یکتا شهر (برای sync/updateOrCreate)
  *
- * @see docs/CITIES_AND_ROUTES.md
+ * @see docs/PROJECT_GUIDE.md (بخش ۸ — شهرها و مسیرها)
  */
 return [
     // کابل

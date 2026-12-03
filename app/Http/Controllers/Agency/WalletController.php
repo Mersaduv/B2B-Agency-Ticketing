@@ -33,16 +33,20 @@ class WalletController extends Controller
         $this->walletExcelExportService = $walletExcelExportService;
     }
 
+    private function resolveAgency(): Agency
+    {
+        $agencyId = Auth::user()?->agency_id;
+        abort_unless($agencyId, 404, 'Agency not found');
+
+        return Agency::query()->findOrFail($agencyId);
+    }
+
     /**
      * Get wallet balance and basic info
      */
     public function index(): Response
     {
-        $agency = Auth::user()->agency;
-
-        if (!$agency) {
-            abort(404, 'Agency not found');
-        }
+        $agency = $this->resolveAgency();
 
         $balance = $this->walletService->getBalance($agency);
         $stats = $this->walletService->getWalletStats($agency);
@@ -79,7 +83,7 @@ class WalletController extends Controller
      */
     public function transactions(Request $request): Response
     {
-        $agency = Auth::user()->agency;
+        $agency = $this->resolveAgency();
 
         if (!$agency) {
             abort(404, 'Agency not found');
@@ -156,7 +160,7 @@ class WalletController extends Controller
 
     public function exportTransactions(Request $request)
     {
-        $agency = Auth::user()->agency;
+        $agency = $this->resolveAgency();
 
         if (! $agency) {
             abort(404, 'Agency not found');
@@ -170,7 +174,7 @@ class WalletController extends Controller
      */
     public function createTopupRequestForm(): Response
     {
-        $agency = Auth::user()->agency;
+        $agency = $this->resolveAgency();
 
         if (!$agency) {
             abort(404, 'Agency not found');
@@ -191,7 +195,7 @@ class WalletController extends Controller
      */
     public function createTopupRequest(CreateTopupRequestRequest $request): RedirectResponse
     {
-        $agency = Auth::user()->agency;
+        $agency = $this->resolveAgency();
 
         if (!$agency) {
             return redirect()->route('agency.dashboard')
@@ -244,7 +248,7 @@ class WalletController extends Controller
      */
     public function topupRequests(Request $request): Response
     {
-        $agency = Auth::user()->agency;
+        $agency = $this->resolveAgency();
 
         if (!$agency) {
             abort(404, 'Agency not found');
@@ -286,7 +290,7 @@ class WalletController extends Controller
      */
     public function getTopupRequest($id): Response
     {
-        $agency = Auth::user()->agency;
+        $agency = $this->resolveAgency();
 
         if (!$agency) {
             abort(404, 'Agency not found');
@@ -327,7 +331,7 @@ class WalletController extends Controller
     public function cancelTopupRequest($id)
     {
         try {
-            $agency = Auth::user()->agency;
+            $agency = $this->resolveAgency();
 
             if (!$agency) {
                 return redirect()->route('agency.wallet.topup-requests.index')

@@ -80,9 +80,9 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
     Route::post('/agencies/{agency}/reject', [AgencyManagementController::class, 'reject'])->name('admin.agencies.reject');
     Route::post('/agencies/{agency}/suspend', [AgencyManagementController::class, 'suspend'])->name('admin.agencies.suspend');
     Route::post('/agencies/{agency}/unsuspend', [AgencyManagementController::class, 'unsuspend'])->name('admin.agencies.unsuspend');
-    Route::post('/agencies/{agency}/kyc/approve', [AgencyManagementController::class, 'approveKyc'])->name('admin.agencies.kyc.approve');
-    Route::post('/agencies/{agency}/kyc/reject', [AgencyManagementController::class, 'rejectKyc'])->name('admin.agencies.kyc.reject');
-    Route::post('/agencies/{agency}/kyc/status', [AgencyManagementController::class, 'updateKycStatus'])->name('admin.agencies.kyc.status');
+    Route::post('/agencies/{agency}/kyc/approve', [AgencyManagementController::class, 'approveKyc'])->middleware('permission:admin.kyc.review')->name('admin.agencies.kyc.approve');
+    Route::post('/agencies/{agency}/kyc/reject', [AgencyManagementController::class, 'rejectKyc'])->middleware('permission:admin.kyc.review')->name('admin.agencies.kyc.reject');
+    Route::post('/agencies/{agency}/kyc/status', [AgencyManagementController::class, 'updateKycStatus'])->middleware('permission:admin.kyc.review')->name('admin.agencies.kyc.status');
 
     // Roles Management
     Route::get('/roles', [RoleController::class, 'index'])->name('admin.roles.index');
@@ -114,9 +114,11 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
     Route::get('/system-reports/{operationLog}', [App\Http\Controllers\Admin\SystemReportController::class, 'show'])->name('admin.system-reports.show');
 
     // Impersonation Routes
-    Route::get('/impersonation', [App\Http\Controllers\Admin\ImpersonationController::class, 'index'])->name('admin.impersonation.index');
-    Route::post('/impersonation/start', [App\Http\Controllers\Admin\ImpersonationController::class, 'start'])->name('admin.impersonation.start');
-    Route::post('/impersonation/stop', [App\Http\Controllers\Admin\ImpersonationController::class, 'stop'])->name('admin.impersonation.stop');
+    Route::middleware(['permission:admin.impersonation.use'])->group(function () {
+        Route::get('/impersonation', [App\Http\Controllers\Admin\ImpersonationController::class, 'index'])->name('admin.impersonation.index');
+        Route::post('/impersonation/start', [App\Http\Controllers\Admin\ImpersonationController::class, 'start'])->name('admin.impersonation.start');
+        Route::post('/impersonation/stop', [App\Http\Controllers\Admin\ImpersonationController::class, 'stop'])->name('admin.impersonation.stop');
+    });
 
     // Transport Companies Management
     Route::get('/transport-companies', [App\Http\Controllers\Admin\TransportCompanyController::class, 'index'])->name('admin.transport-companies.index');
@@ -134,7 +136,7 @@ Route::prefix('admin')->middleware(['auth', 'role:admin,super_admin', 'log.activ
     Route::post('/transport-companies/{company}/under-review', [App\Http\Controllers\Admin\TransportCompanyController::class, 'setUnderReview'])->name('admin.transport-companies.under-review');
 
     // Wallet Management Routes
-    Route::prefix('wallet')->middleware(['wallet.security'])->group(function () {
+    Route::prefix('wallet')->middleware(['wallet.security', 'permission:admin.wallet.manage'])->group(function () {
         Route::get('/stats', [WalletManagementController::class, 'walletStats'])->name('admin.wallet.stats');
         Route::get('/topup-requests', [WalletManagementController::class, 'topupRequests'])->name('admin.wallet.topup-requests.index');
         Route::get('/topup-requests/{id}', [WalletManagementController::class, 'getTopupRequest'])->name('admin.wallet.topup-requests.show');
@@ -411,40 +413,41 @@ Route::prefix('agency')->middleware(['auth', 'role:agency_manager,agency_agent,a
 
     // Wallet Management Routes
     Route::prefix('wallet')->middleware(['wallet.security'])->group(function () {
-        Route::get('/', [WalletController::class, 'index'])->name('agency.wallet.index');
-        Route::get('/transactions', [WalletController::class, 'transactions'])->name('agency.wallet.transactions');
-        Route::get('/transactions/export', [WalletController::class, 'exportTransactions'])->name('agency.wallet.transactions.export');
-        Route::get('/topup-requests/create', [WalletController::class, 'createTopupRequestForm'])->name('agency.wallet.topup-requests.create-form');
-        Route::post('/topup-requests', [WalletController::class, 'createTopupRequest'])->name('agency.wallet.topup-requests.create');
-        Route::get('/topup-requests', [WalletController::class, 'topupRequests'])->name('agency.wallet.topup-requests.index');
-        Route::get('/topup-requests/{id}', [WalletController::class, 'getTopupRequest'])->name('agency.wallet.topup-requests.show');
+        Route::get('/', [WalletController::class, 'index'])->middleware('permission:wallet.view')->name('agency.wallet.index');
+        Route::get('/transactions', [WalletController::class, 'transactions'])->middleware('permission:wallet.transactions.view')->name('agency.wallet.transactions');
+        Route::get('/transactions/export', [WalletController::class, 'exportTransactions'])->middleware('permission:wallet.transactions.view')->name('agency.wallet.transactions.export');
+        Route::get('/topup-requests/create', [WalletController::class, 'createTopupRequestForm'])->middleware('permission:wallet.topup')->name('agency.wallet.topup-requests.create-form');
+        Route::post('/topup-requests', [WalletController::class, 'createTopupRequest'])->middleware('permission:wallet.topup')->name('agency.wallet.topup-requests.create');
+        Route::get('/topup-requests', [WalletController::class, 'topupRequests'])->middleware('permission:wallet.topup')->name('agency.wallet.topup-requests.index');
+        Route::get('/topup-requests/{id}', [WalletController::class, 'getTopupRequest'])->middleware('permission:wallet.topup')->name('agency.wallet.topup-requests.show');
     });
 
     // Cancel route without wallet security middleware to avoid CSRF issues
     Route::delete('/wallet/topup-requests/{id}', [WalletController::class, 'cancelTopupRequest'])
+        ->middleware('permission:wallet.topup')
         ->name('agency.wallet.topup-requests.cancel');
 
     // Booking Management Routes
     Route::prefix('bookings')->group(function () {
-        Route::get('/', [App\Http\Controllers\Agency\BookingController::class, 'index'])->name('agency.bookings.index');
+        Route::get('/', [App\Http\Controllers\Agency\BookingController::class, 'index'])->middleware('permission:bookings.view')->name('agency.bookings.index');
         Route::redirect('/search', '/agency/bookings/create');
-        Route::get('/create', [App\Http\Controllers\Agency\BookingController::class, 'create'])->name('agency.bookings.create');
-        Route::get('/holds', [App\Http\Controllers\Agency\HoldController::class, 'index'])->name('agency.bookings.holds');
-        Route::post('/search-trips', [App\Http\Controllers\Agency\BookingController::class, 'searchTrips'])->name('agency.bookings.search-trips');
-        Route::post('/materialize-trip', [App\Http\Controllers\Agency\BookingController::class, 'materializeTrip'])->name('agency.bookings.materialize-trip');
-        Route::get('/trips/{trip}/seats', [App\Http\Controllers\Agency\BookingController::class, 'getSeats'])->name('agency.bookings.trips.seats');
-        Route::post('/hold-seat', [App\Http\Controllers\Agency\BookingController::class, 'holdSeat'])->name('agency.bookings.hold-seat');
-        Route::post('/release-seat', [App\Http\Controllers\Agency\BookingController::class, 'releaseSeat'])->name('agency.bookings.release-seat');
-        Route::post('/', [App\Http\Controllers\Agency\BookingController::class, 'store'])->name('agency.bookings.store');
-        Route::post('/batch', [App\Http\Controllers\Agency\BookingController::class, 'storeBatch'])->name('agency.bookings.store.batch');
-        Route::get('/api/bookings', [App\Http\Controllers\Agency\BookingController::class, 'getBookings'])->name('agency.bookings.api');
-        Route::get('/api/routes', [App\Http\Controllers\Agency\BookingController::class, 'getRoutes'])->name('agency.bookings.routes');
-        Route::get('/api/companies', [App\Http\Controllers\Agency\BookingController::class, 'getCompanies'])->name('agency.bookings.companies');
-        Route::get('/{id}', [App\Http\Controllers\Agency\BookingController::class, 'show'])->name('agency.bookings.show');
-        Route::get('/{id}/download', [App\Http\Controllers\Agency\BookingController::class, 'download'])->name('agency.bookings.download');
-        Route::get('/{id}/print', [App\Http\Controllers\Agency\BookingController::class, 'print'])->name('agency.bookings.print');
-        Route::post('/{id}/confirm', [App\Http\Controllers\Agency\BookingController::class, 'confirm'])->name('agency.bookings.confirm');
-        Route::post('/{id}/cancel', [App\Http\Controllers\Agency\BookingController::class, 'cancel'])->name('agency.bookings.cancel');
+        Route::get('/create', [App\Http\Controllers\Agency\BookingController::class, 'create'])->middleware('permission:bookings.create')->name('agency.bookings.create');
+        Route::get('/holds', [App\Http\Controllers\Agency\HoldController::class, 'index'])->middleware('permission:bookings.create')->name('agency.bookings.holds');
+        Route::post('/search-trips', [App\Http\Controllers\Agency\BookingController::class, 'searchTrips'])->middleware('permission:bookings.create')->name('agency.bookings.search-trips');
+        Route::post('/materialize-trip', [App\Http\Controllers\Agency\BookingController::class, 'materializeTrip'])->middleware('permission:bookings.create')->name('agency.bookings.materialize-trip');
+        Route::get('/trips/{trip}/seats', [App\Http\Controllers\Agency\BookingController::class, 'getSeats'])->middleware('permission:bookings.create')->name('agency.bookings.trips.seats');
+        Route::post('/hold-seat', [App\Http\Controllers\Agency\BookingController::class, 'holdSeat'])->middleware('permission:bookings.create')->name('agency.bookings.hold-seat');
+        Route::post('/release-seat', [App\Http\Controllers\Agency\BookingController::class, 'releaseSeat'])->middleware('permission:bookings.create')->name('agency.bookings.release-seat');
+        Route::post('/', [App\Http\Controllers\Agency\BookingController::class, 'store'])->middleware('permission:bookings.create')->name('agency.bookings.store');
+        Route::post('/batch', [App\Http\Controllers\Agency\BookingController::class, 'storeBatch'])->middleware('permission:bookings.create')->name('agency.bookings.store.batch');
+        Route::get('/api/bookings', [App\Http\Controllers\Agency\BookingController::class, 'getBookings'])->middleware('permission:bookings.view')->name('agency.bookings.api');
+        Route::get('/api/routes', [App\Http\Controllers\Agency\BookingController::class, 'getRoutes'])->middleware('permission:bookings.create')->name('agency.bookings.routes');
+        Route::get('/api/companies', [App\Http\Controllers\Agency\BookingController::class, 'getCompanies'])->middleware('permission:bookings.create')->name('agency.bookings.companies');
+        Route::get('/{id}', [App\Http\Controllers\Agency\BookingController::class, 'show'])->middleware('permission:bookings.view')->name('agency.bookings.show');
+        Route::get('/{id}/download', [App\Http\Controllers\Agency\BookingController::class, 'download'])->middleware('permission:bookings.view')->name('agency.bookings.download');
+        Route::get('/{id}/print', [App\Http\Controllers\Agency\BookingController::class, 'print'])->middleware('permission:bookings.view')->name('agency.bookings.print');
+        Route::post('/{id}/confirm', [App\Http\Controllers\Agency\BookingController::class, 'confirm'])->middleware('permission:bookings.create')->name('agency.bookings.confirm');
+        Route::post('/{id}/cancel', [App\Http\Controllers\Agency\BookingController::class, 'cancel'])->middleware('permission:bookings.cancel')->name('agency.bookings.cancel');
     });
 
     Route::redirect('/profile/company', '/agency/kyc');

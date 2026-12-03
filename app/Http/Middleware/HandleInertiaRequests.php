@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Agency;
+use App\Models\Company;
 use App\Support\AgencyAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -50,11 +52,18 @@ class HandleInertiaRequests extends Middleware
      */
     protected function shareAuth($user): array
     {
-        $user->loadMissing([
-            'agency:id,name,kyc_status,status',
-            'company:id,name,verification_status',
-            'roles:id,display_name',
-        ]);
+        // IMPORTANT: never partial-load agency/company onto the auth user.
+        // `loadMissing('agency:id,name,...')` sticks an incomplete model on the
+        // relation for the rest of the request and zeroes money fields like
+        // wallet_balance — breaking booking/topup in the same HTTP cycle.
+        $agency = $user->agency_id
+            ? Agency::query()->select('id', 'name', 'kyc_status', 'status')->find($user->agency_id)
+            : null;
+        $company = $user->company_id
+            ? Company::query()->select('id', 'name', 'verification_status')->find($user->company_id)
+            : null;
+
+        $user->loadMissing(['roles:id,display_name']);
 
         $roleNames = Cache::remember(
             "inertia:auth:roles:{$user->id}",
@@ -73,16 +82,16 @@ class HandleInertiaRequests extends Middleware
                 'company_id' => $user->company_id,
                 'role' => $user->role,
                 'status' => $user->status,
-                'agency' => $user->agency ? [
-                    'id' => $user->agency->id,
-                    'name' => $user->agency->name,
-                    'kyc_status' => $user->agency->kyc_status,
-                    'status' => $user->agency->status,
+                'agency' => $agency ? [
+                    'id' => $agency->id,
+                    'name' => $agency->name,
+                    'kyc_status' => $agency->kyc_status,
+                    'status' => $agency->status,
                 ] : null,
-                'company' => $user->company ? [
-                    'id' => $user->company->id,
-                    'name' => $user->company->name,
-                    'verification_status' => $user->company->verification_status,
+                'company' => $company ? [
+                    'id' => $company->id,
+                    'name' => $company->name,
+                    'verification_status' => $company->verification_status,
                 ] : null,
             ],
             // Frontend does not consume permissions today; keep key for compatibility.
