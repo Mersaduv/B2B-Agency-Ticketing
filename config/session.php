@@ -173,7 +173,9 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    // Must use FILTER_VALIDATE_BOOLEAN: env("false") is the string "false" (truthy in PHP)
+    // and would force Secure cookies — login then "does nothing" on plain HTTP (:8080).
+    'secure' => filter_var(env('SESSION_SECURE_COOKIE', false), FILTER_VALIDATE_BOOLEAN),
 
     /*
     |--------------------------------------------------------------------------
